@@ -1,0 +1,209 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { Writable } = require('node:stream');
+const test = require('node:test');
+const {
+    createDownloadHandler,
+    isBlobConfigured,
+    parseHints,
+    parseIds,
+} = require('../api/download');
+
+function createResponse() {
+    const chunks = [];
+    const response = new Writable({
+        write(chunk, _encoding, callback) {
+            chunks.push(Buffer.from(chunk));
+            callback();
+        },
+    });
+    response.headers = {};
+    response.writeHead = function writeHead(statusCode, headers = {}) {
+        this.statusCode = statusCode;
+        this.headersSent = true;
+        Object.assign(this.headers, headers);
+        return this;
+    };
+    response.setHeader = function setHeader(name, value) {
+        this.headers[String(name).toLowerCase()] = value;
+    };
+    response.body = () => Buffer.concat(chunks);
+    return response;
+}
+
+function createRequest(overrides = {}) {
+    return {
+        method: 'POST',
+        headers: {
+            authorization: 'Bearer secret',
+            'x-roblox-cookie': 'my-session-cookie',
+            'x-forwarded-for': '203.0.113.12',
+        },
+        body: { assetIds: ['12345'] },
+        ...overrides,
+    };
+}
+
+test('validates serverless asset IDs and Place ID hints', () => {
+    assert.deepEqual(parseIds(['123', '123'], 5), ['123']);
+    assert.equal(parseIds(['12x'], 5), null);
+    assert.equal(parseIds(['1', '2'], 1), null);
+    assert.deepEqual(parseHints(['99', '99']), ['99']);
+    assert.equal(parseHints([99]), null);
+});
+
+test('accepts Vercel Blob OIDC or its read-write token configuration', () => {
+    assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123', VERCEL_OIDC_TOKEN: 'oidc' }), true);
+    assert.equal(isBlobConfigured({ BLOB_READ_WRITE_TOKEN: 'blob-token' }), true);
+    assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123' }), false);
+    assert.equal(isBlobConfigured({}), false);
+});
+
+test('asset reader exports a serverless entry point without starting its local server', async () => {
+    const reader = await import('../pipeline/asset-reader/service.mjs');
+    assert.equal(typeof reader.downloadAssetForServerless, 'function');
+});
+
+test('serverless reader completes metadata before requesting authorized asset bytes', async () => {
+    const reader = await import('../pipeline/asset-reader/service.mjs');
+    const originalFetch = global.fetch;
+    const requests = [];
+    global.fetch = async (url, options = {}) => {
+        requests.push({ url: String(url), cookie: options.headers?.Cookie });
+        if (String(url).includes('/v2/assets/987654321/details')) {
+            return new Response(JSON.stringify({
+                Name: 'test-audio',
+                AssetTypeId: 3,
+                Creator: { Id: 7, CreatorTargetId: 7, CreatorType: 'User', Name: 'creator' },
+            }), { headers: { 'content-type': 'application/json' } });
+        }
+        if (String(url).includes('assetdelivery.roblox.com/v1/asset?id=987654321')) {
+            return new Response(Buffer.from(`OggS${'x'.repeat(8)}`));
+        }
+        throw new Error(`Unexpected upstream request: ${url}`);
+    };
+
+    try {
+        const result = await reader.downloadAssetForServerless({
+            assetId: '987654321',
+            cookie: 'authorized-session',
+        });
+        assert.equal(result.statusCode, 200);
+        assert.equal(result.headers['x-asset-filename'], 'test-audio.ogg');
+        assert.equal(result.body.subarray(0, 4).toString(), 'OggS');
+        assert.equal(requests.length, 2);
+        assert.match(requests[0].url, /economy\.roblox\.com\/v2\/assets\/987654321\/details/);
+        assert.match(requests[1].url, /assetdelivery\.roblox\.com\/v1\/asset\?id=987654321/);
+        assert.equal(requests[1].cookie, '.ROBLOSECURITY=authorized-session');
+    } finally {
+        global.fetch = originalFetch;
+    }
+});
+
+test('uses shared Place hints but rechecks each asset with the caller cookie', async () => {
+    const calls = [];
+    const placeCache = {
+        async getPlaceHints(assetId) {
+            assert.equal(assetId, '12345');
+            return ['67890'];
+        },
+        async rememberPlace(assetId, placeId) {
+            calls.push(['remember', assetId, placeId]);
+        },
+    };
+    const processAsset = async (input) => {
+        calls.push(['download', input]);
+        return {
+            statusCode: 200,
+            headers: {
+                'content-type': 'application/octet-stream',
+                'content-disposition': 'attachment; filename="asset.rbxm"',
+                'x-asset-filename': 'asset.rbxm',
+                'x-place-id': '67890',
+            },
+            body: Buffer.from('authorized asset bytes'),
+        };
+    };
+    const handler = createDownloadHandler({
+        apiKey: 'secret',
+        placeCache,
+        consumeRateLimit: async (ip) => {
+            assert.equal(ip, '203.0.113.12');
+            return { allowed: true };
+        },
+        processAsset,
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['12345'], placeIdHints: ['54321'] },
+    }), response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body().toString(), 'authorized asset bytes');
+    assert.equal(response.headers['x-place-cache'], 'saved');
+    assert.deepEqual(calls[0], ['download', {
+        assetId: '12345',
+        cookie: 'my-session-cookie',
+        placeId: '',
+        placeIdHints: ['54321', '67890'],
+    }]);
+    assert.deepEqual(calls[1], ['remember', '12345', '67890']);
+});
+
+test('rejects bad API keys before contacting Blob or Roblox', async () => {
+    let blobCalled = false;
+    let downloadCalled = false;
+    const handler = createDownloadHandler({
+        apiKey: 'secret',
+        placeCache: {
+            async getPlaceHints() { blobCalled = true; return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async () => { downloadCalled = true; },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({ headers: { authorization: 'Bearer wrong' } }), response);
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(blobCalled, false);
+    assert.equal(downloadCalled, false);
+});
+
+test('requires a connected Blob store rather than silently disabling persistent cache', async () => {
+    const handler = createDownloadHandler({ apiKey: 'secret' });
+    const response = createResponse();
+
+    await handler(createRequest(), response);
+
+    assert.equal(response.statusCode, 503);
+    assert.match(response.body().toString(), /Vercel Blob/);
+});
+
+test('streams multi-asset archives without writing a result file', async () => {
+    const placeCache = {
+        async getPlaceHints() { return []; },
+        async rememberPlace() {},
+    };
+    const handler = createDownloadHandler({
+        apiKey: 'secret',
+        placeCache,
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId }) => ({
+            statusCode: 200,
+            headers: { 'x-asset-filename': `${assetId}.bin`, 'x-place-id': '' },
+            body: Buffer.from(`asset-${assetId}`),
+        }),
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['12345', '67890'] },
+    }), response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['content-type'], 'application/zip');
+    assert.equal(response.body().readUInt32LE(0), 0x04034b50);
+});

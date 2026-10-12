@@ -1,0 +1,310 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const archiver = require('archiver');
+const { createVercelBlobPlaceCache } = require('../pipeline/vercel-blob-cache');
+
+const MAX_ASSETS = 5;
+const MAX_COOKIE_LENGTH = 4096;
+const MAX_PLACE_HINTS = 10;
+const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
+const MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 20;
+const localRateLimits = new Map();
+let rateLimitCallCount = 0;
+
+function sendJson(res, status, body, extraHeaders = {}) {
+    if (res.headersSent) return;
+    const payload = Buffer.from(JSON.stringify(body));
+    res.writeHead(status, {
+        'content-type': 'application/json; charset=utf-8',
+        'content-length': payload.length,
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        ...extraHeaders,
+    });
+    res.end(payload);
+}
+
+function equalSecret(expected, actual) {
+    if (typeof expected !== 'string' || typeof actual !== 'string' || !expected || !actual) return false;
+    const expectedHash = crypto.createHash('sha256').update(expected).digest();
+    const actualHash = crypto.createHash('sha256').update(actual).digest();
+    return crypto.timingSafeEqual(expectedHash, actualHash);
+}
+
+function bearerToken(req) {
+    const match = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
+    return match?.[1] || '';
+}
+
+function getRequestBody(req) {
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) return req.body;
+    return null;
+}
+
+function parseIds(value, maxAssets) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > maxAssets) return null;
+    const ids = [];
+    const seen = new Set();
+    for (const entry of value) {
+        const id = typeof entry === 'number' && Number.isSafeInteger(entry)
+            ? String(entry)
+            : typeof entry === 'string' ? entry.trim() : '';
+        if (!/^\d{1,30}$/.test(id)) return null;
+        if (!seen.has(id)) {
+            seen.add(id);
+            ids.push(id);
+        }
+    }
+    return ids.length && ids.length <= maxAssets ? ids : null;
+}
+
+function parseHints(value) {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > MAX_PLACE_HINTS
+        || value.some((id) => typeof id !== 'string' || !/^\d{1,30}$/.test(id))) return null;
+    return [...new Set(value)];
+}
+
+function safeFilename(value, fallback) {
+    const clean = String(value || fallback)
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+        .replace(/^\.+/, '')
+        .trim()
+        .slice(0, 150);
+    return clean || fallback;
+}
+
+function getClientIp(req) {
+    const realIp = req.headers['x-real-ip'];
+    if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
+    const forwarded = req.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+    return req.socket?.remoteAddress || 'unknown';
+}
+
+function sameOrigin(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+        return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
+    } catch {
+        return false;
+    }
+}
+
+function consumeLocalRateLimit(ip, now = Date.now()) {
+    rateLimitCallCount += 1;
+    if (rateLimitCallCount % 256 === 0) {
+        for (const [key, timestamps] of localRateLimits) {
+            if (!timestamps.some((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS)) {
+                localRateLimits.delete(key);
+            }
+        }
+    }
+    const fingerprint = crypto.createHash('sha256').update(String(ip || 'unknown')).digest('hex');
+    const active = (localRateLimits.get(fingerprint) || []).filter((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS);
+    if (active.length >= RATE_LIMIT_MAX_REQUESTS) {
+        localRateLimits.set(fingerprint, active);
+        return {
+            allowed: false,
+            retryAfterSeconds: Math.max(1, Math.ceil((active[0] + RATE_LIMIT_WINDOW_MS - now) / 1000)),
+        };
+    }
+    active.push(now);
+    localRateLimits.set(fingerprint, active);
+    return { allowed: true };
+}
+
+function isBlobConfigured(env = process.env) {
+    return Boolean(
+        (env.BLOB_STORE_ID && env.VERCEL_OIDC_TOKEN)
+        || env.BLOB_READ_WRITE_TOKEN,
+    );
+}
+
+async function loadReader() {
+    return import('../pipeline/asset-reader/service.mjs');
+}
+
+function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
+    return new Promise((resolve, reject) => {
+        const archive = archiveFactory('zip', { zlib: { level: 0 } });
+        let settled = false;
+        const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            if (error) reject(error);
+            else resolve();
+        };
+        archive.once('error', finish);
+        res.once('finish', () => finish());
+        res.once('close', () => {
+            if (!res.writableFinished) {
+                archive.abort();
+                finish(new Error('Client disconnected during archive streaming.'));
+            }
+        });
+        res.writeHead(200, {
+            'content-type': 'application/zip',
+            'content-disposition': 'attachment; filename="roblox-assets.zip"',
+            'cache-control': 'private, no-store',
+            'x-content-type-options': 'nosniff',
+            'x-place-cache': cacheStatus,
+        });
+        archive.pipe(res);
+        for (const asset of assets) archive.append(asset.body, { name: asset.filename });
+        void archive.finalize().catch(finish);
+    });
+}
+
+function createDownloadHandler({
+    apiKey = process.env.SPOOFER_API_KEY || '',
+    placeCache = null,
+    consumeRateLimit = consumeLocalRateLimit,
+    processAsset = null,
+    logger = console,
+    archiveFactory = archiver,
+} = {}) {
+    let readerPromise;
+    const resolveProcessAsset = processAsset || (async (input) => {
+        readerPromise ||= loadReader();
+        const reader = await readerPromise;
+        return reader.downloadAssetForServerless(input);
+    });
+
+    return async function download(req, res) {
+        res.setHeader?.('x-content-type-options', 'nosniff');
+        if (req.method !== 'POST') {
+            res.setHeader?.('allow', 'POST');
+            return sendJson(res, 405, { error: 'Method not allowed.' });
+        }
+        if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Browser origin is not allowed.' });
+        if (!apiKey) return sendJson(res, 503, { error: 'SPOOFER_API_KEY is not configured.' });
+        if (!equalSecret(apiKey, bearerToken(req))) {
+            return sendJson(res, 401, { error: 'A valid private API key is required.' });
+        }
+        if (!placeCache) return sendJson(res, 503, { error: 'A connected private Vercel Blob store is required.' });
+
+        let rate;
+        try {
+            rate = await consumeRateLimit(getClientIp(req));
+        } catch (error) {
+            logger.error('[vercel-spoofer] Rate limit check failed:', error.message);
+            return sendJson(res, 503, { error: 'Rate limiting is temporarily unavailable.' });
+        }
+        if (!rate.allowed) {
+            return sendJson(res, 429, { error: 'Too many requests. Try again shortly.' }, {
+                'retry-after': String(rate.retryAfterSeconds),
+            });
+        }
+
+        const body = getRequestBody(req);
+        if (!body) return sendJson(res, 400, { error: 'Request body must be a JSON object.' });
+        const assetIds = parseIds(body.assetIds, MAX_ASSETS);
+        if (!assetIds) return sendJson(res, 400, { error: `assetIds must contain 1-${MAX_ASSETS} numeric IDs.` });
+        const placeIdHints = parseHints(body.placeIdHints);
+        if (!placeIdHints) return sendJson(res, 400, { error: 'placeIdHints must contain at most 10 numeric string IDs.' });
+        const placeId = body.placeId === undefined || body.placeId === ''
+            ? ''
+            : typeof body.placeId === 'string' && /^\d{1,30}$/.test(body.placeId) ? body.placeId : null;
+        if (placeId === null) return sendJson(res, 400, { error: 'placeId must be a numeric string.' });
+        const cookie = req.headers['x-roblox-cookie'];
+        if (typeof cookie !== 'string' || !cookie.trim() || cookie.length > MAX_COOKIE_LENGTH || /[\r\n]/.test(cookie)) {
+            return sendJson(res, 400, { error: 'Send your own Roblox .ROBLOSECURITY value in X-Roblox-Cookie.' });
+        }
+        if (placeId && assetIds.length > 1) {
+            return sendJson(res, 400, { error: 'A single Place ID cannot be applied to a multi-asset archive.' });
+        }
+
+        const downloaded = [];
+        let totalBytes = 0;
+        let cacheStatus = 'not-applicable';
+        try {
+            for (const assetId of assetIds) {
+                const sharedHints = placeCache ? await placeCache.getPlaceHints(assetId) : [];
+                const combinedHints = [...new Set([...placeIdHints, ...sharedHints])].slice(0, MAX_PLACE_HINTS);
+                const result = await resolveProcessAsset({
+                    assetId,
+                    cookie,
+                    placeId: assetIds.length === 1 ? placeId : '',
+                    placeIdHints: combinedHints,
+                });
+                if (result.statusCode < 200 || result.statusCode >= 300) {
+                    const type = result.headers['content-type'] || 'application/json; charset=utf-8';
+                    res.writeHead(result.statusCode, {
+                        'content-type': type,
+                        'cache-control': 'no-store',
+                        'x-content-type-options': 'nosniff',
+                    });
+                    return res.end(result.body);
+                }
+                if (result.body.length > MAX_SINGLE_ASSET_BYTES
+                    || totalBytes + result.body.length > MAX_TOTAL_BYTES) {
+                    return sendJson(res, 413, { error: 'The download exceeds the serverless size limit.' });
+                }
+                totalBytes += result.body.length;
+                const resolvedPlace = result.headers['x-place-id'] || '';
+                if (placeCache && resolvedPlace && /^\d{1,30}$/.test(resolvedPlace)) {
+                    try {
+                        await placeCache.rememberPlace(assetId, resolvedPlace);
+                        if (cacheStatus !== 'write-failed') cacheStatus = 'saved';
+                    } catch (error) {
+                        cacheStatus = 'write-failed';
+                        logger.error('[vercel-spoofer] Vercel Blob Place ID cache write failed:', error.message);
+                    }
+                }
+                downloaded.push({
+                    body: result.body,
+                    filename: safeFilename(result.headers['x-asset-filename'], `${assetId}.bin`),
+                    headers: result.headers,
+                });
+            }
+        } catch (error) {
+            logger.error('[vercel-spoofer] Download request failed:', error.message);
+            return sendJson(res, 502, { error: 'The authorized Roblox download could not be completed.' });
+        }
+
+        if (downloaded.length === 1) {
+            const asset = downloaded[0];
+            res.writeHead(200, {
+                'content-type': asset.headers['content-type'] || 'application/octet-stream',
+                'content-disposition': asset.headers['content-disposition'] || 'attachment; filename="asset.bin"',
+                'content-length': asset.body.length,
+                'cache-control': 'private, no-store',
+                'x-content-type-options': 'nosniff',
+                'x-place-cache': cacheStatus,
+            });
+            return res.end(asset.body);
+        }
+        try {
+            return await streamArchive(res, downloaded, cacheStatus, archiveFactory);
+        } catch (error) {
+            if (!res.headersSent) return sendJson(res, 500, { error: 'Could not create the in-memory download archive.' });
+            logger.error('[vercel-spoofer] Archive stream failed:', error.message);
+            if (!res.destroyed) res.destroy(error);
+        }
+    };
+}
+
+let defaultHandler;
+module.exports = async function vercelDownload(req, res) {
+    if (!defaultHandler) {
+        const blobConnected = isBlobConfigured();
+        const placeCache = blobConnected ? createVercelBlobPlaceCache() : null;
+        defaultHandler = createDownloadHandler({ placeCache, logger: console });
+    }
+    return defaultHandler(req, res);
+};
+module.exports.createDownloadHandler = createDownloadHandler;
+module.exports.parseIds = parseIds;
+module.exports.parseHints = parseHints;
+module.exports.consumeLocalRateLimit = consumeLocalRateLimit;
+module.exports.isBlobConfigured = isBlobConfigured;
+module.exports.config = {
+    api: {
+        bodyParser: { sizeLimit: '32kb' },
+    },
+};
