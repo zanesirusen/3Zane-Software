@@ -6,7 +6,8 @@ const { createVercelBlobPlaceCache } = require('../pipeline/vercel-blob-cache');
 
 const MAX_ASSETS = 5;
 const MAX_COOKIE_LENGTH = 4096;
-const MAX_PLACE_HINTS = 10;
+const MAX_CLIENT_PLACE_HINTS = 10;
+const MAX_CACHED_PLACE_HINTS_PER_REQUEST = 50;
 const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -51,7 +52,7 @@ function parseIds(value, maxAssets) {
 
 function parseHints(value) {
     if (value === undefined) return [];
-    if (!Array.isArray(value) || value.length > MAX_PLACE_HINTS
+    if (!Array.isArray(value) || value.length > MAX_CLIENT_PLACE_HINTS
         || value.some((id) => typeof id !== 'string' || !/^\d{1,30}$/.test(id))) return null;
     return [...new Set(value)];
 }
@@ -153,15 +154,25 @@ function createDownloadHandler({
     placeCache = null,
     consumeRateLimit = consumeLocalRateLimit,
     processAsset = null,
+    getAssetMetadata = null,
     logger = console,
     archiveFactory = archiver,
 } = {}) {
     let readerPromise;
-    const resolveProcessAsset = processAsset || (async (input) => {
+    const loadAssetReader = () => {
         readerPromise ||= loadReader();
-        const reader = await readerPromise;
+        return readerPromise;
+    };
+    const resolveProcessAsset = processAsset || (async (input) => {
+        const reader = await loadAssetReader();
         return reader.downloadAssetForServerless(input);
     });
+    const resolveAssetMetadata = getAssetMetadata || (processAsset
+        ? async () => null
+        : async (assetId) => {
+            const reader = await loadAssetReader();
+            return reader.getAssetMetadataForServerless(assetId);
+        });
 
     return async function download(req, res) {
         res.setHeader?.('x-content-type-options', 'nosniff');
@@ -209,15 +220,25 @@ function createDownloadHandler({
         let cacheStatus = 'not-applicable';
         try {
             for (const assetId of assetIds) {
+                const assetMetadata = await resolveAssetMetadata(assetId);
                 const sharedHints = placeCache ? await placeCache.getPlaceHints(assetId) : [];
+                const creator = assetMetadata?.creator;
+                const creatorType = creator?.type;
+                const creatorId = creatorType === 'Group'
+                    ? creator.targetId || creator.id
+                    : creatorType === 'User' ? creator.id : null;
+                const creatorHints = creatorId && placeCache?.getCreatorPlaceHints
+                    ? await placeCache.getCreatorPlaceHints(creatorType, creatorId)
+                    : [];
                 const recentHints = placeCache ? await placeCache.getRecentPlaceHints() : [];
-                const combinedHints = [...new Set([...placeIdHints, ...sharedHints, ...recentHints])]
-                    .slice(0, MAX_PLACE_HINTS);
+                const combinedHints = [...new Set([...placeIdHints, ...sharedHints, ...creatorHints, ...recentHints])]
+                    .slice(0, MAX_CACHED_PLACE_HINTS_PER_REQUEST);
                 const result = await resolveProcessAsset({
                     assetId,
                     cookie,
                     placeId: assetIds.length === 1 ? placeId : '',
                     placeIdHints: combinedHints,
+                    ...(assetMetadata ? { assetDetails: assetMetadata } : {}),
                 });
                 if (result.statusCode < 200 || result.statusCode >= 300) {
                     const type = result.headers['content-type'] || 'application/json; charset=utf-8';
@@ -236,7 +257,17 @@ function createDownloadHandler({
                 const resolvedPlace = result.headers['x-place-id'] || '';
                 if (placeCache && resolvedPlace && /^\d{1,30}$/.test(resolvedPlace)) {
                     try {
-                        await placeCache.rememberPlace(assetId, resolvedPlace);
+                        const creators = [
+                            { type: creatorType, id: creatorId },
+                            {
+                                type: result.headers['x-place-source-type'],
+                                id: result.headers['x-place-source-id'],
+                            },
+                        ].filter((entry, index, all) => entry.id
+                            && (entry.type === 'User' || entry.type === 'Group')
+                            && all.findIndex((candidate) => candidate.type === entry.type
+                                && candidate.id === entry.id) === index);
+                        await placeCache.rememberPlace(assetId, resolvedPlace, creators);
                         if (cacheStatus !== 'write-failed') cacheStatus = 'saved';
                     } catch (error) {
                         cacheStatus = 'write-failed';

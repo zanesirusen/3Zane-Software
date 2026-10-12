@@ -68,6 +68,7 @@ test('accepts Vercel Blob OIDC or its read-write token configuration', () => {
 test('asset reader exports a serverless entry point without starting its local server', async () => {
     const reader = await import('../pipeline/asset-reader/service.mjs');
     assert.equal(typeof reader.downloadAssetForServerless, 'function');
+    assert.equal(typeof reader.getAssetMetadataForServerless, 'function');
 });
 
 test('serverless reader completes metadata before requesting authorized asset bytes', async () => {
@@ -90,6 +91,13 @@ test('serverless reader completes metadata before requesting authorized asset by
     };
 
     try {
+        const metadata = await reader.getAssetMetadataForServerless('987654321');
+        assert.deepEqual(metadata.creator, {
+            id: '7',
+            targetId: '7',
+            type: 'User',
+            name: 'creator',
+        });
         const result = await reader.downloadAssetForServerless({
             assetId: '987654321',
             cookie: 'authorized-session',
@@ -201,6 +209,55 @@ test('reuses a successful Place ID from another asset on later requests', async 
 
     assert.equal(attempts[0].placeId, '67890');
     assert.deepEqual(attempts[1].placeIdHints, ['67890']);
+});
+
+test('tries the cached creator hints and remembers the working community', async () => {
+    let remembered;
+    let receivedHints;
+    const handler = createDownloadHandler({
+        serverApiKey: 'secret',
+        getAssetMetadata: async () => ({
+            creator: { type: 'Group', id: '123', targetId: '456' },
+        }),
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getCreatorPlaceHints(type, id) {
+                assert.equal(type, 'Group');
+                assert.equal(id, '456');
+                return ['777'];
+            },
+            async getRecentPlaceHints() { return []; },
+            async rememberPlace(assetId, placeId, creators) {
+                remembered = { assetId, placeId, creators };
+            },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async (input) => {
+            receivedHints = input.placeIdHints;
+            return {
+                statusCode: 200,
+                headers: {
+                    'x-asset-filename': 'asset.bin',
+                    'x-place-id': '777',
+                    'x-place-source-type': 'Group',
+                    'x-place-source-id': '999',
+                },
+                body: Buffer.from('authorized asset bytes'),
+            };
+        },
+    });
+
+    await handler(createRequest(), createResponse());
+
+    assert.deepEqual(receivedHints, ['777']);
+    assert.deepEqual(remembered, {
+        assetId: '12345',
+        placeId: '777',
+        creators: [
+            { type: 'Group', id: '456' },
+            { type: 'Group', id: '999' },
+        ],
+    });
 });
 
 test('does not reject requests because the client API key is absent or incorrect', async () => {

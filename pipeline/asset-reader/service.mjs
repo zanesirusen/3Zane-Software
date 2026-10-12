@@ -295,6 +295,8 @@ async function gatherCandidates(assetId, cookie, assetDetails = null) {
           name: game.name,
           rootPlaceId: game.rootPlaceId ? String(game.rootPlaceId) : null,
           source: source.label,
+          sourceType: source.type,
+          sourceId: source.id,
         });
       }
     }
@@ -304,6 +306,8 @@ async function gatherCandidates(assetId, cookie, assetDetails = null) {
         id: String(game.rootPlaceId),
         game: game.name,
         source: source.label,
+        sourceType: source.type,
+        sourceId: source.id,
         root: true,
       })));
   }
@@ -351,6 +355,8 @@ async function expandUniverseCandidates(resolved, cookie) {
         ...place,
         game: place.name || universe.name,
         source: universe.source,
+        sourceType: universe.sourceType,
+        sourceId: universe.sourceId,
         root: false,
       });
     }
@@ -519,6 +525,7 @@ async function downloadFromPlaces(assetId, cookie, places, batchSize = 10) {
       if (!results[j].ok) continue;
       const result = await attemptDownload({ assetId, cookie, placeId: batch[j].id });
       lastAttempt = { placeId: batch[j].id, result };
+      lastAttempt.place = batch[j];
       if (result.ok || result.status === 429) return lastAttempt;
     }
 
@@ -533,10 +540,11 @@ async function downloadFromPlaces(assetId, cookie, places, batchSize = 10) {
   return {
     placeId: last.id,
     result: await attemptDownload({ assetId, cookie, placeId: last.id }),
+    place: last,
   };
 }
 
-async function handleDownload(req, res) {
+async function handleDownload(req, res, cachedAssetDetails = null) {
   let body;
   try {
     body = await readJsonBody(req);
@@ -551,7 +559,7 @@ async function handleDownload(req, res) {
   const cookie = normalizeCookie(cookieRaw).value;
   const explicitPlace = sanitizeAssetId(body.placeId) || "";
   const rawPlaceIdHints = body.placeIdHints ?? [];
-  if (!Array.isArray(rawPlaceIdHints) || rawPlaceIdHints.length > 10
+  if (!Array.isArray(rawPlaceIdHints) || rawPlaceIdHints.length > 50
     || rawPlaceIdHints.some((id) => typeof id !== "string" || !/^\d{1,20}$/.test(id))) {
     return sendJson(res, 400, { error: "Daftar Place ID hint tidak valid", code: "INVALID_PLACE_ID_HINTS" });
   }
@@ -561,7 +569,7 @@ async function handleDownload(req, res) {
   }
 
   const started = Date.now();
-  const assetDetails = await fetchAssetDetails(assetId);
+  const assetDetails = cachedAssetDetails || await fetchAssetDetails(assetId);
   let result;
   let usedPlace = explicitPlace;
   let auto = null;
@@ -582,6 +590,7 @@ async function handleDownload(req, res) {
       const hintedDownload = await downloadFromPlaces(assetId, cookie, hintedPlaces);
       if (hintedDownload) {
         result = hintedDownload.result;
+        result.place = hintedDownload.place;
         usedPlace = hintedDownload.placeId;
       }
     }
@@ -608,6 +617,7 @@ async function handleDownload(req, res) {
     };
     if (downloaded) {
       result = downloaded.result;
+      result.place = downloaded.place;
       usedPlace = downloaded.placeId;
     }
   }
@@ -678,6 +688,10 @@ async function handleDownload(req, res) {
   }
 
   const assetInfo = assetDetails || { name: null, assetTypeId: null };
+  const assetCreatorType = assetInfo.creator?.type;
+  const assetCreatorId = assetCreatorType === "Group"
+    ? assetInfo.creator.targetId || assetInfo.creator.id
+    : assetInfo.creator?.id;
   const extension = resolveAssetExtension(result.buffer, assetInfo.assetTypeId);
   const filename = `${assetInfo.name || assetId}.${extension}`;
   res.writeHead(200, {
@@ -688,13 +702,29 @@ async function handleDownload(req, res) {
     "X-Asset-Filename": asciiFilename(filename),
     "X-Asset-Name": asciiFilename(assetInfo.name || assetId),
     "X-Place-Id": usedPlace || "",
+    ...(assetCreatorType ? { "X-Asset-Creator-Type": assetCreatorType } : {}),
+    ...(assetCreatorId ? { "X-Asset-Creator-Id": assetCreatorId } : {}),
+    ...(result.place?.sourceType ? { "X-Place-Source-Type": result.place.sourceType } : {}),
+    ...(result.place?.sourceId ? { "X-Place-Source-Id": result.place.sourceId } : {}),
     ...(assetInfo.assetTypeId !== null ? { "X-Asset-Type-Id": String(assetInfo.assetTypeId) } : {}),
     "Cache-Control": "no-store",
   });
   res.end(result.buffer);
 }
 
-export async function downloadAssetForServerless({ assetId, cookie, placeId = "", placeIdHints = [] }) {
+export async function getAssetMetadataForServerless(assetId) {
+  const normalizedId = sanitizeAssetId(assetId);
+  if (!normalizedId) throw new TypeError("Asset ID must contain only digits.");
+  return fetchAssetDetails(normalizedId);
+}
+
+export async function downloadAssetForServerless({
+  assetId,
+  cookie,
+  placeId = "",
+  placeIdHints = [],
+  assetDetails = null,
+}) {
   const body = Buffer.from(JSON.stringify({ assetId, cookie, placeId, placeIdHints }));
   const chunks = [];
   const headers = {};
@@ -720,6 +750,6 @@ export async function downloadAssetForServerless({ assetId, cookie, placeId = ""
     },
   };
 
-  await handleDownload(req, res);
+  await handleDownload(req, res, assetDetails);
   return { statusCode, headers, body: Buffer.concat(chunks) };
 }

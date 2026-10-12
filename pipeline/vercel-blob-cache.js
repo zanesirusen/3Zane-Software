@@ -1,9 +1,11 @@
 'use strict';
 
 const MAX_CACHED_PLACE_HINTS = 10;
-const MAX_SHARED_PLACE_HINTS = 20;
+const MAX_SHARED_PLACE_HINTS = 500;
+const MAX_CREATOR_PLACE_HINTS = 100;
 const CACHE_PATH_PREFIX = 'place-hints';
 const SHARED_HINTS_PATH = `${CACHE_PATH_PREFIX}/recent.json`;
+const CREATOR_CACHE_PREFIX = 'creator-hints';
 
 function validateId(value, label) {
     const id = String(value ?? '');
@@ -51,9 +53,21 @@ function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob')
         return `${CACHE_PATH_PREFIX}/${validateId(assetId, 'Asset ID')}.json`;
     }
 
+    function creatorPathnameFor(creatorType, creatorId) {
+        if (creatorType !== 'User' && creatorType !== 'Group') {
+            throw new TypeError('Creator type must be User or Group.');
+        }
+        return `${CREATOR_CACHE_PREFIX}/${creatorType}/${validateId(creatorId, 'Creator ID')}.json`;
+    }
+
     return {
         async getPlaceHints(assetId) {
             const hints = await readHints(pathnameFor(assetId));
+            return hints.map((entry) => entry.placeId);
+        },
+
+        async getCreatorPlaceHints(creatorType, creatorId) {
+            const hints = await readHints(creatorPathnameFor(creatorType, creatorId), MAX_CREATOR_PLACE_HINTS);
             return hints.map((entry) => entry.placeId);
         },
 
@@ -62,7 +76,7 @@ function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob')
             return hints.map((entry) => entry.placeId);
         },
 
-        async rememberPlace(assetId, placeId) {
+        async rememberPlace(assetId, placeId, creators = []) {
             const pathname = pathnameFor(assetId);
             const normalizedPlaceId = validateId(placeId, 'Place ID');
             const seenAt = now();
@@ -75,6 +89,17 @@ function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob')
                 ...recent.filter((entry) => entry.placeId !== normalizedPlaceId),
             ].slice(0, MAX_SHARED_PLACE_HINTS);
             await writeHints(SHARED_HINTS_PATH, updatedRecent);
+
+            for (const creator of creators) {
+                if (!creator || (creator.type !== 'User' && creator.type !== 'Group')) continue;
+                const creatorPathname = creatorPathnameFor(creator.type, creator.id);
+                const creatorHints = await readHints(creatorPathname, MAX_CREATOR_PLACE_HINTS);
+                const updatedCreatorHints = [
+                    { placeId: normalizedPlaceId, seenAt },
+                    ...creatorHints.filter((entry) => entry.placeId !== normalizedPlaceId),
+                ].slice(0, MAX_CREATOR_PLACE_HINTS);
+                await writeHints(creatorPathname, updatedCreatorHints);
+            }
         },
     };
 }
@@ -83,4 +108,5 @@ module.exports = {
     createVercelBlobPlaceCache,
     MAX_CACHED_PLACE_HINTS,
     MAX_SHARED_PLACE_HINTS,
+    MAX_CREATOR_PLACE_HINTS,
 };
