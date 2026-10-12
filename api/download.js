@@ -210,7 +210,9 @@ function createDownloadHandler({
         try {
             for (const assetId of assetIds) {
                 const sharedHints = placeCache ? await placeCache.getPlaceHints(assetId) : [];
-                const combinedHints = [...new Set([...placeIdHints, ...sharedHints])].slice(0, MAX_PLACE_HINTS);
+                const recentHints = placeCache ? await placeCache.getRecentPlaceHints() : [];
+                const combinedHints = [...new Set([...placeIdHints, ...sharedHints, ...recentHints])]
+                    .slice(0, MAX_PLACE_HINTS);
                 const result = await resolveProcessAsset({
                     assetId,
                     cookie,

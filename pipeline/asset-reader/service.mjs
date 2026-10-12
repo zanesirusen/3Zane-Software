@@ -570,7 +570,7 @@ async function handleDownload(req, res) {
     result = await attemptDownload({ assetId, cookie, placeId: explicitPlace });
   }
 
-  // Only caller-provided hints are tried here; Place IDs from previous assets are never reused.
+  // This reader only tries hints supplied by the server; it owns no cross-asset cache.
   if (!result?.ok) {
     if (!explicitPlace && !result?.ok) {
       result = await attemptDownload({ assetId, cookie, placeId: "" });

@@ -113,6 +113,9 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
             assert.equal(assetId, '12345');
             return ['67890'];
         },
+        async getRecentPlaceHints() {
+            return [];
+        },
         async rememberPlace(assetId, placeId) {
             calls.push(['remember', assetId, placeId]);
         },
@@ -157,6 +160,49 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
     assert.deepEqual(calls[1], ['remember', '12345', '67890']);
 });
 
+test('reuses a successful Place ID from another asset on later requests', async () => {
+    const hints = new Map();
+    const placeCache = {
+        async getPlaceHints(assetId) {
+            return hints.get(assetId) || [];
+        },
+        async getRecentPlaceHints() {
+            return hints.get('recent') || [];
+        },
+        async rememberPlace(assetId, placeId) {
+            hints.set(assetId, [placeId]);
+            hints.set('recent', [placeId, ...(hints.get('recent') || []).filter((id) => id !== placeId)]);
+        },
+    };
+    const attempts = [];
+    const handler = createDownloadHandler({
+        serverApiKey: 'secret',
+        placeCache,
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId, placeId, placeIdHints }) => {
+            attempts.push({ assetId, placeId, placeIdHints });
+            return {
+                statusCode: 200,
+                headers: {
+                    'x-asset-filename': `${assetId}.bin`,
+                    'x-place-id': placeId || placeIdHints[0] || '',
+                },
+                body: Buffer.from(`asset-${assetId}`),
+            };
+        },
+    });
+
+    await handler(createRequest({
+        body: { assetIds: ['12345'], placeId: '67890' },
+    }), createResponse());
+    await handler(createRequest({
+        body: { assetIds: ['98765'] },
+    }), createResponse());
+
+    assert.equal(attempts[0].placeId, '67890');
+    assert.deepEqual(attempts[1].placeIdHints, ['67890']);
+});
+
 test('does not reject requests because the client API key is absent or incorrect', async () => {
     let blobCalled = false;
     let downloadCalled = false;
@@ -164,6 +210,7 @@ test('does not reject requests because the client API key is absent or incorrect
         serverApiKey: 'secret',
         placeCache: {
             async getPlaceHints() { blobCalled = true; return []; },
+            async getRecentPlaceHints() { return []; },
         },
         consumeRateLimit: async () => ({ allowed: true }),
         processAsset: async () => {
@@ -189,6 +236,7 @@ test('accepts a browser request with no Authorization header', async () => {
         serverApiKey: 'server-only-secret',
         placeCache: {
             async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
             async rememberPlace() {},
         },
         consumeRateLimit: async () => ({ allowed: true }),
@@ -231,6 +279,7 @@ test('requires the API key to remain configured on the server', async () => {
 test('streams multi-asset archives without writing a result file', async () => {
     const placeCache = {
         async getPlaceHints() { return []; },
+        async getRecentPlaceHints() { return []; },
         async rememberPlace() {},
     };
     const handler = createDownloadHandler({

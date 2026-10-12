@@ -1,7 +1,9 @@
 'use strict';
 
 const MAX_CACHED_PLACE_HINTS = 10;
+const MAX_SHARED_PLACE_HINTS = 20;
 const CACHE_PATH_PREFIX = 'place-hints';
+const SHARED_HINTS_PATH = `${CACHE_PATH_PREFIX}/recent.json`;
 
 function validateId(value, label) {
     const id = String(value ?? '');
@@ -10,7 +12,7 @@ function validateId(value, label) {
 }
 
 function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob'), now = Date.now } = {}) {
-    async function readHints(pathname) {
+    async function readHints(pathname, limit = MAX_CACHED_PLACE_HINTS) {
         const { get } = await loadBlobSdk();
         const result = await get(pathname, { access: 'private', useCache: false });
         if (!result) return [];
@@ -25,7 +27,24 @@ function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob')
         }
         return payload.hints
             .sort((left, right) => right.seenAt - left.seenAt)
-            .slice(0, MAX_CACHED_PLACE_HINTS);
+            .slice(0, limit);
+    }
+
+    async function writeHints(pathname, hints) {
+        const { put } = await loadBlobSdk();
+        await put(pathname, JSON.stringify({ version: 1, hints }), {
+            access: 'private',
+            addRandomSuffix: false,
+            allowOverwrite: true,
+            contentType: 'application/json; charset=utf-8',
+        });
+    }
+
+    function addHint(hints, placeId, seenAt) {
+        return [
+            { placeId, seenAt },
+            ...hints.filter((entry) => entry.placeId !== placeId),
+        ].slice(0, MAX_CACHED_PLACE_HINTS);
     }
 
     function pathnameFor(assetId) {
@@ -38,23 +57,30 @@ function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob')
             return hints.map((entry) => entry.placeId);
         },
 
+        async getRecentPlaceHints() {
+            const hints = await readHints(SHARED_HINTS_PATH, MAX_SHARED_PLACE_HINTS);
+            return hints.map((entry) => entry.placeId);
+        },
+
         async rememberPlace(assetId, placeId) {
             const pathname = pathnameFor(assetId);
             const normalizedPlaceId = validateId(placeId, 'Place ID');
+            const seenAt = now();
             const existing = await readHints(pathname);
-            const updated = [
-                { placeId: normalizedPlaceId, seenAt: now() },
-                ...existing.filter((entry) => entry.placeId !== normalizedPlaceId),
-            ].slice(0, MAX_CACHED_PLACE_HINTS);
-            const { put } = await loadBlobSdk();
-            await put(pathname, JSON.stringify({ version: 1, hints: updated }), {
-                access: 'private',
-                addRandomSuffix: false,
-                allowOverwrite: true,
-                contentType: 'application/json; charset=utf-8',
-            });
+            await writeHints(pathname, addHint(existing, normalizedPlaceId, seenAt));
+
+            const recent = await readHints(SHARED_HINTS_PATH, MAX_SHARED_PLACE_HINTS);
+            const updatedRecent = [
+                { placeId: normalizedPlaceId, seenAt },
+                ...recent.filter((entry) => entry.placeId !== normalizedPlaceId),
+            ].slice(0, MAX_SHARED_PLACE_HINTS);
+            await writeHints(SHARED_HINTS_PATH, updatedRecent);
         },
     };
 }
 
-module.exports = { createVercelBlobPlaceCache, MAX_CACHED_PLACE_HINTS };
+module.exports = {
+    createVercelBlobPlaceCache,
+    MAX_CACHED_PLACE_HINTS,
+    MAX_SHARED_PLACE_HINTS,
+};

@@ -2,7 +2,11 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createVercelBlobPlaceCache, MAX_CACHED_PLACE_HINTS } = require('../pipeline/vercel-blob-cache');
+const {
+    createVercelBlobPlaceCache,
+    MAX_CACHED_PLACE_HINTS,
+    MAX_SHARED_PLACE_HINTS,
+} = require('../pipeline/vercel-blob-cache');
 
 function createMockBlobSdk() {
     const objects = new Map();
@@ -71,6 +75,25 @@ test('keeps only the ten most recently successful Place IDs', async () => {
     assert.deepEqual(await cache.getPlaceHints('12345'), [
         '12', '11', '10', '9', '8', '7', '6', '5', '4', '3',
     ]);
+});
+
+test('shares the twenty most recent Place IDs across assets and cache instances', async () => {
+    const sdk = createMockBlobSdk();
+    let clock = 1;
+    const firstCache = createVercelBlobPlaceCache({
+        loadBlobSdk: async () => sdk,
+        now: () => clock++,
+    });
+
+    for (let placeId = 1; placeId <= MAX_SHARED_PLACE_HINTS + 2; placeId += 1) {
+        await firstCache.rememberPlace(String(placeId + 1000), String(placeId));
+    }
+
+    const secondCache = createVercelBlobPlaceCache({ loadBlobSdk: async () => sdk });
+    assert.deepEqual(await secondCache.getRecentPlaceHints(), Array.from(
+        { length: MAX_SHARED_PLACE_HINTS },
+        (_, index) => String(MAX_SHARED_PLACE_HINTS + 2 - index),
+    ));
 });
 
 test('rejects malformed cached data and non-numeric IDs', async () => {
