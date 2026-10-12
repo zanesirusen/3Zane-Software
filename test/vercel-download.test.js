@@ -42,6 +42,11 @@ function createRequest(overrides = {}) {
         },
         body: { assetIds: ['12345'] },
         ...overrides,
+        headers: {
+            'x-roblox-cookie': 'my-session-cookie',
+            'x-forwarded-for': '203.0.113.12',
+            ...(overrides.headers || {}),
+        },
     };
 }
 
@@ -126,7 +131,7 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
         };
     };
     const handler = createDownloadHandler({
-        apiKey: 'secret',
+        serverApiKey: 'secret',
         placeCache,
         consumeRateLimit: async (ip) => {
             assert.equal(ip, '203.0.113.12');
@@ -152,28 +157,59 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
     assert.deepEqual(calls[1], ['remember', '12345', '67890']);
 });
 
-test('rejects bad API keys before contacting Blob or Roblox', async () => {
+test('does not reject requests because the client API key is absent or incorrect', async () => {
     let blobCalled = false;
     let downloadCalled = false;
     const handler = createDownloadHandler({
-        apiKey: 'secret',
+        serverApiKey: 'secret',
         placeCache: {
             async getPlaceHints() { blobCalled = true; return []; },
         },
         consumeRateLimit: async () => ({ allowed: true }),
-        processAsset: async () => { downloadCalled = true; },
+        processAsset: async () => {
+            downloadCalled = true;
+            return {
+                statusCode: 200,
+                headers: { 'x-asset-filename': 'asset.bin' },
+                body: Buffer.from('authorized asset bytes'),
+            };
+        },
     });
     const response = createResponse();
 
     await handler(createRequest({ headers: { authorization: 'Bearer wrong' } }), response);
 
-    assert.equal(response.statusCode, 401);
-    assert.equal(blobCalled, false);
-    assert.equal(downloadCalled, false);
+    assert.equal(response.statusCode, 200);
+    assert.equal(blobCalled, true);
+    assert.equal(downloadCalled, true);
+});
+
+test('accepts a browser request with no Authorization header', async () => {
+    const handler = createDownloadHandler({
+        serverApiKey: 'server-only-secret',
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async rememberPlace() {},
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async () => ({
+            statusCode: 200,
+            headers: { 'x-asset-filename': 'asset.bin' },
+            body: Buffer.from('authorized asset bytes'),
+        }),
+    });
+    const request = createRequest();
+    delete request.headers.authorization;
+    const response = createResponse();
+
+    await handler(request, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body().toString(), 'authorized asset bytes');
 });
 
 test('requires a connected Blob store rather than silently disabling persistent cache', async () => {
-    const handler = createDownloadHandler({ apiKey: 'secret' });
+    const handler = createDownloadHandler({ serverApiKey: 'secret' });
     const response = createResponse();
 
     await handler(createRequest(), response);
@@ -182,13 +218,23 @@ test('requires a connected Blob store rather than silently disabling persistent 
     assert.match(response.body().toString(), /Vercel Blob/);
 });
 
+test('requires the API key to remain configured on the server', async () => {
+    const handler = createDownloadHandler({ serverApiKey: '' });
+    const response = createResponse();
+
+    await handler(createRequest(), response);
+
+    assert.equal(response.statusCode, 503);
+    assert.match(response.body().toString(), /SPOOFER_API_KEY/);
+});
+
 test('streams multi-asset archives without writing a result file', async () => {
     const placeCache = {
         async getPlaceHints() { return []; },
         async rememberPlace() {},
     };
     const handler = createDownloadHandler({
-        apiKey: 'secret',
+        serverApiKey: 'secret',
         placeCache,
         consumeRateLimit: async () => ({ allowed: true }),
         processAsset: async ({ assetId }) => ({

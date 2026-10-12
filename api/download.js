@@ -27,18 +27,6 @@ function sendJson(res, status, body, extraHeaders = {}) {
     res.end(payload);
 }
 
-function equalSecret(expected, actual) {
-    if (typeof expected !== 'string' || typeof actual !== 'string' || !expected || !actual) return false;
-    const expectedHash = crypto.createHash('sha256').update(expected).digest();
-    const actualHash = crypto.createHash('sha256').update(actual).digest();
-    return crypto.timingSafeEqual(expectedHash, actualHash);
-}
-
-function bearerToken(req) {
-    const match = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-    return match?.[1] || '';
-}
-
 function getRequestBody(req) {
     if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) return req.body;
     return null;
@@ -161,7 +149,7 @@ function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
 }
 
 function createDownloadHandler({
-    apiKey = process.env.SPOOFER_API_KEY || '',
+    serverApiKey = process.env.SPOOFER_API_KEY || '',
     placeCache = null,
     consumeRateLimit = consumeLocalRateLimit,
     processAsset = null,
@@ -182,10 +170,7 @@ function createDownloadHandler({
             return sendJson(res, 405, { error: 'Method not allowed.' });
         }
         if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Browser origin is not allowed.' });
-        if (!apiKey) return sendJson(res, 503, { error: 'SPOOFER_API_KEY is not configured.' });
-        if (!equalSecret(apiKey, bearerToken(req))) {
-            return sendJson(res, 401, { error: 'A valid private API key is required.' });
-        }
+        if (!serverApiKey) return sendJson(res, 503, { error: 'SPOOFER_API_KEY is not configured.' });
         if (!placeCache) return sendJson(res, 503, { error: 'A connected private Vercel Blob store is required.' });
 
         let rate;

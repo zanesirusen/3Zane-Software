@@ -31,7 +31,6 @@ form.addEventListener('submit', async (event) => {
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: {
-                authorization: `Bearer ${document.querySelector('#api-key').value}`,
                 'content-type': 'application/json',
                 'x-roblox-cookie': document.querySelector('#cookie').value,
             },
