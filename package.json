@@ -2,15 +2,44 @@
   "name": "3zane-api-spoofer-roblox",
   "version": "0.1.0",
   "private": true,
-  "description": "Vercel-hosted Roblox asset download endpoint with private Place ID hints",
+  "description": "Vercel-hosted Roblox asset downloader with a Windows desktop app",
+  "main": "electron/main.cjs",
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "desktop": "electron .",
+    "desktop:package": "electron-builder --win portable"
   },
   "dependencies": {
     "@vercel/blob": "^2.8.1",
     "archiver": "^7.0.1"
+  },
+  "build": {
+    "appId": "com.zane.assetdownloader",
+    "productName": "3Zane Asset Downloader",
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "3Zane-Asset-Downloader-${version}-Windows-Portable.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3"
   }
 }

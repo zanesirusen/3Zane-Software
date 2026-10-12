@@ -40,10 +40,20 @@ Content-Type: application/json
 
 The endpoint accepts at most five distinct numeric asset IDs and up to ten optional Place ID hints. One asset is returned as a file; multiple assets are returned as a ZIP. The current request limits are 64 MiB per asset and 128 MiB total. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
 
+## Windows desktop app
+
+The website uses the browser's folder picker, which intentionally does not expose the full Windows path. The Windows desktop app can display the selected full path and save the downloaded file directly to that folder.
+
+- Run the app locally during development with `npm run desktop`.
+- Build a portable Windows x64 executable with `npm run desktop:package`; the executable is written to `dist-desktop`.
+- The desktop app loads the production website at `https://3zane.vercel.app/` for metadata inspection, Turnstile verification, and downloads. The Roblox cookie is sent only to the download endpoint. The selected folder path and downloaded file bytes are handled by the desktop app on the user's computer and are not sent to the server.
+- New Windows portable builds are published to the repository's `desktop-latest` GitHub Release after pushes to `main`.
+
 ## Development
 
 - Node.js 24.x
 - `npm install`
 - `npm test`
+- `npm run desktop`
 
 The local API/worker stack, SQLite database, local console, and associated secrets are not part of this Vercel deployment.

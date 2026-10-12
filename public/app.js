@@ -13,10 +13,12 @@ const turnstileContainer = document.querySelector('#turnstile-container');
 const folderButton = document.querySelector('#choose-folder');
 const folderStatus = document.querySelector('#folder-status');
 const folderPath = document.querySelector('#folder-path');
+const desktopBridge = window.zaneDesktop;
 let downloadDirectory = null;
+let downloadFolderPath = null;
 let turnstileScriptPromise;
 
-if (typeof window.showDirectoryPicker !== 'function') {
+if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
     folderButton.title = 'Folder selection is not supported by this browser.';
     folderStatus.textContent = 'Folder selection is not supported in this browser; downloads use its default location.';
@@ -24,7 +26,18 @@ if (typeof window.showDirectoryPicker !== 'function') {
 
 folderButton.addEventListener('click', async () => {
     try {
+        if (desktopBridge) {
+            const selectedFolder = await desktopBridge.selectDownloadFolder();
+            if (!selectedFolder) return;
+            downloadDirectory = null;
+            downloadFolderPath = selectedFolder.path;
+            folderPath.value = selectedFolder.path;
+            folderStatus.textContent = `Files will be saved directly to ${selectedFolder.path}.`;
+            logEvent(`Download folder selected: ${selectedFolder.path}.`, 'success');
+            return;
+        }
         downloadDirectory = await window.showDirectoryPicker({ mode: 'readwrite' });
+        downloadFolderPath = null;
         folderPath.value = downloadDirectory.name;
         folderStatus.textContent = `Files will be saved directly to the selected “${downloadDirectory.name}” folder. Your browser hides its full path; selection lasts for this tab session.`;
         logEvent(`Download folder selected: ${downloadDirectory.name}.`, 'success');
@@ -33,6 +46,7 @@ folderButton.addEventListener('click', async () => {
         folderStatus.textContent = `Could not select folder: ${error.message || 'permission denied'}. Downloads will use the browser's default location.`;
         folderPath.value = '';
         downloadDirectory = null;
+        downloadFolderPath = null;
         results.classList.add('visible');
         logEvent(`Folder selection failed: ${error.message || 'permission denied'}.`, 'error');
     }
@@ -55,6 +69,14 @@ async function uniqueFileHandle(directory, filename) {
 }
 
 async function saveBlob(blob, filename) {
+    if (desktopBridge) {
+        if (!downloadFolderPath) {
+            throw new Error('Choose a download folder before starting the download.');
+        }
+        const savedFile = await desktopBridge.saveDownload(filename, await blob.arrayBuffer());
+        return { filename: savedFile.filename, location: savedFile.path };
+    }
+
     if (!downloadDirectory) {
         const downloadUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -293,6 +315,12 @@ form.addEventListener('submit', async (event) => {
     }
     if (placeId && (!/^\d{1,30}$/.test(placeId) || assetIds.length > 1)) {
         status.textContent = 'Manual Place ID must be numeric and can only be used with one asset.';
+        results.classList.add('visible');
+        return;
+    }
+    if (desktopBridge && !downloadFolderPath) {
+        status.textContent = 'Choose a download folder to show its full path and save the file there.';
+        folderStatus.textContent = 'Choose a destination folder before starting the download.';
         results.classList.add('visible');
         return;
     }

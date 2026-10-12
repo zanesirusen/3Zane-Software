@@ -1,0 +1,30 @@
+name: Build Windows desktop app
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run desktop:package
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: Latest Windows desktop app
+          body: Portable Windows x64 build of the 3Zane Asset Downloader desktop app.
+          files: dist-desktop/3Zane-Asset-Downloader-*-Windows-Portable.exe
+          overwrite_files: true
+          fail_on_unmatched_files: true
