@@ -4,7 +4,7 @@
   "private": true,
   "description": "Vercel-hosted Roblox asset download endpoint with private Place ID hints",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "test": "node --test"

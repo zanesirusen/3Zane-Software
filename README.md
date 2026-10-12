@@ -37,7 +37,7 @@ The endpoint accepts at most five distinct numeric asset IDs and up to ten optio
 
 ## Development
 
-- Node.js 24 or newer
+- Node.js 24.x
 - `npm install`
 - `npm test`
 
