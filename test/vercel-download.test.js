@@ -74,6 +74,9 @@ test('validates serverless asset IDs and Place ID hints', () => {
     assert.deepEqual(parseIds(['123', '123'], 5), ['123']);
     assert.equal(parseIds(['12x'], 5), null);
     assert.equal(parseIds(['1', '2'], 1), null);
+    const maxIds = Array.from({ length: 1000 }, (_, index) => String(index + 1));
+    assert.equal(parseIds(maxIds, 1000).length, 1000);
+    assert.equal(parseIds([...maxIds, '1001'], 1000), null);
     assert.deepEqual(parseHints(['99', '99']), ['99']);
     assert.equal(parseHints([99]), null);
 });

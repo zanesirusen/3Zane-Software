@@ -7,7 +7,7 @@ const { pipeline } = require('node:stream/promises');
 const { createVercelBlobPlaceCache } = require('../pipeline/vercel-blob-cache');
 const { getHostname, verifyTurnstileToken } = require('./turnstile');
 
-const MAX_ASSETS = 5;
+const MAX_ASSETS = 1000;
 const MAX_COOKIE_LENGTH = 4096;
 const MAX_CLIENT_PLACE_HINTS = 10;
 const MAX_CACHED_PLACE_HINTS_PER_REQUEST = 50;
@@ -385,6 +385,6 @@ module.exports.consumeLocalRateLimit = consumeLocalRateLimit;
 module.exports.isBlobConfigured = isBlobConfigured;
 module.exports.config = {
     api: {
-        bodyParser: { sizeLimit: '32kb' },
+        bodyParser: { sizeLimit: '64kb' },
     },
 };

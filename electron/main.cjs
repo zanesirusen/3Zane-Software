@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } = require('electron');
 const path = require('node:path');
 const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
 
@@ -78,6 +78,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    nativeTheme.themeSource = 'dark';
     createWindow();
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow();

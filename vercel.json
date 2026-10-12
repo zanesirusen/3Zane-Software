@@ -1,5 +1,8 @@
 {
   "functions": {
+    "api/inspect.js": {
+      "maxDuration": 300
+    },
     "api/download.js": {
       "maxDuration": 300
     }

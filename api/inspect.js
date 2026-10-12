@@ -2,7 +2,8 @@
 
 const { consumeLocalRateLimit } = require('./download');
 
-const MAX_ASSETS = 5;
+const MAX_ASSETS = 1000;
+const METADATA_CONCURRENCY = 12;
 
 function sendJson(res, status, body) {
     const payload = Buffer.from(JSON.stringify(body));
@@ -28,12 +29,33 @@ function sameOrigin(req) {
 function validIds(value) {
     if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ASSETS) return null;
     const ids = [];
+    const seen = new Set();
     for (const id of value) {
         const normalized = typeof id === 'string' ? id.trim() : '';
         if (!/^\d{1,30}$/.test(normalized)) return null;
-        if (!ids.includes(normalized)) ids.push(normalized);
+        if (!seen.has(normalized)) {
+            seen.add(normalized);
+            ids.push(normalized);
+        }
     }
     return ids.length ? ids : null;
+}
+
+async function inspectIds(ids, getAssetMetadata) {
+    const assets = new Array(ids.length);
+    let nextIndex = 0;
+    const worker = async () => {
+        while (nextIndex < ids.length) {
+            const index = nextIndex;
+            nextIndex += 1;
+            assets[index] = {
+                assetId: ids[index],
+                metadata: await getAssetMetadata(ids[index]),
+            };
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(METADATA_CONCURRENCY, ids.length) }, worker));
+    return assets;
 }
 
 function createInspectHandler({
@@ -70,10 +92,7 @@ function createInspectHandler({
         }
 
         try {
-            const assets = await Promise.all(ids.map(async (assetId) => ({
-                assetId,
-                metadata: await getAssetMetadata(assetId),
-            })));
+            const assets = await inspectIds(ids, getAssetMetadata);
             return sendJson(res, 200, { assets });
         } catch (error) {
             logger.error('[vercel-spoofer] Metadata inspection failed:', error.message);
@@ -97,8 +116,9 @@ module.exports = async function inspectRobloxAssets(req, res) {
 };
 module.exports.createInspectHandler = createInspectHandler;
 module.exports.validIds = validIds;
+module.exports.inspectIds = inspectIds;
 module.exports.config = {
     api: {
-        bodyParser: { sizeLimit: '32kb' },
+        bodyParser: { sizeLimit: '64kb' },
     },
 };

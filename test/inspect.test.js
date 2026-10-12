@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { Writable } = require('node:stream');
 const test = require('node:test');
-const { createInspectHandler, validIds } = require('../api/inspect');
+const { createInspectHandler, inspectIds, validIds } = require('../api/inspect');
 
 function createResponse() {
     const chunks = [];
@@ -26,11 +26,30 @@ function createResponse() {
     return response;
 }
 
-test('validates one to five distinct numeric asset IDs', () => {
+test('validates up to one thousand distinct numeric asset IDs', () => {
     assert.deepEqual(validIds(['123', '123', '456']), ['123', '456']);
     assert.equal(validIds([]), null);
     assert.equal(validIds(['123x']), null);
-    assert.equal(validIds(Array.from({ length: 6 }, (_, index) => String(index))), null);
+    const maxIds = Array.from({ length: 1000 }, (_, index) => String(index + 1));
+    assert.equal(validIds(maxIds).length, 1000);
+    assert.equal(validIds([...maxIds, '1001']), null);
+});
+
+test('inspects large ID lists with bounded concurrency and stable order', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const ids = Array.from({ length: 100 }, (_, index) => String(index + 1));
+    const assets = await inspectIds(ids, async (assetId) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        active -= 1;
+        return { name: assetId };
+    });
+
+    assert.ok(maxActive <= 12);
+    assert.equal(maxActive, 12);
+    assert.deepEqual(assets.map((asset) => asset.assetId), ids);
 });
 
 test('returns actual Roblox metadata without accepting or requiring a cookie', async () => {

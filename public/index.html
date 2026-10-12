@@ -44,23 +44,33 @@
         @keyframes ambient-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 1.5%, 0) scale(1.06); } }
         #particle-field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; opacity: .6; }
         main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 58px 0 72px; }
-        .desktop-app main { width: min(100% - 28px, 1040px); padding: 28px 0 36px; }
-        .desktop-app h1 { margin-top: 15px; font-size: clamp(2.7rem, 6.5vw, 5rem); }
-        .desktop-app .notice { margin-top: 18px; padding: 10px 14px; }
-        .desktop-app .workspace { gap: 16px; margin-top: 18px; }
-        .desktop-app .panel-inner { padding: clamp(18px, 3vw, 26px); }
-        .desktop-app .section-heading { margin-bottom: 14px; }
-        .desktop-app label { margin: 14px 0 6px; }
-        .desktop-app textarea { min-height: 82px; }
-        .desktop-app .folder-picker { margin-top: 14px; }
-        .desktop-app .actions { margin-top: 17px; }
-        .desktop-app .privacy-note { margin-top: 14px; }
-        .desktop-app .results .panel-inner { max-height: min(600px, calc(100vh - 28px)); }
-        .desktop-app .asset-list { max-height: 240px; }
-        .desktop-app .log-list { max-height: 180px; }
+        .desktop-app { font-size: 13px; }
+        .desktop-app main { width: min(100% - 24px, 1040px); padding: 22px 0 28px; }
+        .desktop-app h1 { margin-top: 12px; font-size: clamp(2.2rem, 4.5vw, 3.5rem); }
+        .desktop-app .intro { font-size: .9rem; }
+        .desktop-app .notice { margin-top: 14px; padding: 8px 11px; font-size: .78rem; }
+        .desktop-app .workspace { gap: 13px; margin-top: 14px; }
+        .desktop-app .panel-inner { padding: clamp(14px, 2vw, 20px); }
+        .desktop-app .section-heading { margin-bottom: 11px; }
+        .desktop-app h2 { font-size: 1rem; }
+        .desktop-app label { margin: 11px 0 5px; font-size: .8rem; }
+        .desktop-app input { min-height: 40px; padding-inline: 11px; }
+        .desktop-app textarea { min-height: 68px; padding: 9px 11px; }
+        .desktop-app .folder-picker { margin-top: 11px; }
+        .desktop-app .actions { gap: 9px; margin-top: 13px; }
+        .desktop-app button { min-height: 39px; padding-inline: 15px; font-size: .86rem; }
+        .desktop-app .privacy-note { margin-top: 11px; font-size: .72rem; }
+        .desktop-app .results .panel-inner { max-height: min(600px, calc(100vh - 24px)); }
+        .desktop-app .asset-list { max-height: 210px; }
+        .desktop-app .log-list { max-height: 155px; }
         .eyebrow { display: flex; align-items: center; gap: 10px; color: #c5c7cd; font-size: .76rem; font-weight: 750; letter-spacing: .18em; text-transform: uppercase; }
         .brand-mark { display: block; width: 38px; height: 38px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; object-fit: cover; }
         .desktop-app .brand-mark { width: 34px; height: 34px; }
+        .asset-count { display: block; margin-top: 6px; color: var(--muted); font-size: .75rem; font-weight: 450; letter-spacing: 0; text-transform: none; }
+        .asset-count[data-over-limit="true"] { color: #edb4b4; }
+        .asset-import { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; margin-top: 8px; padding: 0 12px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; background: rgba(255,255,255,.055); color: #d6d7dc; font-size: .76rem; font-weight: 650; cursor: pointer; }
+        .asset-import:hover { background: rgba(255,255,255,.1); }
+        .asset-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         h1 { max-width: none; margin: 22px 0 12px; font-size: clamp(2.7rem, 7vw, 5.6rem); line-height: .99; letter-spacing: -.075em; white-space: nowrap; }
         .title-shine { color: transparent; background: linear-gradient(100deg, #fff 8%, #aeb0b7 54%, #686a70 100%); background-clip: text; -webkit-background-clip: text; }
         .intro { max-width: 650px; margin: 0; color: #a4a6ad; font-size: 1rem; }
@@ -185,8 +195,12 @@
                     <h2 id="form-heading">Prepare a download</h2>
                 </div>
                 <form id="download-form">
-                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 5; separate with commas or new lines</span></label>
-                    <textarea id="asset-ids" required placeholder="123456789"></textarea>
+                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines</span></label>
+                    <textarea id="asset-ids" required aria-describedby="asset-id-count asset-id-help" placeholder="123456789"></textarea>
+                    <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 unique IDs · duplicates are removed automatically</span>
+                    <span id="asset-id-help" class="field-note">Paste a list or import a .txt, .lua, or .luau file. Numeric values are collected from scripts. Downloads are limited to 128 MB total.</span>
+                    <input id="asset-file-input" class="asset-file-input" type="file" accept=".txt,.lua,.luau,text/plain" multiple>
+                    <label class="asset-import" for="asset-file-input">Import TXT / Lua / Luau files</label>
                     <label for="cookie">.ROBLOSECURITY cookie</label>
                     <input id="cookie" type="password" autocomplete="off" required placeholder="Cookie is sent only with the download request">
                     <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span> <span class="field-note">One asset only</span></label>

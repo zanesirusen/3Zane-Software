@@ -13,7 +13,11 @@ const turnstileContainer = document.querySelector('#turnstile-container');
 const folderButton = document.querySelector('#choose-folder');
 const folderStatus = document.querySelector('#folder-status');
 const folderPath = document.querySelector('#folder-path');
+const assetInput = document.querySelector('#asset-ids');
+const assetIdCount = document.querySelector('#asset-id-count');
+const assetFileInput = document.querySelector('#asset-file-input');
 const desktopBridge = window.zaneDesktop;
+const MAX_ASSET_IDS = 1000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
@@ -177,6 +181,56 @@ async function requestTurnstileToken() {
 function parseList(value) {
     return [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
 }
+
+function updateAssetIdCount() {
+    const rawIds = assetInput.value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
+    const uniqueCount = new Set(rawIds).size;
+    const duplicateCount = rawIds.length - uniqueCount;
+    assetIdCount.textContent = `${uniqueCount.toLocaleString()} / ${MAX_ASSET_IDS.toLocaleString()} unique IDs${duplicateCount ? ` · ${duplicateCount.toLocaleString()} duplicates removed` : ' · duplicates are removed automatically'}`;
+    assetIdCount.dataset.overLimit = String(uniqueCount > MAX_ASSET_IDS);
+}
+
+assetInput.addEventListener('input', updateAssetIdCount);
+assetInput.addEventListener('blur', () => {
+    assetInput.value = parseList(assetInput.value).join('\n');
+    updateAssetIdCount();
+});
+updateAssetIdCount();
+
+assetFileInput.addEventListener('change', async () => {
+    const files = [...assetFileInput.files];
+    if (!files.length) return;
+    try {
+        const imported = [];
+        for (const file of files) {
+            if (!/\.(?:txt|lua|luau)$/i.test(file.name)) {
+                throw new Error(`Unsupported file type: ${file.name}. Choose a .txt, .lua, or .luau file.`);
+            }
+            const content = await file.text();
+            for (const match of content.matchAll(/\d+/g)) {
+                if (match[0].length <= 30) imported.push(match[0]);
+            }
+        }
+        if (!imported.length) {
+            throw new Error('Tidak menemukan angka ID pada file yang dipilih.');
+        }
+        const combined = [...new Set([...parseList(assetInput.value), ...imported])];
+        if (combined.length > MAX_ASSET_IDS) {
+            throw new Error(`These files contain ${combined.length.toLocaleString()} unique numeric values after removing duplicates. The limit is ${MAX_ASSET_IDS.toLocaleString()}.`);
+        }
+        assetInput.value = combined.join('\n');
+        updateAssetIdCount();
+        status.textContent = `${imported.length.toLocaleString()} numeric value(s) read from ${files.length} file(s); ${combined.length.toLocaleString()} unique ID(s) ready.`;
+        results.classList.add('visible');
+        logEvent(`Imported ${files.length} TXT/Lua/Luau file(s); ${combined.length.toLocaleString()} unique numeric ID(s) ready.`, 'success');
+    } catch (error) {
+        status.textContent = error.message || 'Could not import the selected files.';
+        results.classList.add('visible');
+        logEvent(`File import failed: ${error.message || 'unknown error'}.`, 'error');
+    } finally {
+        assetFileInput.value = '';
+    }
+});
 
 function typeName(assetTypeId, extension) {
     const names = {
@@ -372,11 +426,13 @@ function updateDownloadedAsset(assetId, filename, size) {
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const assetIds = parseList(document.querySelector('#asset-ids').value);
+    const assetIds = parseList(assetInput.value);
+    assetInput.value = assetIds.join('\n');
+    updateAssetIdCount();
     const cookie = document.querySelector('#cookie').value.trim();
     const placeId = document.querySelector('#place-id').value.trim();
-    if (assetIds.length < 1 || assetIds.length > 5 || assetIds.some((id) => !/^\d{1,30}$/.test(id))) {
-        status.textContent = 'Enter 1–5 numeric asset IDs.';
+    if (assetIds.length < 1 || assetIds.length > MAX_ASSET_IDS || assetIds.some((id) => !/^\d{1,30}$/.test(id))) {
+        status.textContent = `Enter 1–${MAX_ASSET_IDS.toLocaleString()} unique numeric asset IDs. Duplicates are removed automatically.`;
         results.classList.add('visible');
         return;
     }
