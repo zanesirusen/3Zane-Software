@@ -10,7 +10,78 @@ const logList = document.querySelector('#execution-log');
 const meter = document.querySelector('#meter');
 const meterFill = document.querySelector('#meter-fill');
 const turnstileContainer = document.querySelector('#turnstile-container');
+const folderButton = document.querySelector('#choose-folder');
+const folderStatus = document.querySelector('#folder-status');
+let downloadDirectory = null;
 let turnstileScriptPromise;
+
+if (typeof window.showDirectoryPicker !== 'function') {
+    folderButton.disabled = true;
+    folderButton.title = 'Folder selection is not supported by this browser.';
+    folderStatus.textContent = 'Folder selection is not supported here; using the browser download location.';
+}
+
+folderButton.addEventListener('click', async () => {
+    try {
+        downloadDirectory = await window.showDirectoryPicker({ mode: 'readwrite' });
+        folderStatus.textContent = `Selected folder: ${downloadDirectory.name} (for this tab session)`;
+        logEvent(`Download folder selected: ${downloadDirectory.name}.`, 'success');
+    } catch (error) {
+        if (error.name === 'AbortError') return;
+        folderStatus.textContent = `Could not select folder: ${error.message || 'permission denied'}`;
+        results.classList.add('visible');
+        logEvent(`Folder selection failed: ${error.message || 'permission denied'}.`, 'error');
+    }
+});
+
+async function uniqueFileHandle(directory, filename) {
+    const extensionIndex = filename.lastIndexOf('.');
+    const base = extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename;
+    const extension = extensionIndex > 0 ? filename.slice(extensionIndex) : '';
+    for (let suffix = 0; suffix < 100; suffix += 1) {
+        const candidate = suffix === 0 ? filename : `${base} (${suffix})${extension}`;
+        try {
+            await directory.getFileHandle(candidate);
+        } catch (error) {
+            if (error.name !== 'NotFoundError') throw error;
+            return { handle: await directory.getFileHandle(candidate, { create: true }), filename: candidate };
+        }
+    }
+    throw new Error('Could not find an unused filename in the selected folder.');
+}
+
+async function saveBlob(blob, filename) {
+    if (!downloadDirectory) {
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = filename;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
+        return { filename, location: 'the browser download location' };
+    }
+
+    const { handle, filename: uniqueFilename } = await uniqueFileHandle(downloadDirectory, filename);
+    const writable = await handle.createWritable();
+    try {
+        await writable.write(blob);
+        await writable.close();
+    } catch (error) {
+        try {
+            await writable.abort();
+        } catch (abortError) {
+            logEvent(`Could not clean up an incomplete file write: ${abortError.message || 'unknown error'}.`, 'error');
+        }
+        throw error;
+    }
+    return { filename: uniqueFilename, location: `the selected folder "${downloadDirectory.name}"` };
+}
+
+function setLoading(isLoading) {
+    status.dataset.loading = String(isLoading);
+}
 
 function loadTurnstile() {
     if (window.turnstile) return Promise.resolve();
@@ -220,6 +291,7 @@ form.addEventListener('submit', async (event) => {
     assetList.replaceChildren();
     meter.classList.add('visible', 'indeterminate');
     meterFill.style.width = '';
+    setLoading(true);
     status.textContent = 'Requesting asset metadata…';
     logEvent(`Started metadata inspection for ${assetIds.length} asset(s).`);
 
@@ -278,19 +350,12 @@ form.addEventListener('submit', async (event) => {
         logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
         const blob = await readResponseBlob(response, contentLength);
         const filename = filenameFromDisposition(response.headers.get('content-disposition'));
-        const downloadUrl = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = downloadUrl;
-        link.download = filename;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
+        const savedFile = await saveBlob(blob, filename);
 
         meter.classList.remove('indeterminate');
         meterFill.style.width = '100%';
-        status.textContent = `Downloaded ${filename} · ${formatBytes(blob.size)}.`;
-        logEvent(`Transfer complete: ${filename}; actual response size ${formatBytes(blob.size)}.`, 'success');
+        status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
+        logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
         if (response.headers.get('x-place-cache') === 'saved') {
             logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
         } else if (response.headers.get('x-place-cache') === 'write-failed') {
@@ -306,7 +371,7 @@ form.addEventListener('submit', async (event) => {
                 const filenameField = fields.find((field) => field.querySelector('dt')?.textContent === 'Filename preview');
                 if (filenameField) {
                     filenameField.querySelector('dt').textContent = 'Downloaded filename';
-                    filenameField.querySelector('dd').textContent = filename;
+                    filenameField.querySelector('dd').textContent = savedFile.filename;
                 }
             }
         }
@@ -314,6 +379,7 @@ form.addEventListener('submit', async (event) => {
         status.textContent = error.message || 'Download failed.';
         logEvent(error.message || 'Request failed.', 'error');
     } finally {
+        setLoading(false);
         button.disabled = false;
         meter.classList.remove('indeterminate');
     }
