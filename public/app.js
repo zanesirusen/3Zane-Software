@@ -167,6 +167,7 @@ function formatBytes(bytes) {
 }
 
 function logEvent(message, kind = 'info') {
+    logList.querySelector('.log-empty')?.remove();
     const row = document.createElement('li');
     row.dataset.kind = kind;
     const time = document.createElement('time');
@@ -287,6 +288,8 @@ form.addEventListener('submit', async (event) => {
     }
 
     button.disabled = true;
+    results.classList.remove('ready');
+    results.classList.add('visible');
     logList.replaceChildren();
     assetList.replaceChildren();
     meter.classList.add('visible', 'indeterminate');
