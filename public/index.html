@@ -60,6 +60,7 @@
         input::placeholder, textarea::placeholder { color: #64666d; }
         input:focus, textarea:focus { border-color: rgba(223,225,232,.54); background: rgba(10,11,14,.9); box-shadow: 0 0 0 3px rgba(213,215,224,.08); }
         .field-note { color: var(--muted); font-size: .75rem; font-weight: 450; }
+        .field-optional { display: inline-block; margin-left: 4px; color: #f1f1f3; font-size: .84rem; font-weight: 750; }
         .actions { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
         .workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; margin-top: 24px; }
         .workspace > .panel { min-width: 0; margin-top: 0; }
@@ -81,7 +82,7 @@
         .results { display: block; margin-top: 0; }
         .results.visible { animation: appear .35s ease both; }
         @keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-        .asset-list { display: grid; gap: 10px; margin-top: 13px; }
+        .asset-list { display: grid; gap: 10px; max-height: 300px; margin-top: 13px; overflow: auto; overscroll-behavior: contain; scrollbar-color: #484a50 transparent; scrollbar-width: thin; }
         .asset-card { padding: 15px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.025); transition: border-color .2s, background .2s, transform .2s; }
         .asset-card:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.045); }
         .asset-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
@@ -107,7 +108,7 @@
         @keyframes log-arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .log-list .log-empty { display: block; min-height: 76px; padding: 22px 0; border-top: 1px solid rgba(255,255,255,.045); color: var(--muted); font: .78rem/1.6 Inter, ui-sans-serif, system-ui, sans-serif; text-align: center; }
         .log-time { color: #70737a; }
-        .results .panel-inner { position: sticky; top: 18px; }
+        .results .panel-inner { position: sticky; top: 18px; max-height: min(640px, calc(100vh - 36px)); overflow: auto; overscroll-behavior: contain; scrollbar-color: #484a50 transparent; scrollbar-width: thin; }
         #turnstile-container { min-height: 65px; }
         .log-list li[data-kind="error"] { color: #edb4b4; }
         .log-list li[data-kind="success"] { color: #c9d9cc; }
@@ -150,12 +151,12 @@
                 <form id="download-form">
                     <label for="asset-ids">Asset IDs <span class="field-note">Up to 5; separate with commas or new lines</span></label>
                     <textarea id="asset-ids" required placeholder="123456789"></textarea>
-                    <label for="cookie">Your Roblox .ROBLOSECURITY cookie</label>
+                    <label for="cookie">.ROBLOSECURITY cookie</label>
                     <input id="cookie" type="password" autocomplete="off" required placeholder="Cookie is sent only with the download request">
-                    <label for="place-id">Manual Place ID <span class="field-note">Optional; one asset only</span></label>
+                    <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span> <span class="field-note">One asset only</span></label>
                     <input id="place-id" inputmode="numeric" autocomplete="off" placeholder="Leave blank for automatic search">
                     <div class="folder-picker">
-                        <label for="folder-path">Download location</label>
+                        <label for="folder-path">File Locations</label>
                         <div class="folder-controls">
                             <input id="folder-path" type="text" readonly placeholder="Choose a folder to show its location">
                             <button id="choose-folder" type="button">Browse Files…</button>

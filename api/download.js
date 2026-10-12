@@ -2,6 +2,8 @@
 
 const crypto = require('node:crypto');
 const archiver = require('archiver');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 const { createVercelBlobPlaceCache } = require('../pipeline/vercel-blob-cache');
 const { getHostname, verifyTurnstileToken } = require('./turnstile');
 
@@ -150,6 +152,27 @@ function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
     });
 }
 
+async function streamIndividualAssets(res, assets, cacheStatus) {
+    const frames = [Buffer.from('3ZANE-ASSETS/1\n')];
+    for (const asset of assets) {
+        frames.push(Buffer.from(`${JSON.stringify({
+            assetId: asset.assetId,
+            filename: asset.filename,
+            contentType: asset.headers['content-type'] || 'application/octet-stream',
+            size: asset.body.length,
+        })}\n`));
+        frames.push(asset.body);
+    }
+
+    res.writeHead(200, {
+        'content-type': 'application/x-3zane-assets',
+        'cache-control': 'private, no-store',
+        'x-content-type-options': 'nosniff',
+        'x-place-cache': cacheStatus,
+    });
+    await pipeline(Readable.from(frames), res);
+}
+
 function createDownloadHandler({
     serverApiKey = process.env.SPOOFER_API_KEY || '',
     turnstileSecret = process.env.TURNSTILE_SECRET_KEY || '',
@@ -203,6 +226,9 @@ function createDownloadHandler({
 
         const body = getRequestBody(req);
         if (!body) return sendJson(res, 400, { error: 'Request body must be a JSON object.' });
+        if (body.responseFormat !== undefined && body.responseFormat !== 'individual') {
+            return sendJson(res, 400, { error: 'responseFormat must be "individual" when provided.' });
+        }
         const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
         if (!turnstileToken || turnstileToken.length > 2048) {
             return sendJson(res, 400, { error: 'Complete the security check before downloading.' });
@@ -220,7 +246,7 @@ function createDownloadHandler({
             return sendJson(res, 400, { error: 'Send your own Roblox .ROBLOSECURITY value in X-Roblox-Cookie.' });
         }
         if (placeId && assetIds.length > 1) {
-            return sendJson(res, 400, { error: 'A single Place ID cannot be applied to a multi-asset archive.' });
+            return sendJson(res, 400, { error: 'A single Place ID cannot be applied to a multi-asset download.' });
         }
         try {
             const verification = await verifyTurnstile({
@@ -300,6 +326,7 @@ function createDownloadHandler({
                     }
                 }
                 downloaded.push({
+                    assetId,
                     body: result.body,
                     filename: safeFilename(result.headers['x-asset-filename'], `${assetId}.bin`),
                     headers: result.headers,
@@ -321,6 +348,16 @@ function createDownloadHandler({
                 'x-place-cache': cacheStatus,
             });
             return res.end(asset.body);
+        }
+        if (body.responseFormat === 'individual') {
+            try {
+                return await streamIndividualAssets(res, downloaded, cacheStatus);
+            } catch (error) {
+                if (!res.headersSent) return sendJson(res, 500, { error: 'Could not stream the individual asset files.' });
+                logger.error('[vercel-spoofer] Individual asset response stream failed:', error.message);
+                if (!res.writableEnded) res.end();
+                return;
+            }
         }
         try {
             return await streamArchive(res, downloaded, cacheStatus, archiveFactory);

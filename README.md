@@ -1,6 +1,6 @@
 # 3Zane Roblox Asset Downloader
 
-Vercel-hosted downloader for Roblox assets that the requesting account is authorized to access. The endpoint checks metadata before downloading and streams the result to the browser. Up to five assets can be returned as a ZIP.
+Vercel-hosted downloader for Roblox assets that the requesting account is authorized to access. The endpoint checks metadata before downloading and streams each requested asset file separately to the selected local folder.
 
 ## Deploy to Vercel
 
@@ -20,7 +20,7 @@ The per-IP request limit is best-effort and stored in the function instance's me
 
 ## Download endpoint
 
-The web page first calls `POST /api/inspect` to retrieve actual Roblox asset name, type, and creator metadata. Before downloading, it obtains a one-time Turnstile token and sends it to `/api/download`; the visible widget stays mounted until the server response so its success state is not immediately removed. The secret used to verify that token is never sent to the browser. The file size is not exposed by the metadata endpoint, so the UI explicitly shows it as unavailable until bytes are received; the execution log then reports the actual response byte count. On desktop widths, equally sized download form and execution log panels appear side-by-side; on narrow screens they stack. The execution log is visible while idle with an empty-state message; transfer status and animation begin only after a user starts an inspection. Log events correspond to actual request phases and animate into view sequentially. Users can select a local download folder in supported browsers using the File System Access API. The browser asks the user to choose and grant access to the folder; the selection lasts only for the current page session. For privacy, browsers do not reveal the absolute local path to the website, so the UI shows the selected folder's name rather than inventing a full path. Without browser support or a selected folder, downloads use the browser's configured download location. Existing filenames in the selected folder are preserved by choosing an unused numbered filename. The manual alternative Place ID field has been removed; the optional single Place ID field remains.
+The web page first calls `POST /api/inspect` to retrieve actual Roblox asset name, type, and creator metadata. Before downloading, it obtains a one-time Turnstile token and sends it to `/api/download`; the visible widget stays mounted until the server response so its success state is not immediately removed. The secret used to verify that token is never sent to the browser. The file size is not exposed by the metadata endpoint, so the UI explicitly shows it as unavailable until bytes are received; the execution log then reports actual response sizes. On desktop widths, equally sized download form and execution log panels appear side-by-side; on narrow screens they stack. The execution log and metadata list have fixed maximum heights with internal scrolling, so entering several asset IDs does not make the results panel grow indefinitely. A multi-asset request returns each original asset as a separate file; the UI saves every file to the selected folder rather than creating a ZIP. Users can select a local download folder in supported browsers using the File System Access API. The browser asks the user to choose and grant access to the folder; the selection lasts only for the current page session. For privacy, browsers do not reveal the absolute local path to the website, so the UI shows the selected folder's name rather than inventing a full path. Without browser support or a selected folder, downloads use the browser's configured download location. Existing filenames in the selected folder are preserved by choosing an unused numbered filename. The manual Place ID field is optional and can only be used with one asset.
 
 `POST /api/download`
 
@@ -38,7 +38,7 @@ Content-Type: application/json
 }
 ```
 
-The endpoint accepts at most five distinct numeric asset IDs and up to ten optional Place ID hints. One asset is returned as a file; multiple assets are returned as a ZIP. The current request limits are 64 MiB per asset and 128 MiB total. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
+The endpoint accepts at most five distinct numeric asset IDs and up to ten optional Place ID hints. One asset is returned as a file. The downloader requests multiple assets using `responseFormat: "individual"` and receives separate file records in one response; clients that omit this option retain the legacy ZIP response. The results panel, asset list, and execution log are height-limited with internal scrolling. The current request limits are 64 MiB per asset and 128 MiB total. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
 
 ## Windows desktop app
 

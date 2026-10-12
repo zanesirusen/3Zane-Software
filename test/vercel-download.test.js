@@ -429,3 +429,52 @@ test('streams multi-asset archives without writing a result file', async () => {
     assert.equal(response.headers['content-type'], 'application/zip');
     assert.equal(response.body().readUInt32LE(0), 0x04034b50);
 });
+
+test('streams requested multi-asset files separately without creating a ZIP', async () => {
+    const placeCache = {
+        async getPlaceHints() { return []; },
+        async getRecentPlaceHints() { return []; },
+        async rememberPlace() {},
+    };
+    const handler = createHandler({
+        serverApiKey: 'secret',
+        placeCache,
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId }) => ({
+            statusCode: 200,
+            headers: {
+                'content-type': 'audio/mpeg',
+                'x-asset-filename': `track-${assetId}.mp3`,
+                'x-place-id': '',
+            },
+            body: Buffer.from(`asset-${assetId}`),
+        }),
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['12345', '67890'], responseFormat: 'individual' },
+    }), response);
+
+    const chunks = response.body();
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['content-type'], 'application/x-3zane-assets');
+    let offset = Buffer.byteLength('3ZANE-ASSETS/1\n');
+    const files = [];
+    while (offset < chunks.length) {
+        const headerEnd = chunks.indexOf('\n', offset);
+        const header = JSON.parse(chunks.subarray(offset, headerEnd).toString());
+        offset = headerEnd + 1;
+        files.push({
+            ...header,
+            body: chunks.subarray(offset, offset + header.size).toString(),
+        });
+        offset += header.size;
+    }
+    assert.deepEqual(files.map(({ assetId, filename, contentType, body }) => ({
+        assetId, filename, contentType, body,
+    })), [
+        { assetId: '12345', filename: 'track-12345.mp3', contentType: 'audio/mpeg', body: 'asset-12345' },
+        { assetId: '67890', filename: 'track-67890.mp3', contentType: 'audio/mpeg', body: 'asset-67890' },
+    ]);
+});

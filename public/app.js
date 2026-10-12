@@ -224,6 +224,7 @@ function renderAssets(assets) {
         const metadata = asset.metadata;
         const card = document.createElement('article');
         card.className = 'asset-card';
+        card.dataset.assetId = asset.assetId;
         const top = document.createElement('div');
         top.className = 'asset-top';
         const title = document.createElement('div');
@@ -301,6 +302,70 @@ async function readResponseBlob(response, contentLength) {
         }
     }
     return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+}
+
+async function parseIndividualAssetBundle(blob, expectedAssetIds) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const magic = '3ZANE-ASSETS/1\n';
+    const magicBytes = new TextEncoder().encode(magic);
+    if (bytes.length < magicBytes.length
+        || new TextDecoder().decode(bytes.subarray(0, magicBytes.length)) !== magic) {
+        throw new Error('The server returned an invalid multi-file response.');
+    }
+
+    const expected = new Set(expectedAssetIds);
+    const files = [];
+    let offset = magicBytes.length;
+    while (offset < bytes.length) {
+        const headerEnd = bytes.indexOf(10, offset);
+        if (headerEnd < 0 || headerEnd - offset > 4096) {
+            throw new Error('The server returned an invalid asset file header.');
+        }
+        let header;
+        try {
+            header = JSON.parse(new TextDecoder().decode(bytes.subarray(offset, headerEnd)));
+        } catch {
+            throw new Error('The server returned an unreadable asset file header.');
+        }
+        offset = headerEnd + 1;
+        if (typeof header.assetId !== 'string'
+            || !expected.delete(header.assetId)
+            || typeof header.filename !== 'string'
+            || !header.filename
+            || /[\\/]/.test(header.filename)
+            || typeof header.contentType !== 'string'
+            || !Number.isSafeInteger(header.size)
+            || header.size < 0
+            || offset + header.size > bytes.length) {
+            throw new Error('The server returned invalid asset file details.');
+        }
+        const fileBytes = bytes.slice(offset, offset + header.size);
+        files.push({
+            assetId: header.assetId,
+            filename: header.filename,
+            contentType: header.contentType,
+            blob: new Blob([fileBytes], { type: header.contentType }),
+        });
+        offset += header.size;
+    }
+    if (expected.size || files.length !== expectedAssetIds.length) {
+        throw new Error('The server did not return a file for every asset ID.');
+    }
+    return files;
+}
+
+function updateDownloadedAsset(assetId, filename, size) {
+    const card = [...assetList.children].find((item) => item.dataset.assetId === assetId);
+    if (!card) return;
+    const fields = [...card.querySelectorAll('.asset-meta > div')];
+    const actualSize = fields.find((field) => field.querySelector('dt')?.textContent === 'Actual size');
+    if (actualSize) actualSize.querySelector('dd').textContent = formatBytes(size);
+    const filenameField = fields.find((field) => field.querySelector('dt')?.textContent === 'Filename preview'
+        || field.querySelector('dt')?.textContent === 'Downloaded filename');
+    if (filenameField) {
+        filenameField.querySelector('dt').textContent = 'Downloaded filename';
+        filenameField.querySelector('dd').textContent = filename;
+    }
 }
 
 form.addEventListener('submit', async (event) => {
@@ -385,7 +450,12 @@ form.addEventListener('submit', async (event) => {
                 'content-type': 'application/json',
                 'x-roblox-cookie': cookie,
             },
-            body: JSON.stringify({ assetIds, placeId, turnstileToken: turnstileChallenge.token }),
+            body: JSON.stringify({
+                assetIds,
+                placeId,
+                turnstileToken: turnstileChallenge.token,
+                ...(assetIds.length > 1 ? { responseFormat: 'individual' } : {}),
+            }),
             cache: 'no-store',
         });
         logEvent('Download request sent; waiting for the server response.');
@@ -402,31 +472,38 @@ form.addEventListener('submit', async (event) => {
             : null;
         logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
         const blob = await readResponseBlob(response, contentLength);
-        const filename = filenameFromDisposition(response.headers.get('content-disposition'));
-        const savedFile = await saveBlob(blob, filename);
-
         meter.classList.remove('indeterminate');
         meterFill.style.width = '100%';
-        status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
-        logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
+        let savedFiles;
+        if (assetIds.length > 1) {
+            if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/x-3zane-assets') {
+                throw new Error('The server did not return the requested individual asset files.');
+            }
+            const files = await parseIndividualAssetBundle(blob, assetIds);
+            savedFiles = [];
+            for (const [index, file] of files.entries()) {
+                status.textContent = `Saving file ${index + 1} of ${files.length}: ${file.filename}…`;
+                const savedFile = await saveBlob(file.blob, file.filename);
+                savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
+                updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
+                logEvent(`Saved ${index + 1}/${files.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
+            }
+            const totalSize = savedFiles.reduce((total, file) => total + file.size, 0);
+            const destination = desktopBridge ? downloadFolderPath : savedFiles[0].location;
+            status.textContent = `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
+            logEvent(`All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`, 'success');
+        } else {
+            const filename = filenameFromDisposition(response.headers.get('content-disposition'));
+            const savedFile = await saveBlob(blob, filename);
+            savedFiles = [{ ...savedFile, assetId: assetIds[0], size: blob.size }];
+            updateDownloadedAsset(assetIds[0], savedFile.filename, blob.size);
+            status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
+            logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
+        }
         if (response.headers.get('x-place-cache') === 'saved') {
             logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
         } else if (response.headers.get('x-place-cache') === 'write-failed') {
             logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
-        }
-        for (const detail of assetList.querySelectorAll('.asset-meta')) {
-            const fields = [...detail.querySelectorAll('div')];
-            const actualSize = fields.find((field) => field.querySelector('dt')?.textContent === 'Actual size');
-            if (actualSize) actualSize.querySelector('dd').textContent = assetIds.length === 1
-                ? formatBytes(blob.size)
-                : 'Included in downloaded ZIP; individual compressed size is not reported';
-            if (assetIds.length === 1) {
-                const filenameField = fields.find((field) => field.querySelector('dt')?.textContent === 'Filename preview');
-                if (filenameField) {
-                    filenameField.querySelector('dt').textContent = 'Downloaded filename';
-                    filenameField.querySelector('dd').textContent = savedFile.filename;
-                }
-            }
         }
     } catch (error) {
         status.textContent = error.message || 'Download failed.';
