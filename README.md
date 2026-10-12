@@ -19,6 +19,8 @@ The per-IP request limit is best-effort and stored in the function instance's me
 
 ## Download endpoint
 
+The web page first calls `POST /api/inspect` to retrieve actual Roblox asset name, type, and creator metadata. The file size is not exposed by that metadata endpoint, so the UI explicitly shows it as unavailable until bytes are received; the execution log then reports the actual response byte count. The manual alternative Place ID field has been removed; the optional single Place ID field remains.
+
 `POST /api/download`
 
 ```http

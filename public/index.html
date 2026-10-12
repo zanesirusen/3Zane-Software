@@ -4,47 +4,149 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
-    <title>3Zane · Authorized asset download</title>
+    <meta name="theme-color" content="#08090b">
+    <title>3Zane Asset Downloader</title>
     <style>
-        :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #0c1018; color: #edf2fa; }
+        :root {
+            color-scheme: dark;
+            font: 15px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #08090b;
+            color: #f1f1f3;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+            --muted: #9699a2;
+            --line: rgba(255, 255, 255, .09);
+            --panel: rgba(20, 21, 24, .78);
+        }
         * { box-sizing: border-box; }
-        body { margin: 0; padding: 36px 16px; }
-        main { max-width: 760px; margin: 0 auto; }
-        h1 { margin: 0 0 8px; font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.1; }
-        p { color: #aeb9cb; }
-        .card { margin-top: 24px; padding: 24px; border: 1px solid #273143; border-radius: 16px; background: #121925; }
-        label { display: block; margin: 18px 0 7px; font-weight: 650; }
-        input, textarea { width: 100%; padding: 12px; border: 1px solid #344157; border-radius: 9px; background: #0b111b; color: inherit; font: inherit; }
-        textarea { resize: vertical; }
-        button { margin-top: 20px; padding: 12px 18px; border: 0; border-radius: 9px; background: #9f77ff; color: #100b1d; font: inherit; font-weight: 750; cursor: pointer; }
-        button:disabled { opacity: .55; cursor: wait; }
-        #status { min-height: 1.5em; overflow-wrap: anywhere; }
-        .notice { padding: 14px; border-left: 3px solid #e2b95a; background: #1c1a16; }
-        small { color: #9aa8bd; }
+        html { min-height: 100%; background: #08090b; }
+        body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: transparent; }
+        body::before {
+            position: fixed; inset: 0; z-index: -2; content: "";
+            background: radial-gradient(ellipse at 50% -20%, rgba(174, 178, 190, .14), transparent 54%),
+                radial-gradient(ellipse at 85% 55%, rgba(120, 124, 136, .07), transparent 45%),
+                linear-gradient(145deg, #08090b, #0d0e11 55%, #08090b);
+        }
+        #particle-field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; opacity: .6; }
+        main { position: relative; z-index: 1; width: min(100% - 32px, 860px); margin: 0 auto; padding: 58px 0 72px; }
+        .eyebrow { display: flex; align-items: center; gap: 10px; color: #c5c7cd; font-size: .76rem; font-weight: 750; letter-spacing: .18em; text-transform: uppercase; }
+        .brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 10px; background: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.035)); color: #fff; font-size: .8rem; letter-spacing: 0; }
+        h1 { max-width: 760px; margin: 22px 0 12px; font-size: clamp(2.7rem, 8vw, 5.6rem); line-height: .99; letter-spacing: -.075em; }
+        .title-shine { color: transparent; background: linear-gradient(100deg, #fff 8%, #aeb0b7 54%, #686a70 100%); background-clip: text; -webkit-background-clip: text; }
+        .intro { max-width: 650px; margin: 0; color: #a4a6ad; font-size: 1rem; }
+        .notice { display: flex; gap: 12px; align-items: flex-start; margin-top: 26px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.035); color: #b6b7bd; font-size: .86rem; }
+        .notice-icon { color: #dedee1; font-weight: 800; }
+        .panel {
+            position: relative; isolation: isolate; margin-top: 24px; padding: 1px; overflow: hidden;
+            border-radius: 19px; background: linear-gradient(135deg, rgba(255,255,255,.27), rgba(255,255,255,.035) 35%, rgba(174,176,184,.14) 68%, rgba(255,255,255,.045));
+            box-shadow: 0 24px 90px rgba(0,0,0,.36);
+        }
+        .panel::before { position: absolute; inset: -80%; z-index: -1; content: ""; opacity: 0; background: conic-gradient(from 0deg, transparent 0 70%, rgba(230,231,235,.25) 78%, transparent 88%); transition: opacity .35s ease; }
+        .panel:hover::before { opacity: .8; animation: border-turn 9s linear infinite; }
+        .panel-inner { padding: clamp(20px, 5vw, 34px); border-radius: 18px; background: linear-gradient(140deg, rgba(21,22,26,.96), rgba(12,13,16,.94)); backdrop-filter: blur(16px); }
+        @keyframes border-turn { to { transform: rotate(360deg); } }
+        .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+        h2 { margin: 0; font-size: 1.12rem; letter-spacing: -.025em; }
+        .private-badge { padding: 4px 9px; border: 1px solid var(--line); border-radius: 99px; color: #b9bbc1; font-size: .72rem; }
+        label { display: block; margin: 19px 0 7px; color: #dedfe3; font-size: .84rem; font-weight: 650; }
+        input, textarea { width: 100%; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; outline: none; background: rgba(5,6,8,.68); color: #f2f2f4; font: inherit; transition: border-color .2s, box-shadow .2s, background .2s; }
+        input { min-height: 48px; padding: 0 14px; }
+        textarea { min-height: 104px; padding: 12px 14px; resize: vertical; }
+        input::placeholder, textarea::placeholder { color: #64666d; }
+        input:focus, textarea:focus { border-color: rgba(223,225,232,.54); background: rgba(10,11,14,.9); box-shadow: 0 0 0 3px rgba(213,215,224,.08); }
+        .field-note { color: var(--muted); font-size: .75rem; font-weight: 450; }
+        .actions { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+        button { min-height: 46px; padding: 0 20px; border: 1px solid rgba(255,255,255,.24); border-radius: 10px; background: linear-gradient(135deg, #ececef, #aaaab0); color: #101114; font: inherit; font-weight: 750; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
+        button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(255,255,255,.12); filter: brightness(1.08); }
+        button:disabled { cursor: wait; opacity: .55; }
+        .action-hint, .privacy-note { color: var(--muted); font-size: .76rem; }
+        .privacy-note { margin: 19px 0 0; }
+        .results { display: none; margin-top: 24px; }
+        .results.visible { display: block; animation: appear .35s ease both; }
+        @keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .asset-list { display: grid; gap: 10px; margin-top: 13px; }
+        .asset-card { padding: 15px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.025); transition: border-color .2s, background .2s, transform .2s; }
+        .asset-card:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.045); }
+        .asset-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+        .asset-name { overflow-wrap: anywhere; font-weight: 700; }
+        .asset-id { color: var(--muted); font: .73rem ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .asset-state { flex: none; color: #b8bac1; font-size: .7rem; }
+        .asset-meta { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin: 14px 0 0; }
+        .asset-meta div { min-width: 0; }
+        .asset-meta dt { color: #777a82; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+        .asset-meta dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #c8c9ce; font-size: .78rem; }
+        .meter { display: none; height: 4px; margin-top: 16px; overflow: hidden; border-radius: 5px; background: rgba(255,255,255,.09); }
+        .meter.visible { display: block; }
+        .meter-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#73757d,#f0f0f2); transition: width .15s ease; }
+        .meter.indeterminate .meter-fill { width: 34%; animation: sweep 1.25s ease-in-out infinite alternate; }
+        @keyframes sweep { to { transform: translateX(195%); } }
+        .status { min-height: 1.6em; margin: 12px 0 0; color: #c9cacf; font-size: .83rem; overflow-wrap: anywhere; }
+        .log { margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3,4,6,.38); }
+        .log summary { padding: 11px 14px; color: #c7c8ce; font-size: .78rem; font-weight: 700; cursor: pointer; }
+        .log-list { display: grid; gap: 0; max-height: 220px; margin: 0; padding: 0 14px 10px; overflow: auto; list-style: none; }
+        .log-list li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.045); color: #aeb0b6; font: .72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .log-time { color: #70737a; }
+        .log-list li[data-kind="error"] { color: #edb4b4; }
+        .log-list li[data-kind="success"] { color: #c9d9cc; }
+        footer { padding-top: 22px; color: #666970; text-align: center; font-size: .72rem; }
+        @media (max-width: 560px) {
+            main { padding-top: 36px; }
+            .asset-meta { grid-template-columns: repeat(2, minmax(0,1fr)); }
+            .actions { align-items: flex-start; flex-direction: column; }
+            .section-heading { align-items: flex-start; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
     </style>
     <script src="/app.js" defer></script>
 </head>
 <body>
+<canvas id="particle-field" aria-hidden="true"></canvas>
 <main>
-    <p><strong>3ZANE · ROBLOX ASSET WORKSPACE</strong></p>
-    <h1>Unduh asset yang memang boleh Anda akses.</h1>
-    <p>Metadata diperiksa lebih dulu. File diteruskan langsung ke browser; hasil tidak disimpan ke bucket, database, atau filesystem permanen.</p>
-    <p class="notice">Place ID bersama hanya digunakan sebagai petunjuk. Roblox tetap memverifikasi setiap unduhan dengan cookie akun yang Anda kirim. Jangan gunakan cookie atau asset yang bukan hak Anda.</p>
-    <section class="card">
-        <form id="download-form">
-            <label for="asset-ids">Asset ID <small>hingga 5 ID, satu per baris atau dipisahkan koma</small></label>
-            <textarea id="asset-ids" rows="4" required placeholder="123456789"></textarea>
-            <label for="cookie">Cookie .ROBLOSECURITY milik Anda</label>
-            <input id="cookie" type="password" autocomplete="off" required>
-            <label for="place-id">Place ID <small>opsional, satu asset saja</small></label>
-            <input id="place-id" inputmode="numeric" autocomplete="off">
-            <label for="place-hints">Place ID alternatif <small>maksimal 10</small></label>
-            <textarea id="place-hints" rows="2" inputmode="numeric" placeholder="112233, 445566"></textarea>
-            <button id="submit" type="submit">Unduh</button>
-        </form>
-        <p id="status" role="status" aria-live="polite"></p>
-        <small>API key dikelola di server dan tidak perlu dimasukkan. Cookie Roblox hanya dikirim untuk memproses permintaan, tidak disimpan oleh aplikasi. Cache bersama hanya menyimpan ID asset dan Place ID, bukan cookie atau file.</small>
+    <header>
+        <div class="eyebrow"><span class="brand-mark">3Z</span> 3Zane · Roblox tools</div>
+        <h1><span class="title-shine">3Zane Asset<br>Downloader</span></h1>
+        <p class="intro">Inspect metadata first, verify access with your Roblox session, then receive the original file directly in your browser.</p>
+    </header>
+    <p class="notice"><span class="notice-icon">i</span><span>Use only assets you are authorized to access. Roblox checks every download using your own cookie. The app does not save cookies or downloaded files.</span></p>
+    <section class="panel" aria-labelledby="form-heading">
+        <div class="panel-inner">
+            <div class="section-heading">
+                <h2 id="form-heading">Prepare a download</h2>
+                <span class="private-badge">API key stays server-side</span>
+            </div>
+            <form id="download-form">
+                <label for="asset-ids">Asset IDs <span class="field-note">Up to 5; separate with commas or new lines</span></label>
+                <textarea id="asset-ids" required placeholder="123456789"></textarea>
+                <label for="cookie">Your Roblox .ROBLOSECURITY cookie</label>
+                <input id="cookie" type="password" autocomplete="off" required placeholder="Cookie is sent only with the download request">
+                <label for="place-id">Manual Place ID <span class="field-note">Optional; one asset only</span></label>
+                <input id="place-id" inputmode="numeric" autocomplete="off" placeholder="Leave blank for automatic search">
+                <div class="actions">
+                    <button id="submit" type="submit">Inspect &amp; download</button>
+                    <span class="action-hint">Metadata is inspected before any file bytes are requested.</span>
+                </div>
+            </form>
+            <p class="privacy-note">The shared cache stores Place ID hints and creator IDs only—never cookies or asset files.</p>
+        </div>
     </section>
+    <section id="results" class="panel results" aria-labelledby="results-heading" aria-live="polite">
+        <div class="panel-inner">
+            <div class="section-heading">
+                <h2 id="results-heading">Asset inspection</h2>
+                <span id="result-count" class="private-badge"></span>
+            </div>
+            <div id="asset-list" class="asset-list"></div>
+            <div id="meter" class="meter"><div id="meter-fill" class="meter-fill"></div></div>
+            <p id="status" class="status" role="status"></p>
+            <details class="log" open>
+                <summary>Execution log · live events</summary>
+                <ol id="execution-log" class="log-list"></ol>
+            </details>
+        </div>
+    </section>
+    <footer>Metadata and transfer events are shown only when the corresponding server response completes.</footer>
 </main>
 </body>
 </html>

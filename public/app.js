@@ -2,10 +2,106 @@
 
 const form = document.querySelector('#download-form');
 const button = document.querySelector('#submit');
+const results = document.querySelector('#results');
+const assetList = document.querySelector('#asset-list');
+const resultCount = document.querySelector('#result-count');
 const status = document.querySelector('#status');
+const logList = document.querySelector('#execution-log');
+const meter = document.querySelector('#meter');
+const meterFill = document.querySelector('#meter-fill');
 
 function parseList(value) {
-    return value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
+    return [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
+}
+
+function typeName(assetTypeId, extension) {
+    const names = {
+        1: 'Image', 3: 'Audio', 4: 'Mesh', 9: 'Place', 10: 'Model',
+        13: 'Image', 24: 'Animation', 40: 'Mesh', 62: 'Video',
+    };
+    return names[assetTypeId] || (extension !== 'bin' ? extension.toUpperCase() : 'Roblox asset');
+}
+
+function extensionFor(assetTypeId) {
+    const extensions = { 1: 'png', 3: 'mp3', 4: 'mesh', 9: 'rbxl', 10: 'rbxm', 13: 'png', 24: 'rbxm', 40: 'mesh', 62: 'mp4' };
+    return extensions[assetTypeId] || 'bin';
+}
+
+function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return 'Not available before download';
+    if (bytes < 1024) return `${bytes} B`;
+    const units = ['KB', 'MB', 'GB'];
+    let size = bytes / 1024;
+    let unit = units[0];
+    for (let index = 1; size >= 1024 && index < units.length; index += 1) {
+        size /= 1024;
+        unit = units[index];
+    }
+    return `${size.toFixed(2)} ${unit}`;
+}
+
+function logEvent(message, kind = 'info') {
+    const row = document.createElement('li');
+    row.dataset.kind = kind;
+    const time = document.createElement('time');
+    time.className = 'log-time';
+    time.dateTime = new Date().toISOString();
+    time.textContent = new Date().toLocaleTimeString();
+    const detail = document.createElement('span');
+    detail.textContent = message;
+    row.append(time, detail);
+    logList.append(row);
+    logList.scrollTop = logList.scrollHeight;
+}
+
+function renderAssets(assets) {
+    assetList.replaceChildren();
+    for (const asset of assets) {
+        const metadata = asset.metadata;
+        const card = document.createElement('article');
+        card.className = 'asset-card';
+        const top = document.createElement('div');
+        top.className = 'asset-top';
+        const title = document.createElement('div');
+        const name = document.createElement('div');
+        name.className = 'asset-name';
+        name.textContent = metadata?.name
+            ? `${metadata.name}.${extensionFor(metadata.assetTypeId)}`
+            : `Asset ${asset.assetId} · filename unknown`;
+        const id = document.createElement('div');
+        id.className = 'asset-id';
+        id.textContent = asset.assetId;
+        title.append(name, id);
+        const state = document.createElement('span');
+        state.className = 'asset-state';
+        state.textContent = metadata ? 'Metadata verified' : 'Metadata unavailable';
+        top.append(title, state);
+
+        const details = document.createElement('dl');
+        details.className = 'asset-meta';
+        const fields = [
+            ['Creator', metadata?.creator?.name || 'Unknown'],
+            ['Creator type', metadata?.creator?.type || 'Unknown'],
+            ['Creator ID', metadata?.creator?.targetId || metadata?.creator?.id || 'Unknown'],
+            ['File type', metadata ? typeName(metadata.assetTypeId, extensionFor(metadata.assetTypeId)) : 'Unknown'],
+            ['Filename preview', metadata?.name ? `${metadata.name}.${extensionFor(metadata.assetTypeId)}` : 'Unknown'],
+            ['Estimated size', 'Not provided by Roblox metadata'],
+            ['Actual size', 'Available after transfer'],
+        ];
+        for (const [label, value] of fields) {
+            const wrapper = document.createElement('div');
+            const term = document.createElement('dt');
+            term.textContent = label;
+            const description = document.createElement('dd');
+            description.textContent = value;
+            wrapper.append(term, description);
+            details.append(wrapper);
+        }
+        card.append(top, details);
+        assetList.append(card);
+    }
+    results.classList.add('visible');
+    resultCount.textContent = `${assets.length} ${assets.length === 1 ? 'asset' : 'assets'}`;
 }
 
 function filenameFromDisposition(value) {
@@ -21,45 +117,192 @@ function filenameFromDisposition(value) {
     return basic?.[1] || 'roblox-assets.zip';
 }
 
+async function readResponseBlob(response, contentLength) {
+    if (!response.body) return response.blob();
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        if (contentLength) {
+            meter.classList.remove('indeterminate');
+            meterFill.style.width = `${Math.min(100, (received / contentLength) * 100)}%`;
+            status.textContent = `Receiving file… ${formatBytes(received)} / ${formatBytes(contentLength)}`;
+        } else {
+            meter.classList.add('indeterminate');
+            status.textContent = `Receiving file… ${formatBytes(received)} received`;
+        }
+    }
+    return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+}
+
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    button.disabled = true;
-    status.textContent = 'Membaca metadata, lalu memeriksa akses Roblox dan menyiapkan unduhan...';
     const assetIds = parseList(document.querySelector('#asset-ids').value);
-    const placeIdHints = parseList(document.querySelector('#place-hints').value);
+    const cookie = document.querySelector('#cookie').value.trim();
+    const placeId = document.querySelector('#place-id').value.trim();
+    if (assetIds.length < 1 || assetIds.length > 5 || assetIds.some((id) => !/^\d{1,30}$/.test(id))) {
+        status.textContent = 'Enter 1–5 numeric asset IDs.';
+        results.classList.add('visible');
+        return;
+    }
+    if (placeId && (!/^\d{1,30}$/.test(placeId) || assetIds.length > 1)) {
+        status.textContent = 'Manual Place ID must be numeric and can only be used with one asset.';
+        results.classList.add('visible');
+        return;
+    }
+    if (!cookie) {
+        status.textContent = 'Your Roblox cookie is required for the authorized download request.';
+        results.classList.add('visible');
+        return;
+    }
+
+    button.disabled = true;
+    logList.replaceChildren();
+    assetList.replaceChildren();
+    meter.classList.add('visible', 'indeterminate');
+    meterFill.style.width = '';
+    status.textContent = 'Requesting asset metadata…';
+    logEvent(`Started metadata inspection for ${assetIds.length} asset(s).`);
+
+    let inspectedAssets = assetIds.map((assetId) => ({ assetId, metadata: null }));
     try {
+        const inspectResponse = await fetch('/api/inspect', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ assetIds }),
+            cache: 'no-store',
+        });
+        const inspection = await inspectResponse.json().catch(() => null);
+        if (!inspectResponse.ok) throw new Error(inspection?.error || `Metadata inspection failed (HTTP ${inspectResponse.status}).`);
+        if (!Array.isArray(inspection?.assets) || inspection.assets.length !== assetIds.length) {
+            throw new Error('Metadata endpoint returned an invalid response.');
+        }
+        inspectedAssets = inspection.assets;
+        const known = inspectedAssets.filter((asset) => asset.metadata).length;
+        logEvent(`Metadata response received: ${known}/${assetIds.length} asset(s) resolved.`, known ? 'success' : 'error');
+        for (const asset of inspectedAssets) {
+            if (asset.metadata) {
+                const creator = asset.metadata.creator;
+                logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
+            } else {
+                logEvent(`Asset ${asset.assetId}: Roblox metadata was unavailable; name, creator, and type are unknown.`, 'error');
+            }
+        }
+    } catch (error) {
+        logEvent(`Metadata inspection unavailable: ${error.message || 'request failed'}. Continuing without metadata.`, 'error');
+    }
+    renderAssets(inspectedAssets);
+
+    try {
+        status.textContent = 'Starting the authorized asset download…';
+        logEvent('Starting the authorized download request.');
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
-                'x-roblox-cookie': document.querySelector('#cookie').value,
+                'x-roblox-cookie': cookie,
             },
-            body: JSON.stringify({
-                assetIds,
-                placeId: document.querySelector('#place-id').value.trim(),
-                placeIdHints,
-            }),
+            body: JSON.stringify({ assetIds, placeId }),
             cache: 'no-store',
         });
         if (!response.ok) {
             const payload = await response.json().catch(() => null);
-            throw new Error(payload?.error || `Unduhan gagal (HTTP ${response.status}).`);
+            throw new Error(payload?.error || `Download failed (HTTP ${response.status}).`);
         }
-        const blob = await response.blob();
+
+        const contentLengthHeader = response.headers.get('content-length');
+        const contentLength = contentLengthHeader && /^\d+$/.test(contentLengthHeader)
+            ? Number(contentLengthHeader)
+            : null;
+        logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
+        const blob = await readResponseBlob(response, contentLength);
+        const filename = filenameFromDisposition(response.headers.get('content-disposition'));
         const downloadUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = downloadUrl;
-        link.download = filenameFromDisposition(response.headers.get('content-disposition'));
+        link.download = filename;
         document.body.append(link);
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
-        status.textContent = response.headers.get('x-place-cache') === 'write-failed'
-            ? 'File diunduh, tetapi Place ID tidak berhasil disimpan ke cache bersama.'
-            : 'Unduhan selesai.';
+
+        meter.classList.remove('indeterminate');
+        meterFill.style.width = '100%';
+        status.textContent = `Downloaded ${filename} · ${formatBytes(blob.size)}.`;
+        logEvent(`Transfer complete: ${filename}; actual response size ${formatBytes(blob.size)}.`, 'success');
+        if (response.headers.get('x-place-cache') === 'saved') {
+            logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
+        } else if (response.headers.get('x-place-cache') === 'write-failed') {
+            logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
+        }
+        for (const detail of assetList.querySelectorAll('.asset-meta')) {
+            const fields = [...detail.querySelectorAll('div')];
+            const actualSize = fields.find((field) => field.querySelector('dt')?.textContent === 'Actual size');
+            if (actualSize) actualSize.querySelector('dd').textContent = assetIds.length === 1
+                ? formatBytes(blob.size)
+                : 'Included in downloaded ZIP; individual compressed size is not reported';
+            if (assetIds.length === 1) {
+                const filenameField = fields.find((field) => field.querySelector('dt')?.textContent === 'Filename preview');
+                if (filenameField) {
+                    filenameField.querySelector('dt').textContent = 'Downloaded filename';
+                    filenameField.querySelector('dd').textContent = filename;
+                }
+            }
+        }
     } catch (error) {
-        status.textContent = error.message || 'Unduhan gagal.';
+        status.textContent = error.message || 'Download failed.';
+        logEvent(error.message || 'Request failed.', 'error');
     } finally {
         button.disabled = false;
+        meter.classList.remove('indeterminate');
     }
 });
+
+function startParticles() {
+    const canvas = document.querySelector('#particle-field');
+    const context = canvas.getContext('2d');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let width = 0;
+    let height = 0;
+    let particles = [];
+    const resize = () => {
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * ratio);
+        canvas.height = Math.floor(height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const count = Math.min(70, Math.floor((width * height) / 19000));
+        particles = Array.from({ length: count }, () => ({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            radius: Math.random() * 1.5 + .35,
+            vx: (Math.random() - .5) * .18,
+            vy: (Math.random() - .5) * .18,
+            alpha: Math.random() * .38 + .12,
+        }));
+    };
+    const draw = () => {
+        context.clearRect(0, 0, width, height);
+        for (const particle of particles) {
+            particle.x += particle.vx;
+            particle.y += particle.vy;
+            if (particle.x < 0 || particle.x > width) particle.vx *= -1;
+            if (particle.y < 0 || particle.y > height) particle.vy *= -1;
+            context.beginPath();
+            context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+            context.fillStyle = `rgba(215, 218, 226, ${particle.alpha})`;
+            context.fill();
+        }
+        if (!reducedMotion) window.requestAnimationFrame(draw);
+    };
+    resize();
+    draw();
+    window.addEventListener('resize', resize, { passive: true });
+}
+
+startParticles();
