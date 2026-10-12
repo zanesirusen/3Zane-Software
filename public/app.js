@@ -18,6 +18,8 @@ let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
 
+if (desktopBridge) document.body.classList.add('desktop-app');
+
 if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
     folderButton.title = 'Folder selection is not supported by this browser.';

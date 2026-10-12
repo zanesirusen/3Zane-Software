@@ -19,6 +19,10 @@
   "build": {
     "appId": "com.zane.assetdownloader",
     "productName": "3Zane Asset Downloader",
+    "compression": "normal",
+    "electronLanguages": [
+      "en-US"
+    ],
     "files": [
       "electron/**/*",
       "package.json"

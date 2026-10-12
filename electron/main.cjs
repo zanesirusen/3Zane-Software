@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
 const path = require('node:path');
 const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
 
@@ -45,10 +45,10 @@ ipcMain.handle('save-download', async (event, filename, bytes) => {
 
 function createWindow() {
     mainWindow = new BrowserWindow({
-        width: 1440,
-        height: 960,
-        minWidth: 900,
-        minHeight: 700,
+        width: 1100,
+        height: 760,
+        minWidth: 840,
+        minHeight: 620,
         title: '3Zane Asset Downloader',
         backgroundColor: '#08090b',
         webPreferences: {
@@ -58,6 +58,7 @@ function createWindow() {
             sandbox: true,
         },
     });
+    mainWindow.removeMenu();
 
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', (event, url) => {
@@ -75,6 +76,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
     createWindow();
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow();
