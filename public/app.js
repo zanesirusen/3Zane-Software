@@ -26,7 +26,7 @@ folderButton.addEventListener('click', async () => {
     try {
         downloadDirectory = await window.showDirectoryPicker({ mode: 'readwrite' });
         folderPath.value = downloadDirectory.name;
-        folderStatus.textContent = `Selected “${downloadDirectory.name}”. The browser hides the full local path; selection lasts for this tab session.`;
+        folderStatus.textContent = `Files will be saved directly to the selected “${downloadDirectory.name}” folder. Your browser hides its full path; selection lasts for this tab session.`;
         logEvent(`Download folder selected: ${downloadDirectory.name}.`, 'success');
     } catch (error) {
         if (error.name === 'AbortError') return;
