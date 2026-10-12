@@ -45,9 +45,9 @@ The endpoint accepts at most five distinct numeric asset IDs and up to ten optio
 The website uses the browser's folder picker, which intentionally does not expose the full Windows path. The Windows desktop app can display the selected full path and save the downloaded file directly to that folder.
 
 - Run the app locally during development with `npm run desktop`.
-- Build a portable Windows x64 executable with `npm run desktop:package`; the executable is written to `dist-desktop`.
+- Build a portable Windows x64 executable named `3Zane Asset Downloader.exe` with `npm run desktop:package`; the executable is written to `dist-desktop`.
 - The desktop app loads the production website at `https://3zane.vercel.app/` for metadata inspection, Turnstile verification, and downloads. The Roblox cookie is sent only to the download endpoint. The selected folder path and downloaded file bytes are handled by the desktop app on the user's computer and are not sent to the server.
-- New Windows portable builds are published to the repository's `desktop-latest` GitHub Release after pushes to `main`.
+- New `3Zane Asset Downloader.exe` builds are published to the repository's `desktop-latest` GitHub Release after pushes to `main`.
 
 ## Development
 

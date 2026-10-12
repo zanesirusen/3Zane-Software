@@ -25,6 +25,6 @@ jobs:
           tag_name: desktop-latest
           name: Latest Windows desktop app
           body: Portable Windows x64 build of the 3Zane Asset Downloader desktop app.
-          files: dist-desktop/3Zane-Asset-Downloader-*-Windows-Portable.exe
+          files: dist-desktop/3Zane Asset Downloader.exe
           overwrite_files: true
           fail_on_unmatched_files: true

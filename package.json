@@ -35,7 +35,7 @@
           ]
         }
       ],
-      "artifactName": "3Zane-Asset-Downloader-${version}-Windows-Portable.${ext}"
+      "artifactName": "3Zane Asset Downloader.${ext}"
     }
   },
   "devDependencies": {
