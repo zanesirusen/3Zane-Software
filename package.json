@@ -25,6 +25,8 @@
     ],
     "files": [
       "electron/**/*",
+      "electron/3Zane.ico",
+      "public/3Zane.png",
       "package.json"
     ],
     "directories": {

@@ -22,7 +22,7 @@ let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
 
-if (desktopBridge) document.body.classList.add('desktop-app');
+if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
 
 if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
@@ -619,15 +619,17 @@ function startParticles() {
 
 startParticles();
 
-const startupStartedAt = performance.now();
-const startupStatus = document.querySelector('#startup-status');
-const startupStages = ['Memuat antarmuka…', 'Menyiapkan downloader…', 'Menyelesaikan persiapan…'];
-let startupStage = 0;
-const startupStageTimer = window.setInterval(() => {
-    startupStage = Math.min(startupStage + 1, startupStages.length - 1);
-    startupStatus.textContent = startupStages[startupStage];
-}, 350);
-window.setTimeout(() => {
-    window.clearInterval(startupStageTimer);
-    document.body.classList.add('app-ready');
-}, Math.max(0, 1050 - (performance.now() - startupStartedAt)));
+if (!desktopBridge) {
+    const startupStartedAt = performance.now();
+    const startupStatus = document.querySelector('#startup-status');
+    const startupStages = ['Menyiapkan efek visual…', 'Mengaktifkan formulir downloader…', 'Menyelesaikan persiapan…'];
+    let startupStage = 0;
+    const startupStageTimer = window.setInterval(() => {
+        startupStage = Math.min(startupStage + 1, startupStages.length - 1);
+        startupStatus.textContent = startupStages[startupStage];
+    }, 600);
+    window.setTimeout(() => {
+        window.clearInterval(startupStageTimer);
+        document.body.classList.add('app-ready');
+    }, Math.max(0, 1800 - (performance.now() - startupStartedAt)));
+}

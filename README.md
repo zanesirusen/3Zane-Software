@@ -38,7 +38,7 @@ Content-Type: application/json
 }
 ```
 
-The endpoint accepts at most five distinct numeric asset IDs and up to ten optional Place ID hints. One asset is returned as a file. The downloader requests multiple assets using `responseFormat: "individual"` and receives separate file records in one response; clients that omit this option retain the legacy ZIP response. The results panel, asset list, and execution log are height-limited with internal scrolling. The current request limits are 64 MiB per asset and 128 MiB total. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
+The endpoint accepts at most 1,000 distinct numeric asset IDs and up to ten optional Place ID hints. Duplicate asset IDs are removed automatically. The web and desktop clients can import IDs from TXT, Lua, and Luau files by reading numeric values; other numbers in a script may also be collected. One asset is returned as a file. The downloader requests multiple assets using `responseFormat: "individual"` and receives separate file records in one response; clients that omit this option retain the legacy ZIP response. The results panel, asset list, and execution log are height-limited with internal scrolling. The current request limits are 64 MiB per asset and 128 MiB total. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
 
 ## Windows desktop app
 
@@ -47,7 +47,8 @@ The website uses the browser's folder picker, which intentionally does not expos
 - Run the app locally during development with `npm run desktop`.
 - Build a portable Windows x64 executable named `3Zane Asset Downloader.exe` with `npm run desktop:package`; the executable is written to `dist-desktop`.
 - The desktop app loads the production website at `https://3zane.vercel.app/` for metadata inspection, Turnstile verification, and downloads. The Roblox cookie is sent only to the download endpoint. The selected folder path and downloaded file bytes are handled by the desktop app on the user's computer and are not sent to the server.
-- New `3Zane Asset Downloader.exe` builds are published to the repository's `desktop-latest` GitHub Release after pushes to `main`.
+- Source code and update instructions are in the [GitHub repository](https://github.com/zanesirusen/3Zane-API-Spoofer). After a push to `main`, GitHub Actions builds the portable EXE and ZIP and publishes them to the [latest Windows release](https://github.com/zanesirusen/3Zane-API-Spoofer/releases/tag/desktop-latest). From another computer, download `3Zane Asset Downloader.zip`, extract it, and run `3Zane Asset Downloader.exe`; the ZIP includes brief Indonesian instructions.
+- The desktop app first displays a separate native startup window with clear connection and loading stages while it connects to the production website. It opens the dashboard after the page is ready and the startup animation has been visible for at least three seconds.
 
 ## Development
 
