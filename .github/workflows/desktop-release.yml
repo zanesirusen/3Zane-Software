@@ -20,7 +20,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run desktop:package
-      - run: Move-Item -LiteralPath "dist-desktop\3Zane.Asset.Downloader.exe" -Destination "dist-desktop\3Zane Asset Downloader.exe"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-latest
