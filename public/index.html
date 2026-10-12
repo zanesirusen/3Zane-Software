@@ -58,16 +58,20 @@
         .actions { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
         .workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; margin-top: 24px; }
         .workspace > .panel { min-width: 0; margin-top: 0; }
-        .folder-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
-        .folder-picker button { min-height: 38px; padding: 0 13px; background: linear-gradient(135deg, #282a30, #17181c); color: #e5e5e8; font-size: .78rem; }
+        .folder-picker { margin-top: 18px; }
+        .folder-picker label { margin-top: 0; }
+        .folder-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+        .folder-controls input { min-width: 0; min-height: 42px; font-size: .8rem; }
+        .folder-controls button { min-height: 42px; padding: 0 13px; background: linear-gradient(135deg, #282a30, #17181c); color: #e5e5e8; font-size: .78rem; white-space: nowrap; }
         .folder-picker button:disabled { cursor: not-allowed; }
-        .folder-status { min-width: 0; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+        .folder-note { display: block; margin-top: 6px; color: var(--muted); font-size: .7rem; line-height: 1.45; }
         #turnstile-container { margin-top: 16px; }
         #turnstile-container[hidden] { display: none; }
-        button { min-height: 46px; padding: 0 20px; border: 1px solid rgba(255,255,255,.24); border-radius: 10px; background: linear-gradient(135deg, #ececef, #aaaab0); color: #101114; font: inherit; font-weight: 750; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
+        button { min-height: 46px; padding: 0 20px; border: 1px solid rgba(255,255,255,.24); border-radius: 10px; background: linear-gradient(135deg, #ececef, #aaaab0); color: #101114; font: inherit; font-weight: 750; cursor: pointer; white-space: nowrap; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
         button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(255,255,255,.12); filter: brightness(1.08); }
         button:disabled { cursor: wait; opacity: .55; }
         .action-hint, .privacy-note { color: var(--muted); font-size: .76rem; }
+        .action-hint { white-space: nowrap; }
         .privacy-note { margin: 19px 0 0; }
         .results { display: block; margin-top: 0; }
         .results.visible { animation: appear .35s ease both; }
@@ -109,6 +113,9 @@
             main { padding-top: 36px; }
             .asset-meta { grid-template-columns: repeat(2, minmax(0,1fr)); }
             .actions { align-items: flex-start; flex-direction: column; }
+            .action-hint { white-space: normal; }
+            .folder-controls { grid-template-columns: minmax(0, 1fr); }
+            .folder-controls button { justify-self: start; }
             .section-heading { align-items: flex-start; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -140,8 +147,12 @@
                     <label for="place-id">Manual Place ID <span class="field-note">Optional; one asset only</span></label>
                     <input id="place-id" inputmode="numeric" autocomplete="off" placeholder="Leave blank for automatic search">
                     <div class="folder-picker">
-                        <button id="choose-folder" type="button">Choose download folder</button>
-                        <span id="folder-status" class="folder-status" aria-live="polite">Using your browser's normal download location.</span>
+                        <label for="folder-path">Download location</label>
+                        <div class="folder-controls">
+                            <input id="folder-path" type="text" readonly placeholder="e.g. C:\Users\You\Downloads\3Zane">
+                            <button id="choose-folder" type="button">Browse Files…</button>
+                        </div>
+                        <span id="folder-status" class="folder-note" aria-live="polite">No folder selected; downloads use your browser's default location. Choose a folder to save directly there.</span>
                     </div>
                     <div class="actions">
                         <button id="submit" type="submit">Inspect &amp; download</button>

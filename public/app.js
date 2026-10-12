@@ -12,23 +12,27 @@ const meterFill = document.querySelector('#meter-fill');
 const turnstileContainer = document.querySelector('#turnstile-container');
 const folderButton = document.querySelector('#choose-folder');
 const folderStatus = document.querySelector('#folder-status');
+const folderPath = document.querySelector('#folder-path');
 let downloadDirectory = null;
 let turnstileScriptPromise;
 
 if (typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
     folderButton.title = 'Folder selection is not supported by this browser.';
-    folderStatus.textContent = 'Folder selection is not supported here; using the browser download location.';
+    folderStatus.textContent = 'Folder selection is not supported in this browser; downloads use its default location.';
 }
 
 folderButton.addEventListener('click', async () => {
     try {
         downloadDirectory = await window.showDirectoryPicker({ mode: 'readwrite' });
-        folderStatus.textContent = `Selected folder: ${downloadDirectory.name} (for this tab session)`;
+        folderPath.value = downloadDirectory.name;
+        folderStatus.textContent = `Selected “${downloadDirectory.name}”. The browser hides the full local path; selection lasts for this tab session.`;
         logEvent(`Download folder selected: ${downloadDirectory.name}.`, 'success');
     } catch (error) {
         if (error.name === 'AbortError') return;
-        folderStatus.textContent = `Could not select folder: ${error.message || 'permission denied'}`;
+        folderStatus.textContent = `Could not select folder: ${error.message || 'permission denied'}. Downloads will use the browser's default location.`;
+        folderPath.value = '';
+        downloadDirectory = null;
         results.classList.add('visible');
         logEvent(`Folder selection failed: ${error.message || 'permission denied'}.`, 'error');
     }
