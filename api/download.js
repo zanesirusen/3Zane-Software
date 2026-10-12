@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const archiver = require('archiver');
 const { createVercelBlobPlaceCache } = require('../pipeline/vercel-blob-cache');
+const { getHostname, verifyTurnstileToken } = require('./turnstile');
 
 const MAX_ASSETS = 5;
 const MAX_COOKIE_LENGTH = 4096;
@@ -151,8 +152,10 @@ function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
 
 function createDownloadHandler({
     serverApiKey = process.env.SPOOFER_API_KEY || '',
+    turnstileSecret = process.env.TURNSTILE_SECRET_KEY || '',
     placeCache = null,
     consumeRateLimit = consumeLocalRateLimit,
+    verifyTurnstile = verifyTurnstileToken,
     processAsset = null,
     getAssetMetadata = null,
     logger = console,
@@ -182,6 +185,7 @@ function createDownloadHandler({
         }
         if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Browser origin is not allowed.' });
         if (!serverApiKey) return sendJson(res, 503, { error: 'SPOOFER_API_KEY is not configured.' });
+        if (!turnstileSecret) return sendJson(res, 503, { error: 'TURNSTILE_SECRET_KEY is not configured.' });
         if (!placeCache) return sendJson(res, 503, { error: 'A connected private Vercel Blob store is required.' });
 
         let rate;
@@ -199,6 +203,10 @@ function createDownloadHandler({
 
         const body = getRequestBody(req);
         if (!body) return sendJson(res, 400, { error: 'Request body must be a JSON object.' });
+        const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+        if (!turnstileToken || turnstileToken.length > 2048) {
+            return sendJson(res, 400, { error: 'Complete the security check before downloading.' });
+        }
         const assetIds = parseIds(body.assetIds, MAX_ASSETS);
         if (!assetIds) return sendJson(res, 400, { error: `assetIds must contain 1-${MAX_ASSETS} numeric IDs.` });
         const placeIdHints = parseHints(body.placeIdHints);
@@ -213,6 +221,23 @@ function createDownloadHandler({
         }
         if (placeId && assetIds.length > 1) {
             return sendJson(res, 400, { error: 'A single Place ID cannot be applied to a multi-asset archive.' });
+        }
+        try {
+            const verification = await verifyTurnstile({
+                secret: turnstileSecret,
+                token: turnstileToken,
+                remoteIp: getClientIp(req),
+            });
+            const expectedHostname = getHostname(req.headers.host);
+            if (!verification?.success
+                || verification.action !== 'asset_download'
+                || !expectedHostname
+                || verification.hostname?.toLowerCase() !== expectedHostname) {
+                return sendJson(res, 403, { error: 'Security check failed. Please try again.' });
+            }
+        } catch (error) {
+            logger.error('[vercel-spoofer] Turnstile verification failed:', error.message);
+            return sendJson(res, 503, { error: 'Security check is temporarily unavailable.' });
         }
 
         const downloaded = [];

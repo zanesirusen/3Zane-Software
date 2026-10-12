@@ -56,6 +56,8 @@
         input:focus, textarea:focus { border-color: rgba(223,225,232,.54); background: rgba(10,11,14,.9); box-shadow: 0 0 0 3px rgba(213,215,224,.08); }
         .field-note { color: var(--muted); font-size: .75rem; font-weight: 450; }
         .actions { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+        #turnstile-container { margin-top: 16px; }
+        #turnstile-container[hidden] { display: none; }
         button { min-height: 46px; padding: 0 20px; border: 1px solid rgba(255,255,255,.24); border-radius: 10px; background: linear-gradient(135deg, #ececef, #aaaab0); color: #101114; font: inherit; font-weight: 750; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
         button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(255,255,255,.12); filter: brightness(1.08); }
         button:disabled { cursor: wait; opacity: .55; }
@@ -114,7 +116,6 @@
         <div class="panel-inner">
             <div class="section-heading">
                 <h2 id="form-heading">Prepare a download</h2>
-                <span class="private-badge">API key stays server-side</span>
             </div>
             <form id="download-form">
                 <label for="asset-ids">Asset IDs <span class="field-note">Up to 5; separate with commas or new lines</span></label>
@@ -125,8 +126,9 @@
                 <input id="place-id" inputmode="numeric" autocomplete="off" placeholder="Leave blank for automatic search">
                 <div class="actions">
                     <button id="submit" type="submit">Inspect &amp; download</button>
-                    <span class="action-hint">Metadata is inspected before any file bytes are requested.</span>
+                    <span class="action-hint">Complete a quick security check before the download request.</span>
                 </div>
+                <div id="turnstile-container" hidden aria-label="Security verification"></div>
             </form>
             <p class="privacy-note">The shared cache stores Place ID hints and creator IDs only—never cookies or asset files.</p>
         </div>

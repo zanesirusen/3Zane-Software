@@ -37,17 +37,37 @@ function createRequest(overrides = {}) {
         method: 'POST',
         headers: {
             authorization: 'Bearer secret',
+            host: 'app.example',
             'x-roblox-cookie': 'my-session-cookie',
             'x-forwarded-for': '203.0.113.12',
         },
-        body: { assetIds: ['12345'] },
+        body: { assetIds: ['12345'], turnstileToken: 'verified-once-token' },
         ...overrides,
         headers: {
+            host: 'app.example',
             'x-roblox-cookie': 'my-session-cookie',
             'x-forwarded-for': '203.0.113.12',
             ...(overrides.headers || {}),
         },
+        body: {
+            assetIds: ['12345'],
+            turnstileToken: 'verified-once-token',
+            ...(overrides.body || {}),
+        },
     };
+}
+
+function createHandler(options = {}) {
+    return createDownloadHandler({
+        serverApiKey: 'secret',
+        turnstileSecret: 'turnstile-secret',
+        verifyTurnstile: async () => ({
+            success: true,
+            action: 'asset_download',
+            hostname: 'app.example',
+        }),
+        ...options,
+    });
 }
 
 test('validates serverless asset IDs and Place ID hints', () => {
@@ -141,7 +161,7 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
             body: Buffer.from('authorized asset bytes'),
         };
     };
-    const handler = createDownloadHandler({
+    const handler = createHandler({
         serverApiKey: 'secret',
         placeCache,
         consumeRateLimit: async (ip) => {
@@ -183,7 +203,7 @@ test('reuses a successful Place ID from another asset on later requests', async 
         },
     };
     const attempts = [];
-    const handler = createDownloadHandler({
+    const handler = createHandler({
         serverApiKey: 'secret',
         placeCache,
         consumeRateLimit: async () => ({ allowed: true }),
@@ -214,7 +234,7 @@ test('reuses a successful Place ID from another asset on later requests', async 
 test('tries the cached creator hints and remembers the working community', async () => {
     let remembered;
     let receivedHints;
-    const handler = createDownloadHandler({
+    const handler = createHandler({
         serverApiKey: 'secret',
         getAssetMetadata: async () => ({
             creator: { type: 'Group', id: '123', targetId: '456' },
@@ -263,7 +283,7 @@ test('tries the cached creator hints and remembers the working community', async
 test('does not reject requests because the client API key is absent or incorrect', async () => {
     let blobCalled = false;
     let downloadCalled = false;
-    const handler = createDownloadHandler({
+    const handler = createHandler({
         serverApiKey: 'secret',
         placeCache: {
             async getPlaceHints() { blobCalled = true; return []; },
@@ -289,7 +309,7 @@ test('does not reject requests because the client API key is absent or incorrect
 });
 
 test('accepts a browser request with no Authorization header', async () => {
-    const handler = createDownloadHandler({
+    const handler = createHandler({
         serverApiKey: 'server-only-secret',
         placeCache: {
             async getPlaceHints() { return []; },
@@ -313,8 +333,58 @@ test('accepts a browser request with no Authorization header', async () => {
     assert.equal(response.body().toString(), 'authorized asset bytes');
 });
 
+test('blocks the download unless the one-time Turnstile token is valid for this host and action', async () => {
+    let downloadCalled = false;
+    const handler = createHandler({
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        verifyTurnstile: async ({ secret, token, remoteIp }) => {
+            assert.equal(secret, 'turnstile-secret');
+            assert.equal(token, 'verified-once-token');
+            assert.equal(remoteIp, '203.0.113.12');
+            return { success: true, action: 'wrong_action', hostname: 'app.example' };
+        },
+        processAsset: async () => {
+            downloadCalled = true;
+            return { statusCode: 200, headers: {}, body: Buffer.from('should not run') };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response);
+
+    assert.equal(response.statusCode, 403);
+    assert.equal(downloadCalled, false);
+});
+
+test('requires a Turnstile token before processing a download', async () => {
+    const handler = createHandler({
+        placeCache: {},
+        consumeRateLimit: async () => ({ allowed: true }),
+    });
+    const response = createResponse();
+
+    await handler(createRequest({ body: { turnstileToken: '' } }), response);
+
+    assert.equal(response.statusCode, 400);
+    assert.match(response.body().toString(), /security check/);
+});
+
+test('requires the Turnstile secret to be configured on the server', async () => {
+    const handler = createHandler({ turnstileSecret: '' });
+    const response = createResponse();
+
+    await handler(createRequest(), response);
+
+    assert.equal(response.statusCode, 503);
+    assert.match(response.body().toString(), /TURNSTILE_SECRET_KEY/);
+});
+
 test('requires a connected Blob store rather than silently disabling persistent cache', async () => {
-    const handler = createDownloadHandler({ serverApiKey: 'secret' });
+    const handler = createHandler();
     const response = createResponse();
 
     await handler(createRequest(), response);
@@ -324,7 +394,7 @@ test('requires a connected Blob store rather than silently disabling persistent 
 });
 
 test('requires the API key to remain configured on the server', async () => {
-    const handler = createDownloadHandler({ serverApiKey: '' });
+    const handler = createHandler({ serverApiKey: '' });
     const response = createResponse();
 
     await handler(createRequest(), response);
@@ -339,7 +409,7 @@ test('streams multi-asset archives without writing a result file', async () => {
         async getRecentPlaceHints() { return []; },
         async rememberPlace() {},
     };
-    const handler = createDownloadHandler({
+    const handler = createHandler({
         serverApiKey: 'secret',
         placeCache,
         consumeRateLimit: async () => ({ allowed: true }),

@@ -9,6 +9,61 @@ const status = document.querySelector('#status');
 const logList = document.querySelector('#execution-log');
 const meter = document.querySelector('#meter');
 const meterFill = document.querySelector('#meter-fill');
+const turnstileContainer = document.querySelector('#turnstile-container');
+let turnstileScriptPromise;
+
+function loadTurnstile() {
+    if (window.turnstile) return Promise.resolve();
+    if (turnstileScriptPromise) return turnstileScriptPromise;
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.onload = () => window.turnstile ? resolve() : reject(new Error('Security check could not be loaded.'));
+        script.onerror = () => reject(new Error('Security check could not be loaded.'));
+        document.head.append(script);
+    });
+    return turnstileScriptPromise;
+}
+
+async function requestTurnstileToken() {
+    const configResponse = await fetch('/api/turnstile-config', { cache: 'no-store' });
+    const config = await configResponse.json().catch(() => null);
+    if (!configResponse.ok || !config?.siteKey) {
+        throw new Error(config?.error || 'Security check is not configured.');
+    }
+    await loadTurnstile();
+    turnstileContainer.hidden = false;
+
+    let widgetId;
+    try {
+        return await new Promise((resolve, reject) => {
+            let settled = false;
+            const timeout = window.setTimeout(() => {
+                if (!settled) reject(new Error('Security check timed out. Please try again.'));
+            }, 120_000);
+            const finish = (callback, value) => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeout);
+                callback(value);
+            };
+            widgetId = window.turnstile.render(turnstileContainer, {
+                sitekey: config.siteKey,
+                theme: 'dark',
+                action: 'asset_download',
+                callback: (token) => finish(resolve, token),
+                'error-callback': () => finish(reject, new Error('Security check failed. Please try again.')),
+                'expired-callback': () => finish(reject, new Error('Security check expired. Please try again.')),
+            });
+        });
+    } finally {
+        if (widgetId !== undefined) window.turnstile.remove(widgetId);
+        turnstileContainer.hidden = true;
+        turnstileContainer.replaceChildren();
+    }
+}
 
 function parseList(value) {
     return [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
@@ -198,15 +253,17 @@ form.addEventListener('submit', async (event) => {
     renderAssets(inspectedAssets);
 
     try {
-        status.textContent = 'Starting the authorized asset download…';
-        logEvent('Starting the authorized download request.');
+        status.textContent = 'Complete the security check to continue…';
+        logEvent('Requesting a one-time security verification token.');
+        const turnstileToken = await requestTurnstileToken();
+        logEvent('Security verification completed; submitting the authorized download request.', 'success');
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
                 'x-roblox-cookie': cookie,
             },
-            body: JSON.stringify({ assetIds, placeId }),
+            body: JSON.stringify({ assetIds, placeId, turnstileToken }),
             cache: 'no-store',
         });
         if (!response.ok) {
