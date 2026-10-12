@@ -17,7 +17,9 @@ const assetInput = document.querySelector('#asset-ids');
 const assetIdCount = document.querySelector('#asset-id-count');
 const assetFileInput = document.querySelector('#asset-file-input');
 const desktopBridge = window.zaneDesktop;
+const assetIdParser = window.zaneAssetIdImport;
 const MAX_ASSET_IDS = 1000;
+const MAX_IMPORT_BYTES = 1024 * 1024;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
@@ -179,11 +181,11 @@ async function requestTurnstileToken() {
 }
 
 function parseList(value) {
-    return [...new Set(value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean))];
+    return assetIdParser.extractRobloxAssetIds(value);
 }
 
 function updateAssetIdCount() {
-    const rawIds = assetInput.value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
+    const rawIds = parseList(assetInput.value);
     const uniqueCount = new Set(rawIds).size;
     const duplicateCount = rawIds.length - uniqueCount;
     assetIdCount.textContent = `${uniqueCount.toLocaleString()} / ${MAX_ASSET_IDS.toLocaleString()} unique IDs${duplicateCount ? ` · ${duplicateCount.toLocaleString()} duplicates removed` : ' · duplicates are removed automatically'}`;
@@ -191,38 +193,37 @@ function updateAssetIdCount() {
 }
 
 assetInput.addEventListener('input', updateAssetIdCount);
-assetInput.addEventListener('blur', () => {
-    assetInput.value = parseList(assetInput.value).join('\n');
-    updateAssetIdCount();
-});
 updateAssetIdCount();
 
 assetFileInput.addEventListener('change', async () => {
     const files = [...assetFileInput.files];
     if (!files.length) return;
     try {
-        const imported = [];
+        const totalBytes = files.reduce((total, file) => total + file.size, 0);
+        if (totalBytes > MAX_IMPORT_BYTES) {
+            throw new Error('Ukuran total file yang dipilih melebihi batas 1 MB.');
+        }
+        const importedContents = [];
         for (const file of files) {
             if (!/\.(?:txt|lua|luau)$/i.test(file.name)) {
                 throw new Error(`Unsupported file type: ${file.name}. Choose a .txt, .lua, or .luau file.`);
             }
-            const content = await file.text();
-            for (const match of content.matchAll(/\d+/g)) {
-                if (match[0].length <= 30) imported.push(match[0]);
-            }
+            importedContents.push(await file.text());
         }
-        if (!imported.length) {
-            throw new Error('Tidak menemukan angka ID pada file yang dipilih.');
+        const importedText = importedContents.join('\n');
+        const importedIds = parseList(importedText);
+        if (!importedIds.length) {
+            throw new Error('Tidak menemukan asset ID yang dikenali. Periksa daftar angka atau field AssetId/SoundId di file.');
         }
-        const combined = [...new Set([...parseList(assetInput.value), ...imported])];
+        const combined = [...new Set([...parseList(assetInput.value), ...importedIds])];
         if (combined.length > MAX_ASSET_IDS) {
-            throw new Error(`These files contain ${combined.length.toLocaleString()} unique numeric values after removing duplicates. The limit is ${MAX_ASSET_IDS.toLocaleString()}.`);
+            throw new Error(`Total input berisi ${combined.length.toLocaleString()} asset ID unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString()}. File tidak ditambahkan.`);
         }
-        assetInput.value = combined.join('\n');
+        assetInput.value = [assetInput.value.trimEnd(), importedText].filter(Boolean).join('\n');
         updateAssetIdCount();
-        status.textContent = `${imported.length.toLocaleString()} numeric value(s) read from ${files.length} file(s); ${combined.length.toLocaleString()} unique ID(s) ready.`;
+        status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; input lama dipertahankan dan total ${combined.length.toLocaleString()} ID unik siap.`;
         results.classList.add('visible');
-        logEvent(`Imported ${files.length} TXT/Lua/Luau file(s); ${combined.length.toLocaleString()} unique numeric ID(s) ready.`, 'success');
+        logEvent(`Imported ${files.length} TXT/Lua/Luau file(s); ${combined.length.toLocaleString()} unique asset ID(s) ready.`, 'success');
     } catch (error) {
         status.textContent = error.message || 'Could not import the selected files.';
         results.classList.add('visible');
@@ -426,8 +427,7 @@ function updateDownloadedAsset(assetId, filename, size) {
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const assetIds = parseList(assetInput.value);
-    assetInput.value = assetIds.join('\n');
+    const assetIds = [...new Set(parseList(assetInput.value))];
     updateAssetIdCount();
     const cookie = document.querySelector('#cookie').value.trim();
     const placeId = document.querySelector('#place-id').value.trim();
@@ -630,6 +630,9 @@ if (!desktopBridge) {
     }, 600);
     window.setTimeout(() => {
         window.clearInterval(startupStageTimer);
-        document.body.classList.add('app-ready');
+        document.body.classList.add('startup-exiting');
+        window.setTimeout(() => {
+            document.body.classList.add('app-ready');
+        }, 450);
     }, Math.max(0, 1800 - (performance.now() - startupStartedAt)));
 }

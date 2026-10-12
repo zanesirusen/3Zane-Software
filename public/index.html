@@ -24,7 +24,8 @@
         .desktop-app { -webkit-app-region: drag; }
         body:not(.app-ready) main, body:not(.app-ready) #particle-field { visibility: hidden; }
         .startup-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #08090b; opacity: 1; transition: opacity .45s ease, visibility .45s ease; }
-        .app-ready .startup-screen { visibility: hidden; opacity: 0; pointer-events: none; }
+        .startup-exiting .startup-screen { opacity: 0; pointer-events: none; }
+        .app-ready .startup-screen { visibility: hidden; opacity: 0; pointer-events: none; transition: none; }
         .startup-content { display: grid; justify-items: center; text-align: center; }
         .startup-logo { width: clamp(112px, 22vw, 176px); aspect-ratio: 1; border: 1px solid rgba(87,156,255,.48); border-radius: 50%; object-fit: cover; box-shadow: 0 0 28px rgba(24,112,255,.24), 0 0 88px rgba(24,112,255,.12); animation: startup-pulse 1.5s ease-in-out infinite alternate; }
         .startup-title { margin: 22px 0 2px; color: #f1f1f3; font-size: 1.1rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
@@ -45,9 +46,9 @@
         @keyframes ambient-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 1.5%, 0) scale(1.06); } }
         #particle-field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; opacity: .6; }
         main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 58px 0 72px; }
-        .desktop-app { font-size: 13px; }
-        .desktop-app main { width: min(100% - 24px, 1040px); padding: 54px 0 28px; -webkit-app-region: no-drag; }
-        .desktop-app h1 { margin-top: 12px; font-size: clamp(2.2rem, 4.5vw, 3.5rem); }
+        .desktop-app { font-size: clamp(12px, 1.1vw, 14px); }
+        .desktop-app main { width: min(100% - 24px, 1240px); padding: 54px 0 28px; -webkit-app-region: no-drag; }
+        .desktop-app h1 { margin-top: 12px; font-size: clamp(1.85rem, 4.5vw, 3.5rem); }
         .desktop-app .intro { font-size: .9rem; }
         .desktop-app .notice { margin-top: 14px; padding: 8px 11px; font-size: .78rem; }
         .desktop-app .workspace { gap: 13px; margin-top: 14px; }
@@ -156,6 +157,18 @@
             .workspace { grid-template-columns: minmax(0, 1fr); }
             .results .panel-inner { position: static; }
         }
+        @media (max-width: 940px) {
+            .desktop-app .workspace { grid-template-columns: minmax(0, 1fr); }
+            .desktop-app .results .panel-inner { position: static; }
+            .desktop-app h1 { white-space: normal; }
+            .desktop-app main { padding-top: 48px; }
+        }
+        @media (max-width: 940px) {
+            .desktop-app .workspace { grid-template-columns: minmax(0, 1fr); }
+            .desktop-app .results .panel-inner { position: static; }
+            .desktop-app h1 { white-space: normal; }
+            .desktop-app main { padding-top: 48px; }
+        }
         @media (max-width: 560px) {
             main { padding-top: 36px; }
             h1 { white-space: normal; }
@@ -170,6 +183,7 @@
             *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         }
     </style>
+    <script src="/asset-id-import.js" defer></script>
     <script src="/app.js" defer></script>
 </head>
 <body>
@@ -199,7 +213,7 @@
                     <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines</span></label>
                     <textarea id="asset-ids" required aria-describedby="asset-id-count asset-id-help" placeholder="123456789"></textarea>
                     <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 unique IDs · duplicates are removed automatically</span>
-                    <span id="asset-id-help" class="field-note">Paste a list or import a .txt, .lua, or .luau file. Numeric values are collected from scripts. Downloads are limited to 128 MB total.</span>
+                    <span id="asset-id-help" class="field-note">Paste IDs or import .txt, .lua, or .luau files. Lua asset fields such as SoundId are recognized without collecting unrelated numbers. Downloads are limited to 128 MB total.</span>
                     <input id="asset-file-input" class="asset-file-input" type="file" accept=".txt,.lua,.luau,text/plain" multiple>
                     <label class="asset-import" for="asset-file-input">Import TXT / Lua / Luau files</label>
                     <label for="cookie">.ROBLOSECURITY cookie</label>

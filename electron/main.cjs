@@ -6,11 +6,13 @@ const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
 
 const APP_URL = 'https://3zane.vercel.app/';
 const APP_ORIGIN = new URL(APP_URL).origin;
-const MIN_SPLASH_DURATION_MS = 3000;
+const MIN_SPLASH_DURATION_MS = 4500;
 let mainWindow;
 let splashWindow;
+let dashboardReady;
 let downloadFolderPath;
 let startupTime;
+let splashStatus = { step: 0, message: 'Menyiapkan aplikasi…' };
 
 function isTrustedSender(event) {
     if (!mainWindow || event.sender.id !== mainWindow.webContents.id || !event.senderFrame) return false;
@@ -28,6 +30,7 @@ function requireTrustedSender(event) {
 }
 
 function updateSplash(step, message) {
+    splashStatus = { step, message };
     if (splashWindow && !splashWindow.isDestroyed()) {
         splashWindow.webContents.send('startup-status', { step, message });
     }
@@ -58,6 +61,7 @@ function createWindow() {
         height: 760,
         minWidth: 840,
         minHeight: 620,
+        show: false,
         title: '3Zane Asset Downloader',
         icon: path.join(__dirname, '3Zane.ico'),
         titleBarStyle: 'hidden',
@@ -73,6 +77,9 @@ function createWindow() {
             nodeIntegration: false,
             sandbox: true,
         },
+    });
+    dashboardReady = new Promise((resolve) => {
+        mainWindow.once('ready-to-show', resolve);
     });
     mainWindow.removeMenu();
     mainWindow.once('closed', () => {
@@ -100,15 +107,16 @@ async function openDashboard() {
         try {
             updateSplash(1, 'Menghubungkan ke website resmi 3Zane…');
             await mainWindow.loadURL(APP_URL);
+            await dashboardReady;
             updateSplash(3, 'Dashboard siap. Membuka aplikasi…');
             await new Promise((resolve) => {
                 const remaining = Math.max(0, MIN_SPLASH_DURATION_MS - (Date.now() - startupTime));
                 setTimeout(resolve, remaining);
             });
             if (!mainWindow || mainWindow.isDestroyed()) return;
-            mainWindow.show();
-            if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
+            if (splashWindow && !splashWindow.isDestroyed()) splashWindow.destroy();
             splashWindow = null;
+            mainWindow.show();
             return;
         } catch (error) {
             if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -151,8 +159,8 @@ async function createSplashWindow() {
         },
     });
     await splashWindow.loadFile(path.join(__dirname, 'startup.html'));
+    splashWindow.webContents.send('startup-status', splashStatus);
     splashWindow.show();
-    updateSplash(0, 'Menyiapkan aplikasi…');
 }
 
 app.whenReady().then(() => {
@@ -161,7 +169,7 @@ app.whenReady().then(() => {
     app.setAppUserModelId('com.zane.assetdownloader');
     startupTime = Date.now();
     createWindow();
-    return createSplashWindow().then(() => openDashboard());
+    return Promise.all([createSplashWindow(), openDashboard()]);
 }).catch((error) => {
     console.error('[3Zane] Could not start the application:', error);
     dialog.showErrorBox('3Zane Asset Downloader', `Aplikasi gagal dijalankan.\n\n${error.message}`);
@@ -171,7 +179,7 @@ app.whenReady().then(() => {
         if (BrowserWindow.getAllWindows().length !== 0) return;
         startupTime = Date.now();
         createWindow();
-        createSplashWindow().then(openDashboard).catch((error) => {
+        Promise.all([createSplashWindow(), openDashboard()]).catch((error) => {
             console.error('[3Zane] Could not restart the application window:', error);
             dialog.showErrorBox('3Zane Asset Downloader', `Aplikasi gagal dijalankan.\n\n${error.message}`);
             app.quit();
