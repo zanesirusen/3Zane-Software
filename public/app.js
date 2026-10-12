@@ -113,7 +113,7 @@ async function requestTurnstileToken() {
 
     let widgetId;
     try {
-        return await new Promise((resolve, reject) => {
+        const token = await new Promise((resolve, reject) => {
             let settled = false;
             const timeout = window.setTimeout(() => {
                 if (!settled) reject(new Error('Security check timed out. Please try again.'));
@@ -128,15 +128,25 @@ async function requestTurnstileToken() {
                 sitekey: config.siteKey,
                 theme: 'dark',
                 action: 'asset_download',
+                appearance: 'always',
                 callback: (token) => finish(resolve, token),
                 'error-callback': () => finish(reject, new Error('Security check failed. Please try again.')),
                 'expired-callback': () => finish(reject, new Error('Security check expired. Please try again.')),
             });
         });
-    } finally {
+        return {
+            token,
+            cleanup() {
+                if (widgetId !== undefined) window.turnstile.remove(widgetId);
+                turnstileContainer.hidden = true;
+                turnstileContainer.replaceChildren();
+            },
+        };
+    } catch (error) {
         if (widgetId !== undefined) window.turnstile.remove(widgetId);
         turnstileContainer.hidden = true;
         turnstileContainer.replaceChildren();
+        throw error;
     }
 }
 
@@ -174,6 +184,7 @@ function logEvent(message, kind = 'info') {
     logList.querySelector('.log-empty')?.remove();
     const row = document.createElement('li');
     row.dataset.kind = kind;
+    row.style.setProperty('--log-index', String(logList.children.length));
     const time = document.createElement('time');
     time.className = 'log-time';
     time.dateTime = new Date().toISOString();
@@ -300,7 +311,8 @@ form.addEventListener('submit', async (event) => {
     meterFill.style.width = '';
     setLoading(true);
     status.textContent = 'Requesting asset metadata…';
-    logEvent(`Started metadata inspection for ${assetIds.length} asset(s).`);
+    logEvent(`Validating ${assetIds.length} asset ID(s); all IDs passed local format checks.`);
+    logEvent('Requesting creator and asset metadata from Roblox.');
 
     let inspectedAssets = assetIds.map((assetId) => ({ assetId, metadata: null }));
     try {
@@ -330,25 +342,31 @@ form.addEventListener('submit', async (event) => {
         logEvent(`Metadata inspection unavailable: ${error.message || 'request failed'}. Continuing without metadata.`, 'error');
     }
     renderAssets(inspectedAssets);
+    logEvent('Metadata phase complete; preparing the authorized download request.');
 
+    let turnstileChallenge;
     try {
         status.textContent = 'Complete the security check to continue…';
         logEvent('Requesting a one-time security verification token.');
-        const turnstileToken = await requestTurnstileToken();
-        logEvent('Security verification completed; submitting the authorized download request.', 'success');
-        const response = await fetch('/api/download', {
+        turnstileChallenge = await requestTurnstileToken();
+        logEvent('Turnstile issued a one-time token; submitting the authorized download request.', 'success');
+        status.textContent = 'Security check passed. Waiting for the download response…';
+        const downloadRequest = fetch('/api/download', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
                 'x-roblox-cookie': cookie,
             },
-            body: JSON.stringify({ assetIds, placeId, turnstileToken }),
+            body: JSON.stringify({ assetIds, placeId, turnstileToken: turnstileChallenge.token }),
             cache: 'no-store',
         });
+        logEvent('Download request sent; waiting for the server response.');
+        const response = await downloadRequest;
         if (!response.ok) {
             const payload = await response.json().catch(() => null);
             throw new Error(payload?.error || `Download failed (HTTP ${response.status}).`);
         }
+        logEvent(`Server accepted the security check and returned HTTP ${response.status}.`, 'success');
 
         const contentLengthHeader = response.headers.get('content-length');
         const contentLength = contentLengthHeader && /^\d+$/.test(contentLengthHeader)
@@ -386,6 +404,7 @@ form.addEventListener('submit', async (event) => {
         status.textContent = error.message || 'Download failed.';
         logEvent(error.message || 'Request failed.', 'error');
     } finally {
+        turnstileChallenge?.cleanup();
         setLoading(false);
         button.disabled = false;
         meter.classList.remove('indeterminate');
