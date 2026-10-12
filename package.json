@@ -39,6 +39,7 @@
           ]
         }
       ],
+      "icon": "electron/3Zane.ico",
       "artifactName": "3Zane Asset Downloader.${ext}"
     }
   },

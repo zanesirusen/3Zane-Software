@@ -50,6 +50,7 @@ function createWindow() {
         minWidth: 840,
         minHeight: 620,
         title: '3Zane Asset Downloader',
+        icon: path.join(__dirname, '3Zane.ico'),
         backgroundColor: '#08090b',
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),
