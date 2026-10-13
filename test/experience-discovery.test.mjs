@@ -67,3 +67,30 @@ test("lists group experiences and expands every place using the same session", a
   assert.match(requests.at(-1).url.pathname, /\/v1\/universes\/30\/places$/);
   assert.ok(requests.every(({ options }) => options.headers.Cookie === ".ROBLOSECURITY=test-cookie"));
 });
+
+test("supports bounded public discovery without access filters or an account cookie", async () => {
+  const requests = [];
+  const fetchImpl = async (url, options) => {
+    const parsedUrl = new URL(url);
+    requests.push({ url: parsedUrl, options });
+    const page = parsedUrl.searchParams.get("cursor")
+      ? { data: [{ id: 20, name: "Public Map Two", rootPlace: { id: 200 } }], nextPageCursor: null }
+      : { data: [{ id: 10, name: "Public Map One", rootPlace: { id: 100 } }], nextPageCursor: "next" };
+    return { ok: true, json: async () => page };
+  };
+
+  const games = await creatorGames("User", "7", "must-not-be-sent", fetchImpl, {
+    accessFilters: [null],
+    includeCookie: false,
+    maxPages: 2,
+  });
+
+  assert.deepEqual(games, [
+    { universeId: 10, name: "Public Map One", rootPlaceId: 100 },
+    { universeId: 20, name: "Public Map Two", rootPlaceId: 200 },
+  ]);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(({ url }) => !url.searchParams.has("accessFilter")));
+  assert.ok(requests.every(({ options }) => !("Cookie" in options.headers)));
+  assert.equal(requests[1].url.searchParams.get("cursor"), "next");
+});

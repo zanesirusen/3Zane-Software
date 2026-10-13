@@ -137,6 +137,80 @@ test('serverless reader completes metadata before requesting authorized asset by
     }
 });
 
+test('tries the My ID/Railway public discovery flow after authenticated candidates fail', async () => {
+    const reader = await import('../pipeline/asset-reader/service.mjs');
+    const originalFetch = global.fetch;
+    const requests = [];
+    global.fetch = async (url, options = {}) => {
+        const requestUrl = new URL(String(url));
+        const headers = options.headers || {};
+        requests.push({ url: requestUrl, headers });
+
+        if (requestUrl.hostname === 'users.roblox.com'
+            || requestUrl.hostname === 'auth.roblox.com') {
+            return Response.json({ id: 42, name: 'test-user' });
+        }
+        if (requestUrl.pathname.endsWith('/groups/roles')) {
+            return Response.json({ data: [] });
+        }
+        if (requestUrl.pathname.endsWith('/games')) {
+            const publicFlow = !requestUrl.searchParams.has('accessFilter');
+            const id = publicFlow ? 22 : 11;
+            const placeId = publicFlow ? 222 : 111;
+            return Response.json({
+                data: [{ id, name: publicFlow ? 'Public fallback' : 'Session candidate', rootPlace: { id: placeId } }],
+                nextPageCursor: null,
+            });
+        }
+        if (requestUrl.pathname.endsWith('/places')) {
+            return Response.json({ data: [] });
+        }
+        if (requestUrl.hostname === 'assetdelivery.roblox.com') {
+            if (headers['Roblox-Place-Id'] === '222') {
+                return new Response(Buffer.from(`OggS${'x'.repeat(8)}`));
+            }
+            return new Response(JSON.stringify({
+                errors: [{ message: 'User is not authorized to access Asset', customErrorCode: 0 }],
+            }), {
+                status: 403,
+                statusText: 'Forbidden',
+                headers: { 'content-type': 'application/json' },
+            });
+        }
+        throw new Error(`Unexpected upstream request: ${url}`);
+    };
+
+    try {
+        const result = await reader.downloadAssetForServerless({
+            assetId: '107996315624826',
+            cookie: 'authorized-session',
+            assetDetails: {
+                name: 'test-audio',
+                assetTypeId: 3,
+                creator: { id: '7', targetId: '7', type: 'User', name: 'creator' },
+            },
+        });
+
+        assert.equal(result.statusCode, 200);
+        assert.equal(result.body.subarray(0, 4).toString(), 'OggS');
+        const publicGameRequests = requests.filter(({ url }) => (
+            url.pathname.endsWith('/games') && !url.searchParams.has('accessFilter')
+        ));
+        assert.ok(publicGameRequests.length > 0);
+        assert.ok(publicGameRequests.every(({ headers }) => !('Cookie' in headers)));
+        const authorizedFallbackRequests = requests.filter(({ url, headers }) => (
+            url.hostname === 'assetdelivery.roblox.com'
+            && headers['Roblox-Place-Id'] === '222'
+        ));
+        assert.ok(authorizedFallbackRequests.length >= 2);
+        assert.ok(authorizedFallbackRequests.every(({ headers }) => (
+            headers.Cookie === '.ROBLOSECURITY=authorized-session'
+        )));
+    } finally {
+        global.fetch = originalFetch;
+    }
+});
+
 test('uses shared Place hints but rechecks each asset with the caller cookie', async () => {
     const calls = [];
     const placeCache = {

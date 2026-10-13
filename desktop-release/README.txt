@@ -1,11 +1,14 @@
 3Zane Asset Downloader - Windows x64
 
+Untuk update otomatis di versi berikutnya, instal aplikasi melalui "3Zane-Asset-Downloader-Setup.exe".
+Saat aplikasi dibuka, aplikasi akan memeriksa update. Jika ada versi baru, aplikasi mengunduhnya dan memasangnya saat aplikasi ditutup.
+
+ZIP portable:
 1. Ekstrak semua isi ZIP ke sebuah folder.
 2. Jalankan "3Zane Asset Downloader.exe".
+Versi portable tidak menerima update otomatis; unduh ZIP terbaru secara manual.
 
 Aplikasi memerlukan koneksi internet dan memuat website 3Zane.
 
-Untuk mengambil versi terbaru dari komputer lain, buka:
+Unduh installer atau ZIP terbaru dari:
 https://github.com/zanesirusen/3Zane-API-Spoofer/releases/tag/desktop-latest
-
-Unduh ZIP terbaru dari halaman tersebut, ekstrak, lalu jalankan EXE.

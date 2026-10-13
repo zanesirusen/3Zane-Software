@@ -330,8 +330,87 @@ async function gatherCandidates(assetId, cookie, assetDetails = null) {
     universes,
     assetMeta,
     user: me,
-    sources: usable.map(({ type, label }) => ({ type, label })),
+    sources: usable.map(({ type, label, id }) => ({ type, label, id })),
   };
+}
+
+async function gatherPublicFallbackPlaces(resolved, cookie) {
+  const gamesPerSource = await mapWithConcurrency(
+    resolved.sources || [],
+    5,
+    (source) => creatorGames(source.type, source.id, "", fetch, {
+      accessFilters: [null],
+      includeCookie: false,
+      maxPages: 10,
+    }).catch(() => [])
+  );
+  const seenPlaces = new Set(resolved.places.map((place) => place.id));
+  const seenUniverses = new Set(resolved.universes.map((universe) => String(universe.universeId)));
+  const rootPlacesPerSource = [];
+  const addedUniverses = [];
+
+  for (let index = 0; index < (resolved.sources || []).length; index++) {
+    const source = resolved.sources[index];
+    const games = gamesPerSource[index] || [];
+    const rootPlaces = [];
+
+    for (const game of games) {
+      const universeKey = String(game.universeId);
+      if (!seenUniverses.has(universeKey)) {
+        seenUniverses.add(universeKey);
+        const universe = {
+          universeId: game.universeId,
+          name: game.name,
+          rootPlaceId: game.rootPlaceId ? String(game.rootPlaceId) : null,
+          source: source.label,
+          sourceType: source.type,
+          sourceId: source.id,
+        };
+        resolved.universes.push(universe);
+        addedUniverses.push(universe);
+      }
+
+      if (game.rootPlaceId && !seenPlaces.has(String(game.rootPlaceId))) {
+        seenPlaces.add(String(game.rootPlaceId));
+        rootPlaces.push({
+          id: String(game.rootPlaceId),
+          game: game.name,
+          source: source.label,
+          sourceType: source.type,
+          sourceId: source.id,
+          root: true,
+        });
+      }
+    }
+    rootPlacesPerSource.push(rootPlaces);
+  }
+
+  const fallbackPlaces = rootPlacesPerSource.flat();
+  const expanded = await mapWithConcurrency(
+    addedUniverses,
+    10,
+    async (universe) => ({
+      universe,
+      places: await universePlaces(universe.universeId, cookie),
+    })
+  );
+  for (const { universe, places } of expanded) {
+    for (const place of places) {
+      if (place.id === universe.rootPlaceId || seenPlaces.has(place.id)) continue;
+      seenPlaces.add(place.id);
+      fallbackPlaces.push({
+        ...place,
+        game: place.name || universe.name,
+        source: universe.source,
+        sourceType: universe.sourceType,
+        sourceId: universe.sourceId,
+        root: false,
+      });
+    }
+  }
+
+  resolved.places.push(...fallbackPlaces);
+  return fallbackPlaces;
 }
 
 async function expandUniverseCandidates(resolved, cookie) {
@@ -601,7 +680,7 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
   if (!result?.ok) {
     let resolved = await gatherCandidates(assetId, cookie, assetDetails);
     resolved = await expandUniverseCandidates(resolved, cookie);
-    const downloaded = await downloadFromPlaces(assetId, cookie, resolved.places);
+    let downloaded = await downloadFromPlaces(assetId, cookie, resolved.places);
     auto = {
       asset: resolved.assetMeta?.name || null,
       assetTypeId: resolved.assetMeta?.assetTypeId ?? null,
@@ -619,6 +698,24 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
       result = downloaded.result;
       result.place = downloaded.place;
       usedPlace = downloaded.placeId;
+    }
+    if (!result?.ok) {
+      const fallbackPlaces = await gatherPublicFallbackPlaces(resolved, cookie);
+      auto.publicFallbackCandidates = fallbackPlaces.length;
+      downloaded = await downloadFromPlaces(assetId, cookie, fallbackPlaces);
+      auto.candidates = resolved.places.length;
+      auto.experiences = resolved.universes.length;
+      auto.groups = resolved.sources
+        .filter((source) => source.type === "Group")
+        .map((source) => ({
+          name: source.label,
+          experiences: resolved.universes.filter((universe) => universe.source === source.label).length,
+        }));
+      if (downloaded) {
+        result = downloaded.result;
+        result.place = downloaded.place;
+        usedPlace = downloaded.placeId;
+      }
     }
   }
 
@@ -646,20 +743,24 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
         const groupSummary = groupsWithExperiences.length
           ? `Experience ditemukan dari ${groupsWithExperiences.length} group: ${groupsWithExperiences.slice(0, 10).map((group) => `${group.name}: ${group.experiences}`).join("; ")}${groupsWithExperiences.length > 10 ? "; dan lainnya" : ""}.`
           : `Tidak ada experience group yang ditemukan melalui sesi akun (group diperiksa: ${auto?.groups?.length || 0}; experience ditemukan: ${auto?.experiences || 0}).`;
+        const fallbackSummary = auto?.publicFallbackCandidates
+          ? ` Fallback daftar publik ala 3Zane My ID/Railway juga menguji ${auto.publicFallbackCandidates} Place ID tambahan.`
+          : "";
         return sendJson(res, 403, {
-          error: `Roblox mengenali asset ini sebagai animasi, tetapi menolak akses. ${groupSummary} Place ID kandidat: ${auto?.candidates || 0}. Pastikan asset diberi izin ke experience yang ditemukan.`,
+          error: `Roblox mengenali asset ini sebagai animasi, tetapi menolak akses. ${groupSummary}${fallbackSummary} Place ID kandidat: ${auto?.candidates || 0}. Pastikan asset diberi izin ke experience yang ditemukan.`,
           code: result.code,
           discovery: {
             user: auto?.user,
             experiences: auto?.experiences || 0,
             candidatePlaces: auto?.candidates || 0,
+            publicFallbackPlacesChecked: auto?.publicFallbackCandidates || 0,
             groupsChecked: auto?.groups?.length || 0,
             groupsWithExperiences: groupsWithExperiences.slice(0, 20),
           },
         });
       }
       const collaborationTip = auto
-        ? ` Discovery memakai sesi akun dan memeriksa ${auto.experiences} experience akun/group (${auto.candidates} Place ID). Roblox tidak menyediakan pencarian global untuk daftar semua experience yang diberi izin ke asset; experience kolaborasi yang tidak terlihat dalam daftar akun/group tetap perlu Place ID sebagai hint.`
+        ? ` Discovery memakai sesi akun dan memeriksa ${auto.experiences} experience akun/group (${auto.candidates} Place ID), lalu mencoba fallback daftar publik ala 3Zane My ID/Railway (${auto.publicFallbackCandidates || 0} Place ID tambahan). Roblox tidak menyediakan pencarian global untuk daftar semua experience yang diberi izin ke asset; experience kolaborasi yang tidak terlihat dalam daftar akun/group tetap perlu Place ID sebagai hint.`
         : "";
       return sendJson(res, 403, {
         error: `${result.message}${collaborationTip}`,
@@ -668,6 +769,7 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
           discovery: {
             candidatePlaces: auto.candidates,
             experiencesChecked: auto.experiences,
+            publicFallbackPlacesChecked: auto.publicFallbackCandidates || 0,
             suppliedPlaceHints: placeIdHints.length,
             accountAndGroupExperiencesChecked: true,
             globalCollaboratorPermissionLookupAvailable: false,

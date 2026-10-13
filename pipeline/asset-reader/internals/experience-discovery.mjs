@@ -16,29 +16,37 @@ async function fetchJson(fetchImpl, url, cookie) {
   return response.json().catch(() => null);
 }
 
-export async function creatorGames(creatorType, creatorId, cookie, fetchImpl = fetch) {
+export async function creatorGames(
+  creatorType,
+  creatorId,
+  cookie,
+  fetchImpl = fetch,
+  { accessFilters = ACCESS_FILTERS, includeCookie = true, maxPages = Infinity } = {},
+) {
   const kind = creatorType === "Group" ? "groups" : "users";
   const out = [];
   const seenGames = new Set();
 
-  for (const accessFilter of ACCESS_FILTERS) {
+  for (const accessFilter of accessFilters) {
     let cursor = "";
     const seenCursors = new Set();
+    let pagesRead = 0;
 
-    while (true) {
+    while (pagesRead < maxPages) {
       const url = new URL(`https://games.roblox.com/v2/${kind}/${creatorId}/games`);
-      url.searchParams.set("accessFilter", accessFilter);
+      if (accessFilter !== null) url.searchParams.set("accessFilter", accessFilter);
       url.searchParams.set("limit", "50");
       url.searchParams.set("sortOrder", "Asc");
       if (cursor) url.searchParams.set("cursor", cursor);
 
       let data;
       try {
-        data = await fetchJson(fetchImpl, url, cookie);
+        data = await fetchJson(fetchImpl, url, includeCookie ? cookie : "");
       } catch {
         break;
       }
       if (!data) break;
+      pagesRead += 1;
 
       for (const game of data.data || []) {
         const universeId = game.id;

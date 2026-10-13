@@ -1,6 +1,7 @@
 'use strict';
 
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
 
@@ -34,6 +35,16 @@ function updateSplash(step, message) {
     if (splashWindow && !splashWindow.isDestroyed()) {
         splashWindow.webContents.send('startup-status', { step, message });
     }
+}
+
+function checkForAppUpdates() {
+    if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.logger = console;
+    void autoUpdater.checkForUpdatesAndNotify().catch((error) => {
+        console.warn('[3Zane] Automatic update check failed:', error.message);
+    });
 }
 
 ipcMain.handle('select-download-folder', async (event) => {
@@ -167,6 +178,7 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     nativeTheme.themeSource = 'dark';
     app.setAppUserModelId('com.zane.assetdownloader');
+    checkForAppUpdates();
     startupTime = Date.now();
     createWindow();
     return Promise.all([createSplashWindow(), openDashboard()]);
