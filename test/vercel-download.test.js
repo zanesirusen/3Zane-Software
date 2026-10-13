@@ -81,10 +81,10 @@ test('validates serverless asset IDs and Place ID hints', () => {
     assert.equal(parseHints([99]), null);
 });
 
-test('accepts Vercel Blob OIDC or its read-write token configuration', () => {
+test('accepts a connected Vercel Blob store or its read-write token configuration', () => {
     assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123', VERCEL_OIDC_TOKEN: 'oidc' }), true);
+    assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123' }), true);
     assert.equal(isBlobConfigured({ BLOB_READ_WRITE_TOKEN: 'blob-token' }), true);
-    assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123' }), false);
     assert.equal(isBlobConfigured({}), false);
 });
 

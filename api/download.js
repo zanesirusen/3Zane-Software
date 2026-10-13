@@ -122,10 +122,7 @@ function consumeLocalRateLimit(ip, now = Date.now()) {
 }
 
 function isBlobConfigured(env = process.env) {
-    return Boolean(
-        (env.BLOB_STORE_ID && env.VERCEL_OIDC_TOKEN)
-        || env.BLOB_READ_WRITE_TOKEN,
-    );
+    return Boolean(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN);
 }
 
 async function loadReader() {
