@@ -361,54 +361,119 @@ async function readResponseBlob(response, contentLength) {
     return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
 }
 
-async function parseIndividualAssetBundle(blob, expectedAssetIds) {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const magic = '3ZANE-ASSETS/1\n';
-    const magicBytes = new TextEncoder().encode(magic);
-    if (bytes.length < magicBytes.length
-        || new TextDecoder().decode(bytes.subarray(0, magicBytes.length)) !== magic) {
-        throw new Error('The server returned an invalid multi-file response.');
-    }
+async function readIndividualAssetStream(response, expectedAssetIds, onFile, onProgress) {
+    const stream = response.body || (await response.blob()).stream();
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let chunk = new Uint8Array(0);
+    let offset = 0;
+    let ended = false;
 
-    const expected = new Set(expectedAssetIds);
-    const files = [];
-    let offset = magicBytes.length;
-    while (offset < bytes.length) {
-        const headerEnd = bytes.indexOf(10, offset);
-        if (headerEnd < 0 || headerEnd - offset > 4096) {
-            throw new Error('The server returned an invalid asset file header.');
+    const fill = async () => {
+        while (offset >= chunk.length && !ended) {
+            const next = await reader.read();
+            chunk = next.value || new Uint8Array(0);
+            offset = 0;
+            ended = next.done;
         }
-        let header;
-        try {
-            header = JSON.parse(new TextDecoder().decode(bytes.subarray(offset, headerEnd)));
-        } catch {
-            throw new Error('The server returned an unreadable asset file header.');
+        return offset < chunk.length;
+    };
+    const readLine = async () => {
+        const parts = [];
+        let length = 0;
+        while (await fill()) {
+            const newline = chunk.indexOf(10, offset);
+            const end = newline < 0 ? chunk.length : newline;
+            const part = chunk.subarray(offset, end);
+            parts.push(part);
+            length += part.length;
+            if (length > 4096) throw new Error('The server returned an oversized asset header.');
+            offset = newline < 0 ? end : newline + 1;
+            if (newline >= 0) {
+                const bytes = new Uint8Array(length);
+                let position = 0;
+                for (const linePart of parts) {
+                    bytes.set(linePart, position);
+                    position += linePart.length;
+                }
+                return decoder.decode(bytes);
+            }
         }
-        offset = headerEnd + 1;
-        if (typeof header.assetId !== 'string'
-            || !expected.delete(header.assetId)
-            || typeof header.filename !== 'string'
-            || !header.filename
-            || /[\\/]/.test(header.filename)
-            || typeof header.contentType !== 'string'
-            || !Number.isSafeInteger(header.size)
-            || header.size < 0
-            || offset + header.size > bytes.length) {
-            throw new Error('The server returned invalid asset file details.');
+        if (length) throw new Error('The server returned an incomplete asset header.');
+        return null;
+    };
+    const readBlob = async (size, contentType, index, total) => {
+        const parts = [];
+        let received = 0;
+        while (received < size) {
+            if (!await fill()) throw new Error('The server returned an incomplete asset file.');
+            const end = Math.min(chunk.length, offset + size - received);
+            const part = chunk.subarray(offset, end);
+            parts.push(part);
+            received += part.length;
+            offset = end;
+            onProgress(index, received, size, total);
         }
-        const fileBytes = bytes.slice(offset, offset + header.size);
-        files.push({
-            assetId: header.assetId,
-            filename: header.filename,
-            contentType: header.contentType,
-            blob: new Blob([fileBytes], { type: header.contentType }),
-        });
-        offset += header.size;
+        return new Blob(parts, { type: contentType });
+    };
+    const ensureEnded = async () => {
+        if (offset < chunk.length) throw new Error('The server returned unexpected trailing asset data.');
+        while (!ended) {
+            const next = await reader.read();
+            if (next.value?.length) throw new Error('The server returned unexpected trailing asset data.');
+            ended = next.done;
+        }
+    };
+
+    try {
+        if (await readLine() !== '3ZANE-ASSETS/2') {
+            throw new Error('The server returned an invalid multi-file stream.');
+        }
+        const expected = new Set(expectedAssetIds);
+        let completed = 0;
+        while (true) {
+            const line = await readLine();
+            if (line === null) throw new Error('The server ended the multi-file stream unexpectedly.');
+            let frame;
+            try {
+                frame = JSON.parse(line);
+            } catch {
+                throw new Error('The server returned an unreadable asset stream header.');
+            }
+            if (frame.type === 'error') {
+                throw new Error(typeof frame.error === 'string' ? frame.error : 'An asset download failed.');
+            }
+            if (frame.type === 'done') {
+                if (frame.count !== completed || expected.size) {
+                    throw new Error('The server did not return a file for every asset ID.');
+                }
+                await ensureEnded();
+                return typeof frame.cacheStatus === 'string' ? frame.cacheStatus : 'not-applicable';
+            }
+            if (frame.type !== 'file'
+                || typeof frame.assetId !== 'string'
+                || !expected.delete(frame.assetId)
+                || typeof frame.filename !== 'string'
+                || !frame.filename
+                || /[\\/]/.test(frame.filename)
+                || typeof frame.contentType !== 'string'
+                || !Number.isSafeInteger(frame.size)
+                || frame.size < 0
+                || frame.size > 64 * 1024 * 1024) {
+                throw new Error('The server returned invalid asset file details.');
+            }
+            const blob = await readBlob(frame.size, frame.contentType, completed, expectedAssetIds.length);
+            await onFile({
+                assetId: frame.assetId,
+                filename: frame.filename,
+                contentType: frame.contentType,
+                blob,
+            }, completed, expectedAssetIds.length);
+            completed += 1;
+        }
+    } finally {
+        reader.releaseLock();
     }
-    if (expected.size || files.length !== expectedAssetIds.length) {
-        throw new Error('The server did not return a file for every asset ID.');
-    }
-    return files;
 }
 
 function updateDownloadedAsset(assetId, filename, size) {
@@ -501,8 +566,8 @@ form.addEventListener('submit', async (event) => {
         logEvent('Requesting a one-time security verification token.');
         turnstileChallenge = await requestTurnstileToken();
         logEvent('Turnstile issued a one-time token; submitting the authorized download request.', 'success');
-        status.textContent = 'Security check passed. Waiting for the download response…';
-        const downloadRequest = fetch('/api/download', {
+        status.textContent = 'Security check passed. Receiving and saving assets one at a time…';
+        const response = await fetch('/api/download', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
@@ -517,40 +582,55 @@ form.addEventListener('submit', async (event) => {
             cache: 'no-store',
         });
         logEvent('Download request sent; waiting for the server response.');
-        const response = await downloadRequest;
         if (!response.ok) {
             const payload = await response.json().catch(() => null);
             throw new Error(payload?.error || `Download failed (HTTP ${response.status}).`);
         }
         logEvent(`Server accepted the security check and returned HTTP ${response.status}.`, 'success');
 
-        const contentLengthHeader = response.headers.get('content-length');
-        const contentLength = contentLengthHeader && /^\d+$/.test(contentLengthHeader)
-            ? Number(contentLengthHeader)
-            : null;
-        logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
-        const blob = await readResponseBlob(response, contentLength);
-        meter.classList.remove('indeterminate');
-        meterFill.style.width = '100%';
         let savedFiles;
         if (assetIds.length > 1) {
             if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/x-3zane-assets') {
-                throw new Error('The server did not return the requested individual asset files.');
+                throw new Error('The server did not return the requested streamed asset files.');
             }
-            const files = await parseIndividualAssetBundle(blob, assetIds);
             savedFiles = [];
-            for (const [index, file] of files.entries()) {
-                status.textContent = `Saving file ${index + 1} of ${files.length}: ${file.filename}…`;
-                const savedFile = await saveBlob(file.blob, file.filename);
-                savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
-                updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
-                logEvent(`Saved ${index + 1}/${files.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
-            }
+            const cacheStatus = await readIndividualAssetStream(
+                response,
+                assetIds,
+                async (file, index, total) => {
+                    status.textContent = `Saving file ${index + 1} of ${total}: ${file.filename}…`;
+                    const savedFile = await saveBlob(file.blob, file.filename);
+                    savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
+                    updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
+                    logEvent(`Saved ${index + 1}/${total}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
+                },
+                (index, received, size, total) => {
+                    const progress = size ? received / size : 1;
+                    meter.classList.remove('indeterminate');
+                    meterFill.style.width = `${Math.min(100, ((index + progress) / total) * 100)}%`;
+                    status.textContent = `Receiving file ${index + 1} of ${total}… ${formatBytes(received)} / ${formatBytes(size)}`;
+                },
+            );
+            meter.classList.remove('indeterminate');
+            meterFill.style.width = '100%';
             const totalSize = savedFiles.reduce((total, file) => total + file.size, 0);
             const destination = desktopBridge ? downloadFolderPath : savedFiles[0].location;
             status.textContent = `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
             logEvent(`All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`, 'success');
+            if (cacheStatus === 'saved') {
+                logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
+            } else if (cacheStatus === 'write-failed') {
+                logEvent('Downloads completed, but writing a Place ID hint to the shared cache failed.', 'error');
+            }
         } else {
+            const contentLengthHeader = response.headers.get('content-length');
+            const contentLength = contentLengthHeader && /^\d+$/.test(contentLengthHeader)
+                ? Number(contentLengthHeader)
+                : null;
+            logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
+            const blob = await readResponseBlob(response, contentLength);
+            meter.classList.remove('indeterminate');
+            meterFill.style.width = '100%';
             const filename = filenameFromDisposition(response.headers.get('content-disposition'));
             const savedFile = await saveBlob(blob, filename);
             savedFiles = [{ ...savedFile, assetId: assetIds[0], size: blob.size }];
@@ -558,9 +638,9 @@ form.addEventListener('submit', async (event) => {
             status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
             logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
         }
-        if (response.headers.get('x-place-cache') === 'saved') {
+        if (assetIds.length === 1 && response.headers.get('x-place-cache') === 'saved') {
             logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
-        } else if (response.headers.get('x-place-cache') === 'write-failed') {
+        } else if (assetIds.length === 1 && response.headers.get('x-place-cache') === 'write-failed') {
             logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
         }
     } catch (error) {

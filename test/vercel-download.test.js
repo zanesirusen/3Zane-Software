@@ -5,6 +5,7 @@ const { Writable } = require('node:stream');
 const test = require('node:test');
 const {
     createDownloadHandler,
+    createLocalRateLimiter,
     isBlobConfigured,
     parseHints,
     parseIds,
@@ -70,6 +71,31 @@ function createHandler(options = {}) {
     });
 }
 
+function parseIndividualAssetStream(buffer) {
+    const lines = [];
+    const files = [];
+    let offset = 0;
+    const magicEnd = buffer.indexOf('\n');
+    assert.equal(buffer.subarray(0, magicEnd).toString(), '3ZANE-ASSETS/2');
+    offset = magicEnd + 1;
+    while (offset < buffer.length) {
+        const lineEnd = buffer.indexOf('\n', offset);
+        assert.notEqual(lineEnd, -1);
+        const frame = JSON.parse(buffer.subarray(offset, lineEnd).toString());
+        offset = lineEnd + 1;
+        if (frame.type === 'file') {
+            files.push({
+                ...frame,
+                body: buffer.subarray(offset, offset + frame.size).toString(),
+            });
+            offset += frame.size;
+        } else {
+            lines.push(frame);
+        }
+    }
+    return { files, lines };
+}
+
 test('validates serverless asset IDs and Place ID hints', () => {
     assert.deepEqual(parseIds(['123', '123'], 5), ['123']);
     assert.equal(parseIds(['12x'], 5), null);
@@ -79,6 +105,24 @@ test('validates serverless asset IDs and Place ID hints', () => {
     assert.equal(parseIds([...maxIds, '1001'], 1000), null);
     assert.deepEqual(parseHints(['99', '99']), ['99']);
     assert.equal(parseHints([99]), null);
+});
+
+test('limits requests to 200 per IP and per function instance within a minute', () => {
+    const consumeRateLimit = createLocalRateLimiter();
+    const now = 10_000;
+    for (let index = 0; index < 200; index += 1) {
+        assert.equal(consumeRateLimit(`client-${index}`, now).allowed, true);
+    }
+    const overInstanceLimit = consumeRateLimit('another-client', now);
+    assert.equal(overInstanceLimit.allowed, false);
+    assert.equal(overInstanceLimit.retryAfterSeconds, 60);
+    assert.equal(consumeRateLimit('client-0', now + 60_000).allowed, true);
+
+    const perIpLimiter = createLocalRateLimiter();
+    for (let index = 0; index < 200; index += 1) {
+        assert.equal(perIpLimiter('same-client', now).allowed, true);
+    }
+    assert.equal(perIpLimiter('same-client', now).allowed, false);
 });
 
 test('accepts a connected Vercel Blob store or its read-write token configuration', () => {
@@ -536,25 +580,15 @@ test('streams requested multi-asset files separately without creating a ZIP', as
 
     const chunks = response.body();
     assert.equal(response.statusCode, 200);
-    assert.equal(response.headers['content-type'], 'application/x-3zane-assets');
-    let offset = Buffer.byteLength('3ZANE-ASSETS/1\n');
-    const files = [];
-    while (offset < chunks.length) {
-        const headerEnd = chunks.indexOf('\n', offset);
-        const header = JSON.parse(chunks.subarray(offset, headerEnd).toString());
-        offset = headerEnd + 1;
-        files.push({
-            ...header,
-            body: chunks.subarray(offset, offset + header.size).toString(),
-        });
-        offset += header.size;
-    }
+    assert.equal(response.headers['content-type'].split(';')[0], 'application/x-3zane-assets');
+    const { files, lines } = parseIndividualAssetStream(chunks);
     assert.deepEqual(files.map(({ assetId, filename, contentType, body }) => ({
         assetId, filename, contentType, body,
     })), [
         { assetId: '12345', filename: 'track-12345.mp3', contentType: 'audio/mpeg', body: 'asset-12345' },
         { assetId: '67890', filename: 'track-67890.mp3', contentType: 'audio/mpeg', body: 'asset-67890' },
     ]);
+    assert.deepEqual(lines, [{ type: 'done', count: 2, cacheStatus: 'not-applicable' }]);
 });
 
 test('downloads multiple assets concurrently while preserving their input order', async () => {
@@ -595,19 +629,41 @@ test('downloads multiple assets concurrently while preserving their input order'
         },
     }), response);
 
-    const chunks = response.body();
-    let offset = Buffer.byteLength('3ZANE-ASSETS/1\n');
-    const downloadedIds = [];
-    while (offset < chunks.length) {
-        const headerEnd = chunks.indexOf('\n', offset);
-        const header = JSON.parse(chunks.subarray(offset, headerEnd).toString());
-        downloadedIds.push(header.assetId);
-        offset = headerEnd + 1 + header.size;
-    }
+    const { files, lines } = parseIndividualAssetStream(response.body());
     assert.equal(response.statusCode, 200);
     assert.equal(peakDownloads, 4);
     assert.equal(recentHintsCalls, 1);
-    assert.deepEqual(downloadedIds, ['1', '2', '3', '4', '5', '6']);
+    assert.deepEqual(files.map((file) => file.assetId), ['1', '2', '3', '4', '5', '6']);
+    assert.deepEqual(lines, [{ type: 'done', count: 6, cacheStatus: 'not-applicable' }]);
+});
+
+test('keeps completed files in the stream when a later asset fails', async () => {
+    const handler = createHandler({
+        serverApiKey: 'secret',
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        logger: { error() {} },
+        processAsset: async ({ assetId }) => ({
+            statusCode: assetId === '2' ? 403 : 200,
+            headers: { 'x-asset-filename': `${assetId}.bin` },
+            body: Buffer.from(`asset-${assetId}`),
+        }),
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['1', '2', '3'], responseFormat: 'individual' },
+    }), response);
+
+    const { files, lines } = parseIndividualAssetStream(response.body());
+    assert.deepEqual(files.map((file) => file.assetId), ['1']);
+    assert.deepEqual(lines, [{
+        type: 'error',
+        error: 'Roblox rejected an asset in this batch (HTTP 403).',
+    }]);
 });
 
 test('returns the earliest upstream asset error when concurrent requests fail', async () => {

@@ -82,7 +82,9 @@ function createInspectHandler({
             return sendJson(res, 503, { error: 'Metadata inspection is temporarily unavailable.' });
         }
         if (!rate.allowed) {
-            return sendJson(res, 429, { error: 'Too many metadata requests. Try again shortly.' });
+            return sendJson(res, 429, { error: 'Too many metadata requests. Try again shortly.' }, {
+                'retry-after': String(rate.retryAfterSeconds),
+            });
         }
 
         const ids = validIds(req.body?.assetIds);

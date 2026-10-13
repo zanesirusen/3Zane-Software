@@ -15,9 +15,7 @@ const ASSET_DOWNLOAD_CONCURRENCY = 4;
 const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 20;
-const localRateLimits = new Map();
-let rateLimitCallCount = 0;
+const RATE_LIMIT_MAX_REQUESTS = 200;
 
 class DownloadResponseError extends Error {
     constructor(statusCode, body, headers = {}, jsonPayload = null) {
@@ -98,28 +96,50 @@ function sameOrigin(req) {
     }
 }
 
-function consumeLocalRateLimit(ip, now = Date.now()) {
-    rateLimitCallCount += 1;
-    if (rateLimitCallCount % 256 === 0) {
-        for (const [key, timestamps] of localRateLimits) {
-            if (!timestamps.some((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS)) {
-                localRateLimits.delete(key);
+function createLocalRateLimiter({
+    windowMs = RATE_LIMIT_WINDOW_MS,
+    maxRequests = RATE_LIMIT_MAX_REQUESTS,
+} = {}) {
+    const localRateLimits = new Map();
+    let instanceRequests = [];
+    let rateLimitCallCount = 0;
+
+    return function consumeLocalRateLimit(ip, now = Date.now()) {
+        rateLimitCallCount += 1;
+        instanceRequests = instanceRequests.filter((timestamp) => now - timestamp < windowMs);
+        if (rateLimitCallCount % 256 === 0) {
+            for (const [key, timestamps] of localRateLimits) {
+                if (!timestamps.some((timestamp) => now - timestamp < windowMs)) {
+                    localRateLimits.delete(key);
+                }
             }
         }
-    }
-    const fingerprint = crypto.createHash('sha256').update(String(ip || 'unknown')).digest('hex');
-    const active = (localRateLimits.get(fingerprint) || []).filter((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS);
-    if (active.length >= RATE_LIMIT_MAX_REQUESTS) {
-        localRateLimits.set(fingerprint, active);
-        return {
-            allowed: false,
-            retryAfterSeconds: Math.max(1, Math.ceil((active[0] + RATE_LIMIT_WINDOW_MS - now) / 1000)),
-        };
-    }
-    active.push(now);
-    localRateLimits.set(fingerprint, active);
-    return { allowed: true };
+
+        const fingerprint = crypto.createHash('sha256').update(String(ip || 'unknown')).digest('hex');
+        const activeForIp = (localRateLimits.get(fingerprint) || [])
+            .filter((timestamp) => now - timestamp < windowMs);
+        const limitedByInstance = instanceRequests.length >= maxRequests;
+        const limitedByIp = activeForIp.length >= maxRequests;
+        if (limitedByInstance || limitedByIp) {
+            const retryAt = Math.max(
+                limitedByInstance ? instanceRequests[0] + windowMs : 0,
+                limitedByIp ? activeForIp[0] + windowMs : 0,
+            );
+            localRateLimits.set(fingerprint, activeForIp);
+            return {
+                allowed: false,
+                retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now) / 1000)),
+            };
+        }
+
+        instanceRequests.push(now);
+        activeForIp.push(now);
+        localRateLimits.set(fingerprint, activeForIp);
+        return { allowed: true };
+    };
 }
+
+const consumeLocalRateLimit = createLocalRateLimiter();
 
 function isBlobConfigured(env = process.env) {
     return Boolean(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN);
@@ -184,25 +204,47 @@ function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
     });
 }
 
-async function streamIndividualAssets(res, assets, cacheStatus) {
-    const frames = [Buffer.from('3ZANE-ASSETS/1\n')];
-    for (const asset of assets) {
-        frames.push(Buffer.from(`${JSON.stringify({
-            assetId: asset.assetId,
-            filename: asset.filename,
-            contentType: asset.headers['content-type'] || 'application/octet-stream',
-            size: asset.body.length,
-        })}\n`));
-        frames.push(asset.body);
+async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStatus, logger) {
+    async function* frames() {
+        yield Buffer.from('3ZANE-ASSETS/2\n');
+        for (let start = 0; start < assetIds.length; start += ASSET_DOWNLOAD_CONCURRENCY) {
+            const batchIds = assetIds.slice(start, start + ASSET_DOWNLOAD_CONCURRENCY);
+            const outcomes = await Promise.allSettled(batchIds.map((assetId) => downloadAsset(assetId)));
+            for (const outcome of outcomes) {
+                if (outcome.status === 'rejected') {
+                    const error = outcome.reason instanceof Error ? outcome.reason : new Error(String(outcome.reason));
+                    logger.error('[vercel-spoofer] Streamed asset download failed:', error.message);
+                    const message = error instanceof DownloadResponseError
+                        ? error.jsonPayload?.error || `Roblox rejected an asset in this batch (HTTP ${error.statusCode}).`
+                        : 'An asset in this batch could not be downloaded.';
+                    yield Buffer.from(`${JSON.stringify({ type: 'error', error: message })}\n`);
+                    return;
+                }
+                const asset = outcome.value;
+                yield Buffer.from(`${JSON.stringify({
+                    type: 'file',
+                    assetId: asset.assetId,
+                    filename: asset.filename,
+                    contentType: asset.headers['content-type'] || 'application/octet-stream',
+                    size: asset.body.length,
+                })}\n`);
+                yield asset.body;
+            }
+        }
+        yield Buffer.from(`${JSON.stringify({
+            type: 'done',
+            count: assetIds.length,
+            cacheStatus: getCacheStatus(),
+        })}\n`);
     }
 
     res.writeHead(200, {
-        'content-type': 'application/x-3zane-assets',
+        'content-type': 'application/x-3zane-assets; version=2',
         'cache-control': 'private, no-store',
         'x-content-type-options': 'nosniff',
-        'x-place-cache': cacheStatus,
+        'x-place-cache': 'streaming',
     });
-    await pipeline(Readable.from(frames), res);
+    await pipeline(Readable.from(frames()), res);
 }
 
 function createDownloadHandler({
@@ -301,76 +343,100 @@ function createDownloadHandler({
         let downloaded;
         let totalBytes = 0;
         let cacheStatus = 'not-applicable';
-        try {
-            const recentHints = placeCache ? await placeCache.getRecentPlaceHints() : [];
-            const learnedPlaceHints = [];
-            downloaded = await mapWithConcurrency(assetIds, ASSET_DOWNLOAD_CONCURRENCY, async (assetId) => {
-                const [assetMetadata, sharedHints] = await Promise.all([
-                    resolveAssetMetadata(assetId),
-                    placeCache ? placeCache.getPlaceHints(assetId) : Promise.resolve([]),
-                ]);
-                const creator = assetMetadata?.creator;
-                const creatorType = creator?.type;
-                const creatorId = creatorType === 'Group'
-                    ? creator.targetId || creator.id
-                    : creatorType === 'User' ? creator.id : null;
-                const creatorHints = creatorId && placeCache?.getCreatorPlaceHints
-                    ? await placeCache.getCreatorPlaceHints(creatorType, creatorId)
-                    : [];
-                const combinedHints = [...new Set([
-                    ...placeIdHints,
-                    ...sharedHints,
-                    ...creatorHints,
-                    ...recentHints,
-                    ...learnedPlaceHints,
-                ])]
-                    .slice(0, MAX_CACHED_PLACE_HINTS_PER_REQUEST);
-                const result = await resolveProcessAsset({
-                    assetId,
-                    cookie,
-                    placeId: assetIds.length === 1 ? placeId : '',
-                    placeIdHints: combinedHints,
-                    ...(assetMetadata ? { assetDetails: assetMetadata } : {}),
-                });
-                if (result.statusCode < 200 || result.statusCode >= 300) {
-                    throw new DownloadResponseError(result.statusCode, result.body, result.headers);
-                }
-                if (result.body.length > MAX_SINGLE_ASSET_BYTES
-                    || totalBytes + result.body.length > MAX_TOTAL_BYTES) {
-                    throw new DownloadResponseError(413, null, {}, {
-                        error: 'The download exceeds the serverless size limit.',
-                    });
-                }
-                totalBytes += result.body.length;
-                const resolvedPlace = result.headers['x-place-id'] || '';
-                if (placeCache && resolvedPlace && /^\d{1,30}$/.test(resolvedPlace)) {
-                    learnedPlaceHints.unshift(resolvedPlace);
-                    learnedPlaceHints.splice(MAX_CACHED_PLACE_HINTS_PER_REQUEST);
-                    try {
-                        const creators = [
-                            { type: creatorType, id: creatorId },
-                            {
-                                type: result.headers['x-place-source-type'],
-                                id: result.headers['x-place-source-id'],
-                            },
-                        ].filter((entry, index, all) => entry.id
-                            && (entry.type === 'User' || entry.type === 'Group')
-                            && all.findIndex((candidate) => candidate.type === entry.type
-                                && candidate.id === entry.id) === index);
-                        await placeCache.rememberPlace(assetId, resolvedPlace, creators);
-                        if (cacheStatus !== 'write-failed') cacheStatus = 'saved';
-                    } catch (error) {
-                        cacheStatus = 'write-failed';
-                        logger.error('[vercel-spoofer] Vercel Blob Place ID cache write failed:', error.message);
-                    }
-                }
-                return {
-                    assetId,
-                    body: result.body,
-                    filename: safeFilename(result.headers['x-asset-filename'], `${assetId}.bin`),
-                    headers: result.headers,
-                };
+        let recentHints;
+        const learnedPlaceHints = [];
+        const downloadAsset = async (assetId, enforceTotalSize = false) => {
+            const [assetMetadata, sharedHints] = await Promise.all([
+                resolveAssetMetadata(assetId),
+                placeCache.getPlaceHints(assetId),
+            ]);
+            const creator = assetMetadata?.creator;
+            const creatorType = creator?.type;
+            const creatorId = creatorType === 'Group'
+                ? creator.targetId || creator.id
+                : creatorType === 'User' ? creator.id : null;
+            const creatorHints = creatorId && placeCache.getCreatorPlaceHints
+                ? await placeCache.getCreatorPlaceHints(creatorType, creatorId)
+                : [];
+            const combinedHints = [...new Set([
+                ...placeIdHints,
+                ...sharedHints,
+                ...creatorHints,
+                ...recentHints,
+                ...learnedPlaceHints,
+            ])]
+                .slice(0, MAX_CACHED_PLACE_HINTS_PER_REQUEST);
+            const result = await resolveProcessAsset({
+                assetId,
+                cookie,
+                placeId: assetIds.length === 1 ? placeId : '',
+                placeIdHints: combinedHints,
+                ...(assetMetadata ? { assetDetails: assetMetadata } : {}),
             });
+            if (result.statusCode < 200 || result.statusCode >= 300) {
+                throw new DownloadResponseError(result.statusCode, result.body, result.headers);
+            }
+            if (result.body.length > MAX_SINGLE_ASSET_BYTES
+                || (enforceTotalSize && totalBytes + result.body.length > MAX_TOTAL_BYTES)) {
+                throw new DownloadResponseError(413, null, {}, {
+                    error: 'The download exceeds the serverless size limit.',
+                });
+            }
+            if (enforceTotalSize) totalBytes += result.body.length;
+            const resolvedPlace = result.headers['x-place-id'] || '';
+            if (resolvedPlace && /^\d{1,30}$/.test(resolvedPlace)) {
+                learnedPlaceHints.unshift(resolvedPlace);
+                learnedPlaceHints.splice(MAX_CACHED_PLACE_HINTS_PER_REQUEST);
+                try {
+                    const creators = [
+                        { type: creatorType, id: creatorId },
+                        {
+                            type: result.headers['x-place-source-type'],
+                            id: result.headers['x-place-source-id'],
+                        },
+                    ].filter((entry, index, all) => entry.id
+                        && (entry.type === 'User' || entry.type === 'Group')
+                        && all.findIndex((candidate) => candidate.type === entry.type
+                            && candidate.id === entry.id) === index);
+                    await placeCache.rememberPlace(assetId, resolvedPlace, creators);
+                    if (cacheStatus !== 'write-failed') cacheStatus = 'saved';
+                } catch (error) {
+                    cacheStatus = 'write-failed';
+                    logger.error('[vercel-spoofer] Vercel Blob Place ID cache write failed:', error.message);
+                }
+            }
+            return {
+                assetId,
+                body: result.body,
+                filename: safeFilename(result.headers['x-asset-filename'], `${assetId}.bin`),
+                headers: result.headers,
+            };
+        };
+        try {
+            recentHints = await placeCache.getRecentPlaceHints();
+            if (body.responseFormat === 'individual' && assetIds.length > 1) {
+                try {
+                    return await streamIndividualAssets(
+                        res,
+                        assetIds,
+                        (assetId) => downloadAsset(assetId),
+                        () => cacheStatus,
+                        logger,
+                    );
+                } catch (error) {
+                    if (!res.headersSent) {
+                        return sendJson(res, 500, { error: 'Could not stream the individual asset files.' });
+                    }
+                    logger.error('[vercel-spoofer] Individual asset response stream failed:', error.message);
+                    if (!res.writableEnded) res.end();
+                    return;
+                }
+            }
+            downloaded = await mapWithConcurrency(
+                assetIds,
+                ASSET_DOWNLOAD_CONCURRENCY,
+                (assetId) => downloadAsset(assetId, true),
+            );
         } catch (error) {
             if (error instanceof DownloadResponseError) {
                 if (error.jsonPayload) return sendJson(res, error.statusCode, error.jsonPayload);
@@ -397,16 +463,6 @@ function createDownloadHandler({
             });
             return res.end(asset.body);
         }
-        if (body.responseFormat === 'individual') {
-            try {
-                return await streamIndividualAssets(res, downloaded, cacheStatus);
-            } catch (error) {
-                if (!res.headersSent) return sendJson(res, 500, { error: 'Could not stream the individual asset files.' });
-                logger.error('[vercel-spoofer] Individual asset response stream failed:', error.message);
-                if (!res.writableEnded) res.end();
-                return;
-            }
-        }
         try {
             return await streamArchive(res, downloaded, cacheStatus, archiveFactory);
         } catch (error) {
@@ -429,6 +485,7 @@ module.exports = async function vercelDownload(req, res) {
 module.exports.createDownloadHandler = createDownloadHandler;
 module.exports.parseIds = parseIds;
 module.exports.parseHints = parseHints;
+module.exports.createLocalRateLimiter = createLocalRateLimiter;
 module.exports.consumeLocalRateLimit = consumeLocalRateLimit;
 module.exports.isBlobConfigured = isBlobConfigured;
 module.exports.config = {
