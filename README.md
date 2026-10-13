@@ -5,7 +5,7 @@ Vercel-hosted downloader for Roblox assets that the requesting account is author
 ## Deploy to Vercel
 
 1. Import this project into Vercel and set the project root to this folder.
-2. In the Vercel project Storage tab, create a **private Vercel Blob** store and connect it to the project. The Blob SDK uses Vercel OIDC with the connected `BLOB_STORE_ID`; the code also supports `BLOB_READ_WRITE_TOKEN` for environments where a static read-write token is used.
+2. In the Vercel project Storage tab, create a **private Vercel Blob** store and connect it to the project. The cache uses `BLOB_READ_WRITE_TOKEN` explicitly when configured, otherwise the Blob SDK uses Vercel OIDC with the connected `BLOB_STORE_ID`.
 3. Create a Cloudflare Turnstile widget for the site's domain.
 4. Add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` as Vercel environment variables. The site key is public; keep the secret key server-side. Also set `SPOOFER_API_KEY` as a long, random Vercel environment variable for the existing server configuration check.
 5. Deploy and open the Vercel URL.

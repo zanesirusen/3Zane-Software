@@ -13,10 +13,19 @@ function validateId(value, label) {
     return id;
 }
 
-function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob'), now = Date.now } = {}) {
+function createVercelBlobPlaceCache({
+    loadBlobSdk = () => import('@vercel/blob'),
+    readWriteToken = () => process.env.BLOB_READ_WRITE_TOKEN || '',
+    now = Date.now,
+} = {}) {
+    function withBlobCredentials(options) {
+        const token = readWriteToken();
+        return token ? { ...options, token } : options;
+    }
+
     async function readHints(pathname, limit = MAX_CACHED_PLACE_HINTS) {
         const { get } = await loadBlobSdk();
-        const result = await get(pathname, { access: 'private', useCache: false });
+        const result = await get(pathname, withBlobCredentials({ access: 'private', useCache: false }));
         if (!result) return [];
         if (result.statusCode !== 200 || !result.stream || !result.blob?.etag) {
             throw new Error(`Vercel Blob returned an unexpected response while reading ${pathname}.`);
@@ -35,6 +44,7 @@ function createVercelBlobPlaceCache({ loadBlobSdk = () => import('@vercel/blob')
     async function writeHints(pathname, hints) {
         const { put } = await loadBlobSdk();
         await put(pathname, JSON.stringify({ version: 1, hints }), {
+            ...withBlobCredentials({}),
             access: 'private',
             addRandomSuffix: false,
             allowOverwrite: true,

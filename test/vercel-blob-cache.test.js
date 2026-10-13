@@ -38,6 +38,7 @@ test('persists only a private, bounded list of Place ID hints in Vercel Blob', a
     let clock = 10;
     const cache = createVercelBlobPlaceCache({
         loadBlobSdk: async () => sdk,
+        readWriteToken: () => 'rotated-read-write-token',
         now: () => clock++,
     });
 
@@ -56,9 +57,26 @@ test('persists only a private, bounded list of Place ID hints in Vercel Blob', a
     });
     const putOptions = sdk.calls.filter(([name]) => name === 'put').map(([, , options]) => options);
     assert.ok(putOptions.every((options) => options.access === 'private'
-        && options.addRandomSuffix === false && options.allowOverwrite === true));
+        && options.addRandomSuffix === false && options.allowOverwrite === true
+        && options.token === 'rotated-read-write-token'));
     const getOptions = sdk.calls.filter(([name]) => name === 'get').map(([, , options]) => options);
-    assert.ok(getOptions.every((options) => options.access === 'private' && options.useCache === false));
+    assert.ok(getOptions.every((options) => options.access === 'private'
+        && options.useCache === false && options.token === 'rotated-read-write-token'));
+});
+
+test('uses Vercel OIDC when no read-write token is configured', async () => {
+    const sdk = createMockBlobSdk();
+    const cache = createVercelBlobPlaceCache({
+        loadBlobSdk: async () => sdk,
+        readWriteToken: () => '',
+    });
+
+    await cache.getPlaceHints('12345');
+    assert.deepEqual(sdk.calls[0], [
+        'get',
+        'place-hints/12345.json',
+        { access: 'private', useCache: false },
+    ]);
 });
 
 test('keeps only the ten most recently successful Place IDs', async () => {
