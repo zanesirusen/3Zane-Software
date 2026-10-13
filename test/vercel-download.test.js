@@ -453,6 +453,7 @@ test('streams requested multi-asset files separately without creating a ZIP', as
             body: Buffer.from(`asset-${assetId}`),
         }),
     });
+
     const response = createResponse();
 
     await handler(createRequest({
@@ -480,4 +481,84 @@ test('streams requested multi-asset files separately without creating a ZIP', as
         { assetId: '12345', filename: 'track-12345.mp3', contentType: 'audio/mpeg', body: 'asset-12345' },
         { assetId: '67890', filename: 'track-67890.mp3', contentType: 'audio/mpeg', body: 'asset-67890' },
     ]);
+});
+
+test('downloads multiple assets concurrently while preserving their input order', async () => {
+    let activeDownloads = 0;
+    let peakDownloads = 0;
+    let recentHintsCalls = 0;
+    const handler = createHandler({
+        serverApiKey: 'secret',
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() {
+                recentHintsCalls += 1;
+                return [];
+            },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId }) => {
+            activeDownloads += 1;
+            peakDownloads = Math.max(peakDownloads, activeDownloads);
+            await new Promise((resolve) => setTimeout(resolve, (6 - Number(assetId)) * 5));
+            activeDownloads -= 1;
+            return {
+                statusCode: 200,
+                headers: {
+                    'content-type': 'application/octet-stream',
+                    'x-asset-filename': `${assetId}.bin`,
+                },
+                body: Buffer.from(`asset-${assetId}`),
+            };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: {
+            assetIds: ['1', '2', '3', '4', '5', '6'],
+            responseFormat: 'individual',
+        },
+    }), response);
+
+    const chunks = response.body();
+    let offset = Buffer.byteLength('3ZANE-ASSETS/1\n');
+    const downloadedIds = [];
+    while (offset < chunks.length) {
+        const headerEnd = chunks.indexOf('\n', offset);
+        const header = JSON.parse(chunks.subarray(offset, headerEnd).toString());
+        downloadedIds.push(header.assetId);
+        offset = headerEnd + 1 + header.size;
+    }
+    assert.equal(response.statusCode, 200);
+    assert.equal(peakDownloads, 4);
+    assert.equal(recentHintsCalls, 1);
+    assert.deepEqual(downloadedIds, ['1', '2', '3', '4', '5', '6']);
+});
+
+test('returns the earliest upstream asset error when concurrent requests fail', async () => {
+    const handler = createHandler({
+        serverApiKey: 'secret',
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId }) => {
+            await new Promise((resolve) => setTimeout(resolve, assetId === '1' ? 20 : 5));
+            return {
+                statusCode: assetId === '1' ? 401 : 403,
+                headers: { 'content-type': 'application/json; charset=utf-8' },
+                body: Buffer.from(`error-${assetId}`),
+            };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['1', '2'] },
+    }), response);
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(response.body().toString(), 'error-1');
 });

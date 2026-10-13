@@ -11,12 +11,23 @@ const MAX_ASSETS = 1000;
 const MAX_COOKIE_LENGTH = 4096;
 const MAX_CLIENT_PLACE_HINTS = 10;
 const MAX_CACHED_PLACE_HINTS_PER_REQUEST = 50;
+const ASSET_DOWNLOAD_CONCURRENCY = 4;
 const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 const localRateLimits = new Map();
 let rateLimitCallCount = 0;
+
+class DownloadResponseError extends Error {
+    constructor(statusCode, body, headers = {}, jsonPayload = null) {
+        super('The download could not be completed.');
+        this.statusCode = statusCode;
+        this.body = body;
+        this.headers = headers;
+        this.jsonPayload = jsonPayload;
+    }
+}
 
 function sendJson(res, status, body, extraHeaders = {}) {
     if (res.headersSent) return;
@@ -119,6 +130,30 @@ function isBlobConfigured(env = process.env) {
 
 async function loadReader() {
     return import('../pipeline/asset-reader/service.mjs');
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+    const results = new Array(items.length);
+    const errors = new Array(items.length);
+    let nextIndex = 0;
+    let stopped = false;
+    const worker = async () => {
+        while (!stopped) {
+            const index = nextIndex;
+            nextIndex += 1;
+            if (index >= items.length) return;
+            try {
+                results[index] = await mapper(items[index], index);
+            } catch (error) {
+                errors[index] = error instanceof Error ? error : new Error(String(error));
+                stopped = true;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+    const failure = errors.find((error) => error !== undefined);
+    if (failure) throw failure;
+    return results;
 }
 
 function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
@@ -266,13 +301,17 @@ function createDownloadHandler({
             return sendJson(res, 503, { error: 'Security check is temporarily unavailable.' });
         }
 
-        const downloaded = [];
+        let downloaded;
         let totalBytes = 0;
         let cacheStatus = 'not-applicable';
         try {
-            for (const assetId of assetIds) {
-                const assetMetadata = await resolveAssetMetadata(assetId);
-                const sharedHints = placeCache ? await placeCache.getPlaceHints(assetId) : [];
+            const recentHints = placeCache ? await placeCache.getRecentPlaceHints() : [];
+            const learnedPlaceHints = [];
+            downloaded = await mapWithConcurrency(assetIds, ASSET_DOWNLOAD_CONCURRENCY, async (assetId) => {
+                const [assetMetadata, sharedHints] = await Promise.all([
+                    resolveAssetMetadata(assetId),
+                    placeCache ? placeCache.getPlaceHints(assetId) : Promise.resolve([]),
+                ]);
                 const creator = assetMetadata?.creator;
                 const creatorType = creator?.type;
                 const creatorId = creatorType === 'Group'
@@ -281,8 +320,13 @@ function createDownloadHandler({
                 const creatorHints = creatorId && placeCache?.getCreatorPlaceHints
                     ? await placeCache.getCreatorPlaceHints(creatorType, creatorId)
                     : [];
-                const recentHints = placeCache ? await placeCache.getRecentPlaceHints() : [];
-                const combinedHints = [...new Set([...placeIdHints, ...sharedHints, ...creatorHints, ...recentHints])]
+                const combinedHints = [...new Set([
+                    ...placeIdHints,
+                    ...sharedHints,
+                    ...creatorHints,
+                    ...recentHints,
+                    ...learnedPlaceHints,
+                ])]
                     .slice(0, MAX_CACHED_PLACE_HINTS_PER_REQUEST);
                 const result = await resolveProcessAsset({
                     assetId,
@@ -292,21 +336,19 @@ function createDownloadHandler({
                     ...(assetMetadata ? { assetDetails: assetMetadata } : {}),
                 });
                 if (result.statusCode < 200 || result.statusCode >= 300) {
-                    const type = result.headers['content-type'] || 'application/json; charset=utf-8';
-                    res.writeHead(result.statusCode, {
-                        'content-type': type,
-                        'cache-control': 'no-store',
-                        'x-content-type-options': 'nosniff',
-                    });
-                    return res.end(result.body);
+                    throw new DownloadResponseError(result.statusCode, result.body, result.headers);
                 }
                 if (result.body.length > MAX_SINGLE_ASSET_BYTES
                     || totalBytes + result.body.length > MAX_TOTAL_BYTES) {
-                    return sendJson(res, 413, { error: 'The download exceeds the serverless size limit.' });
+                    throw new DownloadResponseError(413, null, {}, {
+                        error: 'The download exceeds the serverless size limit.',
+                    });
                 }
                 totalBytes += result.body.length;
                 const resolvedPlace = result.headers['x-place-id'] || '';
                 if (placeCache && resolvedPlace && /^\d{1,30}$/.test(resolvedPlace)) {
+                    learnedPlaceHints.unshift(resolvedPlace);
+                    learnedPlaceHints.splice(MAX_CACHED_PLACE_HINTS_PER_REQUEST);
                     try {
                         const creators = [
                             { type: creatorType, id: creatorId },
@@ -325,14 +367,23 @@ function createDownloadHandler({
                         logger.error('[vercel-spoofer] Vercel Blob Place ID cache write failed:', error.message);
                     }
                 }
-                downloaded.push({
+                return {
                     assetId,
                     body: result.body,
                     filename: safeFilename(result.headers['x-asset-filename'], `${assetId}.bin`),
                     headers: result.headers,
-                });
-            }
+                };
+            });
         } catch (error) {
+            if (error instanceof DownloadResponseError) {
+                if (error.jsonPayload) return sendJson(res, error.statusCode, error.jsonPayload);
+                res.writeHead(error.statusCode, {
+                    'content-type': error.headers['content-type'] || 'application/json; charset=utf-8',
+                    'cache-control': 'no-store',
+                    'x-content-type-options': 'nosniff',
+                });
+                return res.end(error.body);
+            }
             logger.error('[vercel-spoofer] Download request failed:', error.message);
             return sendJson(res, 502, { error: 'The authorized Roblox download could not be completed.' });
         }
