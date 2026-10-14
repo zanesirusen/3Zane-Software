@@ -793,15 +793,8 @@ async function handleDownload(req, res, cachedAssetDetails = null, signal) {
     if (result?.status === 403) {
       const assetTypeId = auto?.assetTypeId ?? assetDetails?.assetTypeId;
       if (assetTypeId === 24) {
-        const groupsWithExperiences = auto?.groups?.filter((group) => group.experiences > 0) || [];
-        const groupSummary = groupsWithExperiences.length
-          ? `Experience ditemukan dari ${groupsWithExperiences.length} group: ${groupsWithExperiences.slice(0, 10).map((group) => `${group.name}: ${group.experiences}`).join("; ")}${groupsWithExperiences.length > 10 ? "; dan lainnya" : ""}.`
-          : `Tidak ada experience group yang ditemukan melalui sesi akun (group diperiksa: ${auto?.groups?.length || 0}; experience ditemukan: ${auto?.experiences || 0}).`;
-        const fallbackSummary = auto?.publicFallbackCandidates
-          ? ` Fallback daftar publik ala 3Zane My ID/Railway juga menguji ${auto.publicFallbackCandidates} Place ID tambahan.`
-          : "";
         return sendJson(res, 403, {
-          error: `Roblox mengenali asset ini sebagai animasi, tetapi menolak akses. ${groupSummary}${fallbackSummary} Place ID kandidat: ${auto?.candidates || 0}. Pastikan asset diberi izin ke experience yang ditemukan.`,
+          error: "Roblox menolak akses ke asset ini. Periksa cookie dan Place ID, lalu pastikan asset sudah diizinkan untuk experience tersebut.",
           code: result.code,
           discovery: {
             user: auto?.user,
@@ -809,15 +802,11 @@ async function handleDownload(req, res, cachedAssetDetails = null, signal) {
             candidatePlaces: auto?.candidates || 0,
             publicFallbackPlacesChecked: auto?.publicFallbackCandidates || 0,
             groupsChecked: auto?.groups?.length || 0,
-            groupsWithExperiences: groupsWithExperiences.slice(0, 20),
           },
         });
       }
-      const collaborationTip = auto
-        ? ` Discovery memakai sesi akun dan memeriksa ${auto.experiences} experience akun/group (${auto.candidates} Place ID), lalu mencoba fallback daftar publik ala 3Zane My ID/Railway (${auto.publicFallbackCandidates || 0} Place ID tambahan). Roblox tidak menyediakan pencarian global untuk daftar semua experience yang diberi izin ke asset; experience kolaborasi yang tidak terlihat dalam daftar akun/group tetap perlu Place ID sebagai hint.`
-        : "";
       return sendJson(res, 403, {
-        error: `${result.message}${collaborationTip}`,
+        error: "Roblox menolak akses ke asset ini. Periksa cookie dan Place ID, lalu pastikan asset sudah diizinkan untuk experience tersebut.",
         code: result.code,
         ...(auto ? {
           discovery: {
