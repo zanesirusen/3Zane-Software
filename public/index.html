@@ -180,7 +180,7 @@
         #asset-ids:focus { background: radial-gradient(ellipse at 100% 0%, rgba(43,96,157,.2), transparent 52%), linear-gradient(145deg, rgba(5,10,18,.99), rgba(9,18,30,.98)); }
         .field-note { color: var(--muted); font-size: .75rem; font-weight: 450; }
         .field-optional { display: inline-block; margin-left: 4px; color: #f1f1f3; font-size: .84rem; font-weight: 750; }
-        .actions { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+        .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 22px; }
         .workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; margin-top: 24px; }
         .workspace > .panel { min-width: 0; margin-top: 0; }
         .folder-picker { margin-top: 18px; }
@@ -198,7 +198,7 @@
         .button-secondary { border-color: rgba(129,177,236,.22); background: linear-gradient(135deg, #17304d, #0c1a2c); color: #dcecff; }
         .actions #cancel-process[hidden] { display: none; }
         .action-hint, .privacy-note { color: var(--muted); font-size: .76rem; }
-        .action-hint { white-space: nowrap; }
+        .action-hint { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
         .privacy-note { margin: 19px 0 0; }
         .results { display: block; margin-top: 0; }
         .results.visible { animation: appear .35s ease both; }
@@ -340,14 +340,13 @@
                 </div>
                 <form id="download-form">
                     <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines</span></label>
-                    <textarea id="asset-ids" required aria-describedby="asset-id-count asset-id-help" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
+                    <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
                     <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 IDs</span>
-                    <span id="asset-id-help" class="field-note">Paste IDs, Roblox URLs, or text files with supported asset fields (including Lua/Luau). Max total download: 128 MB.</span>
                     <input id="asset-file-input" class="asset-file-input" type="file" accept="*/*" multiple>
                     <label class="asset-import" for="asset-file-input">Import text files (TXT / JSON / CSV / XML / Lua / Luau and more)</label>
                     <label for="cookie">.ROBLOSECURITY cookie</label>
                     <input id="cookie" type="password" autocomplete="off" required placeholder="Cookie is sent only with the download request">
-                    <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span> <span class="field-note">Bisa untuk banyak asset; pisahkan beberapa Place ID dengan koma</span></label>
+                    <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span></label>
                     <input id="place-id" autocomplete="off" placeholder="One or more Place IDs, e.g. 123456789">
                     <div class="folder-picker">
                         <label for="folder-path">File Locations</label>
@@ -355,13 +354,13 @@
                             <input id="folder-path" type="text" readonly placeholder="Default Downloads folder">
                             <button id="choose-folder" type="button">Browse Files…</button>
                         </div>
-                        <span id="folder-status" class="folder-note" aria-live="polite">In the website, the browser hides the full path. Use the Windows desktop app to show the exact path and save files directly to that folder.</span>
+                        <span id="folder-status" class="folder-note" aria-live="polite"></span>
                     </div>
                     <div class="actions">
                         <button id="submit" type="submit">Inspect &amp; download</button>
                         <button id="cancel-process" class="button-secondary" type="button" hidden>Cancel process</button>
                         <button id="clear-all" class="button-secondary" type="button">Clear all</button>
-                        <span class="action-hint">Complete a quick security check before the download request.</span>
+                        <span class="action-hint">Complete security check to continue.</span>
                     </div>
                     <div id="turnstile-container" hidden aria-label="Security verification"></div>
                 </form>

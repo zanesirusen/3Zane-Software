@@ -4,6 +4,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } = require('elec
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
+const { createUpdateManager } = require('./update-manager.cjs');
 
 const APP_URL = 'https://3zane.vercel.app/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -13,6 +14,7 @@ let splashWindow;
 let dashboardReady;
 let downloadFolderPath = null;
 let startupTime;
+let updateManager;
 let splashStatus = { step: 0, message: 'Menyiapkan aplikasi…' };
 
 function isTrustedSender(event) {
@@ -38,12 +40,12 @@ function updateSplash(step, message) {
 }
 
 function checkForAppUpdates() {
-    if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.logger = console;
-    void autoUpdater.checkForUpdatesAndNotify().catch((error) => {
-        console.warn('[3Zane] Automatic update check failed:', error.message);
+    updateManager = createUpdateManager({
+        app,
+        autoUpdater,
+        dialog,
+        getMainWindow: () => mainWindow,
+        logger: console,
     });
 }
 
@@ -211,4 +213,8 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+    updateManager?.dispose();
 });

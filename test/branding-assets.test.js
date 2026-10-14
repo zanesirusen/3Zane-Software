@@ -30,8 +30,13 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     const electronMain = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
 
     assert.match(appHtml, /0 \/ 1,000 IDs/);
-    assert.match(appHtml, /Paste IDs, Roblox URLs, or text files with supported asset fields \(including Lua\/Luau\)\. Max total download: 128 MB\./);
+    assert.doesNotMatch(appHtml, /Paste IDs, Roblox URLs, or text files with supported asset fields/);
+    assert.doesNotMatch(appHtml, /Bisa untuk banyak asset; pisahkan beberapa Place ID dengan koma/);
+    assert.doesNotMatch(appHtml, /Files will be saved to your browser's configured Downloads folder/);
     assert.match(appHtml, /placeholder="Paste asset IDs, links, or Lua\/Luau text here"/);
+    assert.match(appHtml, /\.actions \{ display: flex; flex-wrap: wrap/);
+    assert.match(appHtml, /\.action-hint \{ flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; \}/);
+    assert.match(appHtml, /Complete security check to continue\./);
     assert.doesNotMatch(appHtml, /Global anonymous totals from completed asset requests\./);
     assert.match(appHtml, /class="sidebar-credit"[\s\S]*Profile\.png[\s\S]*Made by 3Zane/);
     assert.match(appHtml, /href="https:\/\/discord\.gg\/XjnXXj3JDf"[^>]*target="_blank" rel="noopener noreferrer"/);
@@ -67,4 +72,14 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(electronMain, /document\.body\.classList\.add\("startup-complete"\)/);
     assert.match(electronMain, /backgroundColor:\s*'#050910'/);
     assert.match(electronMain, /color:\s*'#050910'/);
+    assert.match(electronMain, /createUpdateManager/);
+    assert.match(electronMain, /downloadFolderPath \|\|= app\.getPath\('downloads'\)/);
+    assert.match(electronMain, /return \{ path: downloadFolderPath \}/);
+
+    const updateManager = fs.readFileSync(path.join(root, 'electron', 'update-manager.cjs'), 'utf8');
+    assert.match(updateManager, /UPDATE_CHECK_INTERVAL_MS = 30 \* 60 \* 1000/);
+    assert.match(updateManager, /buttons: \['Restart now', 'Later'\]/);
+    assert.match(updateManager, /quitAndInstall\(false, true\)/);
+    assert.match(updateManager, /PORTABLE_EXECUTABLE_DIR/);
+    assert.match(appScript, /Browser default location \(path hidden\)/);
 });

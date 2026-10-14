@@ -338,7 +338,7 @@ clearAllButton.addEventListener('click', () => {
     form.reset();
     folderPath.value = desktopBridge
         ? downloadFolderPath || 'Loading default Downloads folder…'
-        : "Browser's Downloads folder";
+        : 'Browser default location (path hidden)';
     assetList.replaceChildren();
     logList.replaceChildren();
     results.classList.remove('visible');
@@ -348,7 +348,7 @@ clearAllButton.addEventListener('click', () => {
     status.textContent = 'All inputs and results cleared.';
     folderStatus.textContent = desktopBridge
         ? 'Files will be saved to the default Downloads folder or the folder you choose.'
-        : "Files will be saved to your browser's configured Downloads folder unless you choose another folder.";
+        : '';
     assetFileInput.value = '';
     updateAssetIdCount();
 });
@@ -364,8 +364,8 @@ if (desktopBridge) {
         folderStatus.textContent = `Could not determine the Downloads folder: ${error.message || 'unknown error'}. Choose a folder before downloading.`;
     });
 } else {
-    folderPath.value = "Browser's Downloads folder";
-    folderStatus.textContent = "Files will be saved to your browser's configured Downloads folder. Browsers do not expose its full path; use Browse Files to choose a folder directly.";
+    folderPath.value = 'Browser default location (path hidden)';
+    folderStatus.textContent = '';
 }
 
 function loadTurnstile() {

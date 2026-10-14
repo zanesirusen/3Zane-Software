@@ -26,3 +26,14 @@
 
 - Full automated test suite: 72 tests passed.
 - Focused UI/branding checks and JavaScript syntax checks passed.
+
+## Update #7 — October 14, 2026
+
+### Added
+
+- Added background update checks on launch and every 30 minutes for installed Windows builds.
+- Added an update-ready prompt with **Restart now** and **Later** options. Restarting installs the staged update and reopens the app; choosing Later installs it on the next app exit.
+
+### Notes
+
+- Automatic in-app updates are supported by the installed NSIS setup build. The portable executable/ZIP must be updated manually.
