@@ -206,7 +206,7 @@ function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
     });
 }
 
-async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStatus, logger) {
+async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStatus, onComplete, logger) {
     async function* frames() {
         yield Buffer.from('3ZANE-ASSETS/2\n');
         let processed = 0;
@@ -244,6 +244,7 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
                 processed += 1;
             }
         }
+        await onComplete();
         yield Buffer.from(`${JSON.stringify({
             type: 'done',
             count: processed,
@@ -484,6 +485,7 @@ function createDownloadHandler({
                         assetIds,
                         (assetId) => downloadAsset(assetId),
                         () => cacheStatus,
+                        persistActivity,
                         logger,
                     );
                 } catch (error) {

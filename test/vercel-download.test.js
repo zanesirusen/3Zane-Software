@@ -351,6 +351,7 @@ test('applies manual Place ID hints to every asset in a multi-asset request', as
 
 test('records aggregate outcomes for multi-asset downloads without asset details', async () => {
     const recorded = [];
+    const events = [];
     const handler = createHandler({
         serverApiKey: 'secret',
         placeCache: {
@@ -358,7 +359,10 @@ test('records aggregate outcomes for multi-asset downloads without asset details
             async getRecentPlaceHints() { return []; },
         },
         consumeRateLimit: async () => ({ allowed: true }),
-        recordActivity: async (success, failed) => recorded.push({ success, failed }),
+        recordActivity: async (success, failed) => {
+            recorded.push({ success, failed });
+            events.push('activity-recorded');
+        },
         processAsset: async ({ assetId }) => assetId === '2'
             ? {
                 statusCode: 403,
@@ -372,6 +376,7 @@ test('records aggregate outcomes for multi-asset downloads without asset details
             },
     });
     const response = createResponse();
+    response.once('finish', () => events.push('response-finished'));
 
     await handler(createRequest({
         body: {
@@ -382,6 +387,7 @@ test('records aggregate outcomes for multi-asset downloads without asset details
 
     assert.equal(response.statusCode, 200);
     assert.deepEqual(recorded, [{ success: 2, failed: 1 }]);
+    assert.deepEqual(events, ['activity-recorded', 'response-finished']);
 });
 
 test('reuses a successful Place ID from another asset on later requests', async () => {
