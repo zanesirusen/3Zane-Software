@@ -14,8 +14,8 @@ function createMockNeon() {
     const calls = [];
     let sequence = 0;
     const client = {
-        async query(query, params = []) {
-            calls.push({ query, params });
+        async query(query, params = [], options) {
+            calls.push({ query, params, options });
             if (query.includes('CREATE SEQUENCE') || query.includes('CREATE TABLE')
                 || query.includes('CREATE INDEX')) return [];
             if (query.includes('SELECT place_id FROM place_id_hints')) {
@@ -79,6 +79,7 @@ test('stores bounded Place ID hints in Neon for assets, creators, and shared loo
     assert.deepEqual(await cache.getCreatorPlaceHints('Group', '99'), ['67890']);
     assert.deepEqual(await cache.getRecentPlaceHints(), ['112233', '67890']);
     assert.equal(clientCreations, 1);
+    assert.ok(mock.calls.every(({ options }) => options?.fetchOptions?.signal instanceof AbortSignal));
     assert.equal(mock.calls.filter(({ query }) => query.includes('CREATE SEQUENCE')).length, 1);
     assert.equal(mock.calls.filter(({ query }) => query.includes('CREATE TABLE')).length, 1);
     assert.equal(mock.calls.filter(({ query }) => query.includes('CREATE INDEX')).length, 1);

@@ -20,6 +20,7 @@ const desktopBridge = window.zaneDesktop;
 const assetIdParser = window.zaneAssetIdImport;
 const MAX_ASSET_IDS = 1000;
 const MAX_IMPORT_BYTES = 1024 * 1024;
+const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
@@ -566,7 +567,8 @@ form.addEventListener('submit', async (event) => {
         logEvent('Requesting a one-time security verification token.');
         turnstileChallenge = await requestTurnstileToken();
         logEvent('Turnstile issued a one-time token; submitting the authorized download request.', 'success');
-        status.textContent = 'Security check passed. Receiving and saving assets one at a time…';
+        status.textContent = 'Security check passed. The server is checking access and preparing your download; this can take a few minutes…';
+        logEvent('Sending the download request to the server. Waiting for Roblox access checks and asset preparation.');
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: {
@@ -580,8 +582,9 @@ form.addEventListener('submit', async (event) => {
                 ...(assetIds.length > 1 ? { responseFormat: 'individual' } : {}),
             }),
             cache: 'no-store',
+            signal: AbortSignal.timeout(DOWNLOAD_REQUEST_TIMEOUT_MS),
         });
-        logEvent('Download request sent; waiting for the server response.');
+        logEvent(`Download server responded with HTTP ${response.status}.`);
         if (!response.ok) {
             const payload = await response.json().catch(() => null);
             throw new Error(payload?.error || `Download failed (HTTP ${response.status}).`);
@@ -644,8 +647,11 @@ form.addEventListener('submit', async (event) => {
             logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
         }
     } catch (error) {
-        status.textContent = error.message || 'Download failed.';
-        logEvent(error.message || 'Request failed.', 'error');
+        const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+            ? 'The server took too long to prepare the download. Check the Vercel function logs, then try again.'
+            : error instanceof Error ? error.message : 'Download failed.';
+        status.textContent = message;
+        logEvent(message, 'error');
     } finally {
         turnstileChallenge?.cleanup();
         setLoading(false);
