@@ -13,7 +13,7 @@
     "desktop:package": "electron-builder --win nsis portable --publish never"
   },
   "dependencies": {
-    "@vercel/blob": "^2.8.1",
+    "@neondatabase/serverless": "^1.2.0",
     "archiver": "^7.0.1",
     "electron-updater": "^6.8.9"
   },
@@ -26,8 +26,10 @@
     ],
     "publish": [
       {
-        "provider": "generic",
-        "url": "https://3zane.vercel.app/api/desktop-updates/"
+        "provider": "github",
+        "owner": "zanesirusen",
+        "repo": "3Zane-API-Spoofer",
+        "releaseType": "release"
       }
     ],
     "files": [

@@ -6,7 +6,7 @@ const test = require('node:test');
 const {
     createDownloadHandler,
     createLocalRateLimiter,
-    isBlobConfigured,
+    isDatabaseConfigured,
     parseHints,
     parseIds,
 } = require('../api/download');
@@ -125,11 +125,9 @@ test('limits requests to 200 per IP and per function instance within a minute', 
     assert.equal(perIpLimiter('same-client', now).allowed, false);
 });
 
-test('accepts a connected Vercel Blob store or its read-write token configuration', () => {
-    assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123', VERCEL_OIDC_TOKEN: 'oidc' }), true);
-    assert.equal(isBlobConfigured({ BLOB_STORE_ID: 'store_123' }), true);
-    assert.equal(isBlobConfigured({ BLOB_READ_WRITE_TOKEN: 'blob-token' }), true);
-    assert.equal(isBlobConfigured({}), false);
+test('requires a Neon DATABASE_URL for persistent Place ID cache', () => {
+    assert.equal(isDatabaseConfigured({ DATABASE_URL: 'postgresql://user:pass@host/db' }), true);
+    assert.equal(isDatabaseConfigured({}), false);
 });
 
 test('asset reader exports a serverless entry point without starting its local server', async () => {
@@ -402,12 +400,12 @@ test('tries the cached creator hints and remembers the working community', async
 });
 
 test('does not reject requests because the client API key is absent or incorrect', async () => {
-    let blobCalled = false;
+    let cacheCalled = false;
     let downloadCalled = false;
     const handler = createHandler({
         serverApiKey: 'secret',
         placeCache: {
-            async getPlaceHints() { blobCalled = true; return []; },
+            async getPlaceHints() { cacheCalled = true; return []; },
             async getRecentPlaceHints() { return []; },
         },
         consumeRateLimit: async () => ({ allowed: true }),
@@ -425,7 +423,7 @@ test('does not reject requests because the client API key is absent or incorrect
     await handler(createRequest({ headers: { authorization: 'Bearer wrong' } }), response);
 
     assert.equal(response.statusCode, 200);
-    assert.equal(blobCalled, true);
+    assert.equal(cacheCalled, true);
     assert.equal(downloadCalled, true);
 });
 
@@ -504,14 +502,14 @@ test('requires the Turnstile secret to be configured on the server', async () =>
     assert.match(response.body().toString(), /TURNSTILE_SECRET_KEY/);
 });
 
-test('requires a connected Blob store rather than silently disabling persistent cache', async () => {
+test('requires Neon rather than silently disabling persistent cache', async () => {
     const handler = createHandler();
     const response = createResponse();
 
     await handler(createRequest(), response);
 
     assert.equal(response.statusCode, 503);
-    assert.match(response.body().toString(), /Vercel Blob/);
+    assert.match(response.body().toString(), /DATABASE_URL/);
 });
 
 test('requires the API key to remain configured on the server', async () => {

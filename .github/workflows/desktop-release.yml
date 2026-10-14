@@ -22,23 +22,14 @@ jobs:
       - name: Set unique update version
         run: npm version "0.1.$env:GITHUB_RUN_NUMBER" --no-git-tag-version
       - run: npm run desktop:package
-      - name: Publish automatic update files to private Blob
-        shell: pwsh
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:BLOB_READ_WRITE_TOKEN)) {
-            Write-Host "::warning::BLOB_READ_WRITE_TOKEN is not configured; publishing the desktop release without updating the automatic update feed."
-          } else {
-            node scripts/publish-desktop-update.cjs "dist-desktop/latest.yml" "dist-desktop/3Zane-Asset-Downloader-Setup.exe"
-          }
-        env:
-          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
       - name: Create shareable ZIP
         run: Compress-Archive -Path 'dist-desktop/3Zane Asset Downloader.exe', 'desktop-release/README.txt' -DestinationPath 'dist-desktop/3Zane Asset Downloader.zip' -CompressionLevel Optimal
       - uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: desktop-latest
           name: Latest Windows desktop app
-          body: Install the setup file once. Automatic updates require the repository Actions secret BLOB_READ_WRITE_TOKEN; the portable ZIP remains available for users who do not want to install the app.
+          body: Install the setup file once. Installed copies check this GitHub release for automatic updates; the portable ZIP remains available for users who do not want to install the app.
           files: |
             dist-desktop/3Zane Asset Downloader.exe
             dist-desktop/3Zane Asset Downloader.zip

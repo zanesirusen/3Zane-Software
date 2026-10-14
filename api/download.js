@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const archiver = require('archiver');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const { createVercelBlobPlaceCache } = require('../pipeline/vercel-blob-cache');
+const { createNeonPlaceCache } = require('../pipeline/neon-place-cache');
 const { getHostname, verifyTurnstileToken } = require('./turnstile');
 
 const MAX_ASSETS = 1000;
@@ -141,8 +141,8 @@ function createLocalRateLimiter({
 
 const consumeLocalRateLimit = createLocalRateLimiter();
 
-function isBlobConfigured(env = process.env) {
-    return Boolean(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN);
+function isDatabaseConfigured(env = process.env) {
+    return Boolean(env.DATABASE_URL);
 }
 
 async function loadReader() {
@@ -283,7 +283,7 @@ function createDownloadHandler({
         if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Browser origin is not allowed.' });
         if (!serverApiKey) return sendJson(res, 503, { error: 'SPOOFER_API_KEY is not configured.' });
         if (!turnstileSecret) return sendJson(res, 503, { error: 'TURNSTILE_SECRET_KEY is not configured.' });
-        if (!placeCache) return sendJson(res, 503, { error: 'A connected private Vercel Blob store is required.' });
+        if (!placeCache) return sendJson(res, 503, { error: 'DATABASE_URL is not configured.' });
 
         let rate;
         try {
@@ -402,7 +402,7 @@ function createDownloadHandler({
                     if (cacheStatus !== 'write-failed') cacheStatus = 'saved';
                 } catch (error) {
                     cacheStatus = 'write-failed';
-                    logger.error('[vercel-spoofer] Vercel Blob Place ID cache write failed:', error.message);
+                    logger.error('[vercel-spoofer] Neon Place ID cache write failed:', error.message);
                 }
             }
             return {
@@ -476,8 +476,8 @@ function createDownloadHandler({
 let defaultHandler;
 module.exports = async function vercelDownload(req, res) {
     if (!defaultHandler) {
-        const blobConnected = isBlobConfigured();
-        const placeCache = blobConnected ? createVercelBlobPlaceCache() : null;
+        const databaseConnected = isDatabaseConfigured();
+        const placeCache = databaseConnected ? createNeonPlaceCache() : null;
         defaultHandler = createDownloadHandler({ placeCache, logger: console });
     }
     return defaultHandler(req, res);
@@ -487,7 +487,7 @@ module.exports.parseIds = parseIds;
 module.exports.parseHints = parseHints;
 module.exports.createLocalRateLimiter = createLocalRateLimiter;
 module.exports.consumeLocalRateLimit = consumeLocalRateLimit;
-module.exports.isBlobConfigured = isBlobConfigured;
+module.exports.isDatabaseConfigured = isDatabaseConfigured;
 module.exports.config = {
     api: {
         bodyParser: { sizeLimit: '64kb' },
