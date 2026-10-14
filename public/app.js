@@ -76,7 +76,7 @@ async function apiFetch(url, options = {}) {
     if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
     const response = await fetch(url, { ...options, headers });
     if (response.status === 401 && response.headers.get('www-authenticate') === 'Bearer') {
-        lockDashboard('Your access session expired. Enter your access key again.');
+        lockDashboard('Your dashboard session is no longer valid. Access settings may have changed. Enter the current access key to continue.');
         activeOperationController?.abort(new DOMException('Dashboard access expired.', 'AbortError'));
     }
     return response;
@@ -89,7 +89,9 @@ async function restoreAccessSession() {
             headers: { authorization: `Bearer ${accessToken}` },
             cache: 'no-store',
         });
-        if (response.status === 401) lockDashboard('Your saved access session is no longer valid. Enter your access key again.');
+        if (response.status === 401) {
+            lockDashboard('Your dashboard session is no longer valid. Access settings may have changed. Enter the current access key to continue.');
+        }
         else if (response.ok) startLiveStatusPolling();
     } catch (error) {
         console.warn('[3Zane] Could not verify the saved access session:', error);

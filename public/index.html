@@ -28,7 +28,9 @@
         .desktop-titlebar-drag { display: none; }
         .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 138px auto 0; z-index: 40; display: block; height: 36px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, rgba(13,35,62,.62), rgba(9,17,29,.18)); cursor: move; pointer-events: auto; -webkit-app-region: drag; }
         body:not(.app-ready) main, body:not(.app-ready) #particle-field { visibility: hidden; }
-        body:not(.access-granted) main, body:not(.access-granted) #particle-field { visibility: hidden; }
+        body:not(.access-granted) main { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .32s ease, visibility 0s linear .32s; }
+        body:not(.access-granted) #particle-field { visibility: hidden; }
+        body.access-granted main { opacity: 1; visibility: visible; transition: opacity .32s ease, visibility 0s; }
         .startup-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #050910; opacity: 1; transition: opacity .45s ease, visibility 0s linear .45s; }
         .startup-exiting .startup-screen { opacity: 0; pointer-events: none; }
         .app-ready .startup-screen { visibility: hidden; opacity: 0; pointer-events: none; }

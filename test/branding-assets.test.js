@@ -56,6 +56,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /--accent:\s*#2868b8/i);
     assert.match(appHtml, /\.startup-complete\.access-granted main\s*\{\s*animation:\s*dashboard-arrive/);
     assert.match(appHtml, /transition:\s*opacity \.32s ease, visibility 0s linear \.32s/);
+    assert.match(appHtml, /body:not\(\.access-granted\) main \{ opacity: 0; visibility: hidden; pointer-events: none; transition: opacity \.32s ease, visibility 0s linear \.32s; \}/);
+    assert.match(appHtml, /body\.access-granted main \{ opacity: 1; visibility: visible; transition: opacity \.32s ease, visibility 0s; \}/);
     assert.match(appHtml, /background:\s*linear-gradient\(100deg, #cbd5e2 4%, #9aafc9 46%, #789bc2 70%, #b9c6d6 100%\)/);
     assert.match(appHtml, /linear-gradient\(145deg, #04070d, #080e18 55%, #05080e\)/);
     assert.match(appHtml, /cursor:\s*move;\s*pointer-events:\s*auto;\s*-webkit-app-region:\s*drag/);
@@ -65,6 +67,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /Latest activity from all users\./);
     assert.match(appHtml, /refresh automatically every 3 seconds/);
     assert.match(appScript, /const LIVE_STATUS_REFRESH_MS = 3_000;/);
+    assert.match(appScript, /Your dashboard session is no longer valid\. Access settings may have changed\. Enter the current access key to continue\./);
     assert.match(appScript, /setApiStatus\(true\)/);
     assert.match(appScript, /setApiStatus\(false\)/);
     assert.match(appScript, /document\.addEventListener\('visibilitychange'/);
