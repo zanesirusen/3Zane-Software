@@ -637,7 +637,7 @@ async function readResponseBlob(response, contentLength) {
     return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
 }
 
-async function readIndividualAssetStream(response, expectedAssetIds, onFile, onProgress) {
+async function readIndividualAssetStream(response, expectedAssetIds, onFile, onProgress, onError) {
     const stream = response.body || (await response.blob()).stream();
     const reader = stream.getReader();
     const decoder = new TextDecoder();
@@ -706,7 +706,7 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
             throw new Error('The server returned an invalid multi-file stream.');
         }
         const expected = new Set(expectedAssetIds);
-        let completed = 0;
+        let processed = 0;
         while (true) {
             const line = await readLine();
             if (line === null) throw new Error('The server ended the multi-file stream unexpectedly.');
@@ -717,10 +717,20 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
                 throw new Error('The server returned an unreadable asset stream header.');
             }
             if (frame.type === 'error') {
-                throw new Error(typeof frame.error === 'string' ? frame.error : 'An asset download failed.');
+                if (typeof frame.assetId !== 'string'
+                    || !expected.delete(frame.assetId)
+                    || typeof frame.error !== 'string'
+                    || !Number.isSafeInteger(frame.attempts)
+                    || frame.attempts < 1
+                    || frame.attempts > 3) {
+                    throw new Error('The server returned invalid asset failure details.');
+                }
+                await onError(frame.assetId, frame.error, frame.attempts, processed, expectedAssetIds.length);
+                processed += 1;
+                continue;
             }
             if (frame.type === 'done') {
-                if (frame.count !== completed || expected.size) {
+                if (frame.count !== processed || expected.size) {
                     throw new Error('The server did not return a file for every asset ID.');
                 }
                 await ensureEnded();
@@ -738,14 +748,14 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
                 || frame.size > 64 * 1024 * 1024) {
                 throw new Error('The server returned invalid asset file details.');
             }
-            const blob = await readBlob(frame.size, frame.contentType, completed, expectedAssetIds.length);
+            const blob = await readBlob(frame.size, frame.contentType, processed, expectedAssetIds.length);
             await onFile({
                 assetId: frame.assetId,
                 filename: frame.filename,
                 contentType: frame.contentType,
                 blob,
-            }, completed, expectedAssetIds.length);
-            completed += 1;
+            }, processed, expectedAssetIds.length);
+            processed += 1;
         }
     } finally {
         reader.releaseLock();
@@ -764,6 +774,18 @@ function updateDownloadedAsset(assetId, filename, size) {
         filenameField.querySelector('dt').textContent = 'Downloaded filename';
         filenameField.querySelector('dd').textContent = filename;
     }
+}
+
+function updateFailedAsset(assetId, message, attempts) {
+    const card = [...assetList.children].find((item) => item.dataset.assetId === assetId);
+    if (!card) return;
+    card.dataset.state = 'failed';
+    const state = card.querySelector('.asset-state');
+    state.textContent = `Failed after ${attempts} attempts`;
+    const details = document.createElement('p');
+    details.className = 'asset-error';
+    details.textContent = message;
+    card.append(details);
 }
 
 form.addEventListener('submit', async (event) => {
@@ -894,6 +916,7 @@ form.addEventListener('submit', async (event) => {
                 throw new Error('The server did not return the requested streamed asset files.');
             }
             savedFiles = [];
+            const failedFiles = [];
             const cacheStatus = await readIndividualAssetStream(
                 response,
                 assetIds,
@@ -910,13 +933,29 @@ form.addEventListener('submit', async (event) => {
                     meterFill.style.width = `${Math.min(100, ((index + progress) / total) * 100)}%`;
                     status.textContent = `Receiving file ${index + 1} of ${total}… ${formatBytes(received)} / ${formatBytes(size)}`;
                 },
+                async (assetId, message, attempts) => {
+                    failedFiles.push({ assetId, message, attempts });
+                    updateFailedAsset(assetId, message, attempts);
+                    logEvent(`Asset ${assetId} failed after ${attempts} attempts: ${message}`, 'error');
+                },
             );
             meter.classList.remove('indeterminate');
             meterFill.style.width = '100%';
             const totalSize = savedFiles.reduce((total, file) => total + file.size, 0);
-            const destination = desktopBridge ? downloadFolderPath : savedFiles[0].location;
-            status.textContent = `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
-            logEvent(`All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`, 'success');
+            const destination = desktopBridge
+                ? downloadFolderPath
+                : savedFiles[0]?.location || downloadDirectory?.name || 'your Downloads folder';
+            status.textContent = failedFiles.length && !savedFiles.length
+                ? `No files were saved; ${failedFiles.length} failed after retries.`
+                : failedFiles.length
+                    ? `Saved ${savedFiles.length} of ${assetIds.length} files to ${destination}; ${failedFiles.length} failed after retries.`
+                : `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
+            logEvent(
+                failedFiles.length
+                    ? `Finished: ${savedFiles.length} saved, ${failedFiles.length} failed after retries.`
+                    : `All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`,
+                failedFiles.length ? 'error' : 'success',
+            );
             if (cacheStatus === 'saved') {
                 logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
             } else if (cacheStatus === 'write-failed') {

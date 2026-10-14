@@ -13,6 +13,7 @@ const MAX_COOKIE_LENGTH = 4096;
 const MAX_CLIENT_PLACE_HINTS = 10;
 const MAX_CACHED_PLACE_HINTS_PER_REQUEST = 50;
 const ASSET_DOWNLOAD_CONCURRENCY = 4;
+const MAX_ASSET_DOWNLOAD_ATTEMPTS = 3;
 const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -208,18 +209,28 @@ function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
 async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStatus, logger) {
     async function* frames() {
         yield Buffer.from('3ZANE-ASSETS/2\n');
+        let processed = 0;
         for (let start = 0; start < assetIds.length; start += ASSET_DOWNLOAD_CONCURRENCY) {
             const batchIds = assetIds.slice(start, start + ASSET_DOWNLOAD_CONCURRENCY);
             const outcomes = await Promise.allSettled(batchIds.map((assetId) => downloadAsset(assetId)));
-            for (const outcome of outcomes) {
+            for (let index = 0; index < outcomes.length; index += 1) {
+                const outcome = outcomes[index];
                 if (outcome.status === 'rejected') {
                     const error = outcome.reason instanceof Error ? outcome.reason : new Error(String(outcome.reason));
                     logger.error('[vercel-spoofer] Streamed asset download failed:', error.message);
                     const message = error instanceof DownloadResponseError
-                        ? error.jsonPayload?.error || `Roblox rejected an asset in this batch (HTTP ${error.statusCode}).`
+                        ? typeof error.jsonPayload?.error === 'string'
+                            ? error.jsonPayload.error
+                            : `Roblox rejected an asset in this batch (HTTP ${error.statusCode}).`
                         : 'An asset in this batch could not be downloaded.';
-                    yield Buffer.from(`${JSON.stringify({ type: 'error', error: message })}\n`);
-                    return;
+                    yield Buffer.from(`${JSON.stringify({
+                        type: 'error',
+                        assetId: batchIds[index],
+                        attempts: error.attempts || MAX_ASSET_DOWNLOAD_ATTEMPTS,
+                        error: message,
+                    })}\n`);
+                    processed += 1;
+                    continue;
                 }
                 const asset = outcome.value;
                 yield Buffer.from(`${JSON.stringify({
@@ -230,11 +241,12 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
                     size: asset.body.length,
                 })}\n`);
                 yield asset.body;
+                processed += 1;
             }
         }
         yield Buffer.from(`${JSON.stringify({
             type: 'done',
-            count: assetIds.length,
+            count: processed,
             cacheStatus: getCacheStatus(),
         })}\n`);
     }
@@ -443,14 +455,25 @@ function createDownloadHandler({
             };
         };
         const downloadAsset = async (assetId, enforceTotalSize = false) => {
-            try {
-                const asset = await performDownloadAsset(assetId, enforceTotalSize);
-                successfulAssets += 1;
-                return asset;
-            } catch (error) {
-                if (!operationSignal.aborted) failedAssets += 1;
-                throw error;
+            for (let attempt = 1; attempt <= MAX_ASSET_DOWNLOAD_ATTEMPTS; attempt += 1) {
+                try {
+                    const asset = await performDownloadAsset(assetId, enforceTotalSize);
+                    successfulAssets += 1;
+                    return asset;
+                } catch (error) {
+                    if (operationSignal.aborted) throw operationSignal.reason;
+                    const failure = error instanceof Error ? error : new Error(String(error));
+                    if (attempt === MAX_ASSET_DOWNLOAD_ATTEMPTS) {
+                        failedAssets += 1;
+                        failure.attempts = attempt;
+                        throw failure;
+                    }
+                    logger.warn?.(
+                        `[vercel-spoofer] Asset download attempt ${attempt}/${MAX_ASSET_DOWNLOAD_ATTEMPTS} failed; retrying.`,
+                    );
+                }
             }
+            throw new Error('Asset download retry loop ended unexpectedly.');
         };
         try {
             recentHints = await placeCache.getRecentPlaceHints();

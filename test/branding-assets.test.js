@@ -31,6 +31,9 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="api-status"[^>]*data-state="checking"/);
     assert.match(appHtml, /id="api-status-text">Checking API…/);
     assert.match(appHtml, /id="live-status-view"/);
+    assert.match(appHtml, /--accent:\s*#247cff/i);
+    assert.match(appHtml, /cursor:\s*move;\s*pointer-events:\s*auto;\s*-webkit-app-region:\s*drag/);
+    assert.match(appHtml, /\.desktop-app main \{[^}]*padding: 42px 0 20px;/);
     assert.match(appHtml, /Global activity across all users of the website and desktop app\./);
     assert.match(appHtml, /Total Assets Processed/);
     assert.match(appHtml, /Latest activity from all users\./);

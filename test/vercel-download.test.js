@@ -756,7 +756,9 @@ test('downloads multiple assets concurrently while preserving their input order'
     assert.deepEqual(lines, [{ type: 'done', count: 6, cacheStatus: 'not-applicable' }]);
 });
 
-test('keeps completed files in the stream when a later asset fails', async () => {
+test('retries a failed asset twice and continues streaming later assets', async () => {
+    const attempts = new Map();
+    const recorded = [];
     const handler = createHandler({
         serverApiKey: 'secret',
         placeCache: {
@@ -765,24 +767,38 @@ test('keeps completed files in the stream when a later asset fails', async () =>
         },
         consumeRateLimit: async () => ({ allowed: true }),
         logger: { error() {} },
-        processAsset: async ({ assetId }) => ({
-            statusCode: assetId === '2' ? 403 : 200,
-            headers: { 'x-asset-filename': `${assetId}.bin` },
-            body: Buffer.from(`asset-${assetId}`),
-        }),
+        recordActivity: async (success, failed) => recorded.push({ success, failed }),
+        processAsset: async ({ assetId }) => {
+            const assetAttempts = (attempts.get(assetId) || 0) + 1;
+            attempts.set(assetId, assetAttempts);
+            return {
+                statusCode: assetId === '2' && assetAttempts < 2 || assetId === '3' ? 403 : 200,
+                headers: { 'x-asset-filename': `${assetId}.bin` },
+                body: Buffer.from(assetId === '2' && assetAttempts < 2 || assetId === '3'
+                    ? 'Roblox denied access'
+                    : `asset-${assetId}`),
+            };
+        },
     });
     const response = createResponse();
 
     await handler(createRequest({
-        body: { assetIds: ['1', '2', '3'], responseFormat: 'individual' },
+        body: { assetIds: ['1', '2', '3', '4'], responseFormat: 'individual' },
     }), response);
 
     const { files, lines } = parseIndividualAssetStream(response.body());
-    assert.deepEqual(files.map((file) => file.assetId), ['1']);
-    assert.deepEqual(lines, [{
-        type: 'error',
-        error: 'Roblox rejected an asset in this batch (HTTP 403).',
-    }]);
+    assert.deepEqual(files.map((file) => file.assetId), ['1', '2', '4']);
+    assert.deepEqual(lines, [
+        {
+            type: 'error',
+            assetId: '3',
+            attempts: 3,
+            error: 'Roblox rejected an asset in this batch (HTTP 403).',
+        },
+        { type: 'done', count: 4, cacheStatus: 'not-applicable' },
+    ]);
+    assert.deepEqual(Object.fromEntries(attempts), { 1: 1, 2: 2, 3: 3, 4: 1 });
+    assert.deepEqual(recorded, [{ success: 3, failed: 1 }]);
 });
 
 test('returns the earliest upstream asset error when concurrent requests fail', async () => {

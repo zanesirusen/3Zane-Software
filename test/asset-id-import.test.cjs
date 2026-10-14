@@ -8,6 +8,40 @@ test('reads asset IDs from plain text and asset URLs', () => {
     assert.deepEqual(extractRobloxAssetIds('123456\nrbxassetid://789012'), ['123456', '789012']);
 });
 
+test('reads asset IDs followed by names and descriptions', () => {
+    assert.deepEqual(extractRobloxAssetIds(`
+        77533933904801 - DJ Coba Coba
+        84272432192031 - DJ Mejikuhibinui
+        118390472006859 - DJ party shaker
+        90145710334449 - dj lu mampu ga bos
+        96077163288111 - dj jika tidak hari ini
+        16662832435 - dj pusing palak barbie
+        109025172796477 - dj galaxy
+        112443233864493 - dj wale babu
+        106291412410472 - dj kangen banget
+        99275097706406 - dj mati aku di kejar cinta
+        111530724718992 - dj pargoy cenat cenut
+        105935548669522 - dj funkot stesu stesu
+        127548536837903 - dj funkot velocity
+        76319653516761 - dj mantap
+    `), [
+        '77533933904801',
+        '84272432192031',
+        '118390472006859',
+        '90145710334449',
+        '96077163288111',
+        '16662832435',
+        '109025172796477',
+        '112443233864493',
+        '106291412410472',
+        '99275097706406',
+        '111530724718992',
+        '105935548669522',
+        '127548536837903',
+        '76319653516761',
+    ]);
+});
+
 test('reads named ID pairs and removes unrelated text', () => {
     assert.deepEqual(extractRobloxAssetIds('"Track name", 123456\nnot an asset'), ['123456']);
 });
