@@ -312,6 +312,43 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
     assert.deepEqual(calls[1], ['remember', '12345', '67890']);
 });
 
+test('applies manual Place ID hints to every asset in a multi-asset request', async () => {
+    const attempts = [];
+    const handler = createHandler({
+        serverApiKey: 'secret',
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async (input) => {
+            attempts.push(input);
+            return {
+                statusCode: 200,
+                headers: { 'x-asset-filename': `${input.assetId}.bin` },
+                body: Buffer.from(`asset-${input.assetId}`),
+            };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: {
+            assetIds: ['12345', '67890'],
+            placeId: '11111',
+            placeIdHints: ['22222', '33333'],
+            responseFormat: 'individual',
+        },
+    }), response);
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(attempts.map(({ assetId }) => assetId), ['12345', '67890']);
+    for (const { placeId, placeIdHints } of attempts) {
+        assert.equal(placeId, '');
+        assert.deepEqual(placeIdHints.slice(0, 3), ['11111', '22222', '33333']);
+    }
+});
+
 test('reuses a successful Place ID from another asset on later requests', async () => {
     const hints = new Map();
     const placeCache = {

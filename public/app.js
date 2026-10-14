@@ -653,14 +653,16 @@ form.addEventListener('submit', async (event) => {
     const assetIds = [...new Set(parseList(assetInput.value))];
     updateAssetIdCount();
     const cookie = document.querySelector('#cookie').value.trim();
-    const placeId = document.querySelector('#place-id').value.trim();
+    const placeIdValues = document.querySelector('#place-id').value.trim();
+    const placeIdParts = placeIdValues ? placeIdValues.split(/[\s,;]+/) : [];
+    const placeIdHints = [...new Set(placeIdParts)];
     if (assetIds.length < 1 || assetIds.length > MAX_ASSET_IDS || assetIds.some((id) => !/^\d{1,20}$/.test(id))) {
         status.textContent = `Enter 1–${MAX_ASSET_IDS.toLocaleString()} unique numeric asset IDs (up to 20 digits each). Duplicates are removed automatically.`;
         results.classList.add('visible');
         return;
     }
-    if (placeId && (!/^\d{1,20}$/.test(placeId) || assetIds.length > 1)) {
-        status.textContent = 'Manual Place ID must be numeric and can only be used with one asset.';
+    if (placeIdHints.length > 10 || placeIdParts.some((id) => !/^\d{1,20}$/.test(id))) {
+        status.textContent = 'Masukkan maksimal 10 Place ID numerik, pisahkan dengan koma atau baris baru.';
         results.classList.add('visible');
         return;
     }
@@ -753,7 +755,8 @@ form.addEventListener('submit', async (event) => {
             },
             body: JSON.stringify({
                 assetIds,
-                placeId,
+                placeId: placeIdHints.length === 1 ? placeIdHints[0] : '',
+                placeIdHints,
                 turnstileToken: turnstileChallenge.token,
                 ...(assetIds.length > 1 ? { responseFormat: 'individual' } : {}),
             }),

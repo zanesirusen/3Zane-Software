@@ -326,9 +326,6 @@ function createDownloadHandler({
         if (typeof cookie !== 'string' || !cookie.trim() || cookie.length > MAX_COOKIE_LENGTH || /[\r\n]/.test(cookie)) {
             return sendJson(res, 400, { error: 'Send your own Roblox .ROBLOSECURITY value in X-Roblox-Cookie.' });
         }
-        if (placeId && assetIds.length > 1) {
-            return sendJson(res, 400, { error: 'A single Place ID cannot be applied to a multi-asset download.' });
-        }
         try {
             const verification = await verifyTurnstile({
                 secret: turnstileSecret,
@@ -375,6 +372,7 @@ function createDownloadHandler({
                 ? await placeCache.getCreatorPlaceHints(creatorType, creatorId)
                 : [];
             const combinedHints = [...new Set([
+                ...(placeId ? [placeId] : []),
                 ...placeIdHints,
                 ...sharedHints,
                 ...creatorHints,
