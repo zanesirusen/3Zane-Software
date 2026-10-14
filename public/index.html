@@ -75,7 +75,9 @@
         .sidebar-nav button[aria-current="page"] { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.09); color: #f5f5f7; }
         .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
         .sidebar-status { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 12px 4px 0; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
-        .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
+        .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #81848d; transition: background .2s, box-shadow .2s; }
+        .sidebar-status[data-state="online"] .live-dot { background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
+        .sidebar-status[data-state="offline"] .live-dot { background: #e18484; box-shadow: 0 0 10px rgba(225,132,132,.5); }
         .sidebar-caption { margin: 7px 4px 0; color: #777a83; font-size: .64rem; line-height: 1.45; }
         .app-main { min-width: 0; }
         .app-view[hidden] { display: none; }
@@ -291,8 +293,8 @@
             <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
             <button type="button" data-view="live-status"><span class="nav-icon" aria-hidden="true">◷</span>Live status</button>
         </nav>
-        <div class="sidebar-status"><span class="live-dot" aria-hidden="true"></span><span>Shared live stats</span></div>
-        <p class="sidebar-caption">Anonymous totals from completed asset requests.</p>
+        <div id="api-status" class="sidebar-status" data-state="checking" role="status" aria-live="polite"><span class="live-dot" aria-hidden="true"></span><span id="api-status-text">Checking API…</span></div>
+        <p class="sidebar-caption">Global anonymous totals from completed asset requests.</p>
     </aside>
     <div class="app-main">
     <section id="dashboard-view" class="app-view">
@@ -363,22 +365,22 @@
             <div>
                 <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Community</div>
                 <h1 id="live-status-heading"><span class="title-shine">Live status</span></h1>
-                <p class="intro">Ringkasan penggunaan dari semua pengguna aplikasi.</p>
+                <p class="intro">Global activity across all users of the website and desktop app.</p>
             </div>
-            <span id="live-status-updated" class="live-refresh" aria-live="polite">Memuat status…</span>
+            <span id="live-status-updated" class="live-refresh" aria-live="polite">Connecting…</span>
         </header>
         <div class="live-grid" aria-live="polite">
-            <article class="live-card"><div class="live-card-label">Total asset diproses</div><div id="live-total" class="live-card-value">—</div><div class="live-card-note">Sejak statistik tersedia</div></article>
-            <article class="live-card"><div class="live-card-label">Berhasil</div><div id="live-success" class="live-card-value">—</div><div class="live-card-note">Dikirim Roblox ke server</div></article>
-            <article class="live-card"><div class="live-card-label">Gagal</div><div id="live-failed" class="live-card-value">—</div><div class="live-card-note">Ditolak atau gagal diproses</div></article>
-            <article class="live-card"><div class="live-card-label">Success rate</div><div id="live-rate" class="live-card-value">—</div><div class="live-card-note">Persentase dari semua hasil</div></article>
+            <article class="live-card"><div class="live-card-label">Total Assets Processed</div><div id="live-total" class="live-card-value">—</div><div class="live-card-note">Since tracking began</div></article>
+            <article class="live-card"><div class="live-card-label">Successful</div><div id="live-success" class="live-card-value">—</div><div class="live-card-note">Delivered by Roblox to the server</div></article>
+            <article class="live-card"><div class="live-card-label">Failed</div><div id="live-failed" class="live-card-value">—</div><div class="live-card-note">Denied or failed to process</div></article>
+            <article class="live-card"><div class="live-card-label">Success Rate</div><div id="live-rate" class="live-card-value">—</div><div class="live-card-note">Across all processed assets</div></article>
         </div>
         <section class="live-activity" aria-labelledby="activity-heading">
             <h2 id="activity-heading">Recent activity</h2>
-            <p class="live-activity-intro">Aktivitas terbaru dari semua pengguna. Tidak menampilkan akun, cookie, atau asset ID.</p>
-            <ol id="live-activity-list" class="activity-list"><li class="activity-empty">Memuat aktivitas terbaru…</li></ol>
+            <p class="live-activity-intro">Latest activity from all users. Accounts, cookies, and asset IDs are never shown.</p>
+            <ol id="live-activity-list" class="activity-list"><li class="activity-empty">Loading recent activity…</li></ol>
         </section>
-        <footer>Statistik diperbarui otomatis setiap 15 detik.</footer>
+        <footer>Global stats and recent activity refresh automatically every 3 seconds.</footer>
     </section>
     </div>
 </main>

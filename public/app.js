@@ -26,11 +26,14 @@ const sidebarButtons = [...document.querySelectorAll('.sidebar-nav [data-view]')
 const liveStatusView = document.querySelector('#live-status-view');
 const liveStatusUpdated = document.querySelector('#live-status-updated');
 const liveActivityList = document.querySelector('#live-activity-list');
+const apiStatus = document.querySelector('#api-status');
 const desktopBridge = window.zaneDesktop;
 const assetIdParser = window.zaneAssetIdImport;
 const MAX_ASSET_IDS = 1000;
 const MAX_IMPORT_BYTES = 1024 * 1024;
 const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
+const LIVE_STATUS_REFRESH_MS = 3_000;
+const LIVE_STATUS_TIMEOUT_MS = 5_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
@@ -38,6 +41,7 @@ let activeOperationController = null;
 let clearAfterCancel = false;
 let liveStatusTimer = null;
 let liveStatusLoading = false;
+let renderedActivity = null;
 let accessToken = localStorage.getItem('3zane-access-token') || '';
 if (!accessToken) {
     accessToken = sessionStorage.getItem('3zane-access-token') || '';
@@ -128,11 +132,14 @@ function renderLiveStatus(snapshot) {
     const tenthsPercent = total ? Number((success * 1000n) / total) : 0;
     document.querySelector('#live-rate').textContent = `${(tenthsPercent / 10).toFixed(1)}%`;
 
+    const activitySignature = JSON.stringify(snapshot.recentActivity);
+    if (renderedActivity === activitySignature) return;
+    renderedActivity = activitySignature;
     liveActivityList.replaceChildren();
     if (!snapshot.recentActivity.length) {
         const empty = document.createElement('li');
         empty.className = 'activity-empty';
-        empty.textContent = 'Belum ada aktivitas.';
+        empty.textContent = 'No activity yet.';
         liveActivityList.append(empty);
         return;
     }
@@ -147,43 +154,52 @@ function renderLiveStatus(snapshot) {
         indicator.setAttribute('aria-hidden', 'true');
         const summary = document.createElement('span');
         summary.textContent = successful && unsuccessful
-            ? `${successful.toLocaleString()} berhasil · ${unsuccessful.toLocaleString()} gagal`
+            ? `${successful.toLocaleString()} succeeded · ${unsuccessful.toLocaleString()} failed`
             : unsuccessful
-                ? `${unsuccessful.toLocaleString()} asset gagal diproses`
-                : `${successful.toLocaleString()} asset berhasil diproses`;
+                ? `${unsuccessful.toLocaleString()} assets failed to process`
+                : `${successful.toLocaleString()} assets processed successfully`;
         const timestamp = document.createElement('time');
         timestamp.className = 'activity-time';
         timestamp.dateTime = new Date(entry.at).toISOString();
-        timestamp.textContent = new Date(entry.at).toLocaleString('id-ID');
+        timestamp.textContent = new Date(entry.at).toLocaleString('en-US');
         row.append(indicator, summary, timestamp);
         liveActivityList.append(row);
     }
+}
+
+function setApiStatus(online) {
+    const nextState = online ? 'online' : 'offline';
+    if (apiStatus.dataset.state === nextState) return;
+    apiStatus.dataset.state = nextState;
+    apiStatus.querySelector('span:last-child').textContent = online ? 'API Online' : 'API Offline';
 }
 
 async function refreshLiveStatus() {
     if (!accessToken || liveStatusLoading || document.hidden) return;
     liveStatusLoading = true;
     try {
-        const response = await apiFetch('/api/status', { cache: 'no-store' });
+        const response = await apiFetch('/api/status', {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(LIVE_STATUS_TIMEOUT_MS),
+        });
         const snapshot = await response.json().catch(() => null);
         if (!response.ok) throw new Error(snapshot?.error || `Live status unavailable (HTTP ${response.status}).`);
         if (!/^\d+$/.test(snapshot?.success) || !/^\d+$/.test(snapshot?.failed)
-            || !Array.isArray(snapshot?.recentActivity)) {
+            || !Array.isArray(snapshot?.recentActivity)
+            || (snapshot.updatedAt !== null && !Number.isFinite(Date.parse(snapshot.updatedAt)))
+            || !snapshot.recentActivity.every((entry) => /^\d+$/.test(entry?.success)
+                && /^\d+$/.test(entry?.failed)
+                && Number.isFinite(Date.parse(entry?.at)))) {
             throw new Error('Live status returned an invalid response.');
         }
+        setApiStatus(true);
         renderLiveStatus(snapshot);
         liveStatusUpdated.textContent = snapshot.updatedAt
-            ? `Diperbarui ${new Date(snapshot.updatedAt).toLocaleTimeString('id-ID')}`
-            : 'Menunggu aktivitas pertama';
-    } catch (error) {
-        if (error.name !== 'AbortError') {
-            liveStatusUpdated.textContent = 'Status tidak tersedia';
-            liveActivityList.replaceChildren();
-            const message = document.createElement('li');
-            message.className = 'activity-empty';
-            message.textContent = error.message || 'Tidak dapat memuat live status.';
-            liveActivityList.append(message);
-        }
+            ? `Updated ${new Date(snapshot.updatedAt).toLocaleTimeString('en-US')}`
+            : 'Waiting for first activity';
+    } catch {
+        setApiStatus(false);
+        liveStatusUpdated.textContent = 'Connection lost — reconnecting…';
     } finally {
         liveStatusLoading = false;
     }
@@ -192,8 +208,12 @@ async function refreshLiveStatus() {
 function startLiveStatusPolling() {
     if (liveStatusTimer) return;
     void refreshLiveStatus();
-    liveStatusTimer = window.setInterval(() => void refreshLiveStatus(), 15_000);
+    liveStatusTimer = window.setInterval(() => void refreshLiveStatus(), LIVE_STATUS_REFRESH_MS);
 }
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void refreshLiveStatus();
+});
 
 for (const navButton of sidebarButtons) {
     navButton.addEventListener('click', () => {
