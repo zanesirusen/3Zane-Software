@@ -12,6 +12,14 @@ test('reads named ID pairs and removes unrelated text', () => {
     assert.deepEqual(extractRobloxAssetIds('"Track name", 123456\nnot an asset'), ['123456']);
 });
 
+test('reads IDs from named Luau list entries', () => {
+    assert.deepEqual(extractRobloxAssetIds(`
+        { "Gunz - Lawan Arus Speed 040", 107996315624826 },
+        { "Pooh Shiesty - Back In Blood Speed 040", 91167363218420 },
+        { "Kodak Black - Super Gremlin Speed 040", 125894605382918 },
+    `), ['107996315624826', '91167363218420', '125894605382918']);
+});
+
 test('uses SoundId and ignores sibling ImageId and PlaybackSpeed fields', () => {
     const source = `
         {

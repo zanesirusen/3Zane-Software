@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 
 const ACCESS_TOKEN_AUDIENCE = '3zane-dashboard';
-const ACCESS_TOKEN_TTL_SECONDS = 12 * 60 * 60;
+const ACCESS_TOKEN_TTL_SECONDS = 100 * 365 * 24 * 60 * 60;
 
 function signAccessToken(tokenSecret, now = Date.now()) {
     const issuedAt = Math.floor(now / 1000);

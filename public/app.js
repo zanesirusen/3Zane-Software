@@ -32,20 +32,28 @@ let downloadFolderPath = null;
 let turnstileScriptPromise;
 let activeOperationController = null;
 let clearAfterCancel = false;
-let accessToken = sessionStorage.getItem('3zane-access-token') || '';
+let accessToken = localStorage.getItem('3zane-access-token') || '';
+if (!accessToken) {
+    accessToken = sessionStorage.getItem('3zane-access-token') || '';
+    if (accessToken) {
+        localStorage.setItem('3zane-access-token', accessToken);
+        sessionStorage.removeItem('3zane-access-token');
+    }
+}
 
 if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
+if (accessToken) document.body.classList.add('access-granted');
 
 function grantDashboardAccess(token) {
     accessToken = token;
-    sessionStorage.setItem('3zane-access-token', token);
+    localStorage.setItem('3zane-access-token', token);
     document.body.classList.add('access-granted');
     accessError.textContent = '';
 }
 
 function lockDashboard(message) {
     accessToken = '';
-    sessionStorage.removeItem('3zane-access-token');
+    localStorage.removeItem('3zane-access-token');
     document.body.classList.remove('access-granted');
     accessError.textContent = message;
     accessKeyInput.value = '';
@@ -66,11 +74,13 @@ async function apiFetch(url, options = {}) {
 async function restoreAccessSession() {
     if (!accessToken) return;
     try {
-        const response = await apiFetch('/api/access', { cache: 'no-store' });
-        if (response.ok) grantDashboardAccess(accessToken);
-        else lockDashboard('Enter your access key to continue.');
-    } catch {
-        lockDashboard('Could not verify the saved session. Enter your access key to retry.');
+        const response = await fetch('/api/access', {
+            headers: { authorization: `Bearer ${accessToken}` },
+            cache: 'no-store',
+        });
+        if (response.status === 401) lockDashboard('Your saved access session is no longer valid. Enter your access key again.');
+    } catch (error) {
+        console.warn('[3Zane] Could not verify the saved access session:', error);
     }
 }
 
@@ -367,9 +377,9 @@ assetFileInput.addEventListener('change', async () => {
         if (combined.length > MAX_ASSET_IDS) {
             throw new Error(`Total input berisi ${combined.length.toLocaleString()} asset ID unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString()}. File tidak ditambahkan.`);
         }
-        assetInput.value = [assetInput.value.trimEnd(), importedText].filter(Boolean).join('\n');
+        assetInput.value = [...new Set([...parseList(assetInput.value), ...importedIds])].join('\n');
         updateAssetIdCount();
-        status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; input lama dipertahankan dan total ${combined.length.toLocaleString()} ID unik siap.`;
+        status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; hanya ID unik yang dimasukkan. Total ${combined.length.toLocaleString()} ID siap.`;
         results.classList.add('visible');
         logEvent(`Imported ${files.length} text file(s); ${combined.length.toLocaleString()} unique asset ID(s) recognized.`, 'success');
     } catch (error) {
