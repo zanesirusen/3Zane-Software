@@ -16,6 +16,10 @@ const MAX_BODY = 64 * 1024;
 const UPSTREAM = "https://assetdelivery.roblox.com/v1/asset";
 const CLIENT_UA = "Roblox/WinInet";
 
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw signal.reason || new DOMException("The request was cancelled.", "AbortError");
+}
+
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -109,7 +113,7 @@ function readJsonBody(req, limit = MAX_BODY) {
 
 /* ------------------------------ download ------------------------------- */
 
-async function fetchAsset({ assetId, cookie, placeId }) {
+async function fetchAsset({ assetId, cookie, placeId, signal }) {
   const headers = {
     "User-Agent": CLIENT_UA,
     Cookie: `.ROBLOSECURITY=${cookie}`,
@@ -117,11 +121,16 @@ async function fetchAsset({ assetId, cookie, placeId }) {
   if (placeId) headers["Roblox-Place-Id"] = placeId;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException(`Roblox request timed out after ${TIMEOUT_MS / 1000}s.`, "TimeoutError"));
+  }, TIMEOUT_MS);
+  const requestSignal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal;
   try {
     const upstream = await fetch(`${UPSTREAM}?id=${encodeURIComponent(assetId)}`, {
       headers,
-      signal: controller.signal,
+      signal: requestSignal,
       redirect: "follow",
     });
 
@@ -191,17 +200,28 @@ async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
-const json = async (url, headers = {}) => {
+const json = async (url, headers = {}, signal) => {
   const res = await fetch(url, {
     headers: { "User-Agent": CLIENT_UA, Accept: "application/json", ...headers },
-    signal: AbortSignal.timeout(LOOKUP_TIMEOUT),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(LOOKUP_TIMEOUT)])
+      : AbortSignal.timeout(LOOKUP_TIMEOUT),
   });
   if (!res.ok) return null;
-  return res.json().catch(() => null);
+  const payload = await res.json().catch(() => {
+    throwIfAborted(signal);
+    return null;
+  });
+  throwIfAborted(signal);
+  return payload;
 };
 
-async function publicUserGroups(userId) {
-  const data = await json(`https://groups.roblox.com/v2/users/${encodeURIComponent(userId)}/groups/roles`);
+async function publicUserGroups(userId, signal) {
+  const data = await json(
+    `https://groups.roblox.com/v2/users/${encodeURIComponent(userId)}/groups/roles`,
+    {},
+    signal,
+  );
   return (data?.data || []).flatMap((entry) => {
     const group = entry.group || entry;
     const id = group.id ?? entry.id;
@@ -220,14 +240,16 @@ async function publicUserGroups(userId) {
  * Daftar game dan place memakai sesi login agar pengalaman privat yang terlihat oleh
  * akun atau group-nya juga dapat menjadi kandidat.
  */
-async function gatherCandidates(assetId, cookie, assetDetails = null) {
+async function gatherCandidates(assetId, cookie, assetDetails = null, signal) {
+  throwIfAborted(signal);
   const sources = [];
   let assetMeta = null;
 
   const [detailsResult, me] = await Promise.all([
-    assetDetails ? Promise.resolve(assetDetails) : fetchAssetDetails(assetId),
-    whoAmI(cookie),
+    assetDetails ? Promise.resolve(assetDetails) : fetchAssetDetails(assetId, signal),
+    whoAmI(cookie, signal),
   ]);
+  throwIfAborted(signal);
 
   if (detailsResult?.creator?.id) {
     assetMeta = { name: detailsResult.name || null, assetTypeId: detailsResult.assetTypeId ?? null };
@@ -242,7 +264,10 @@ async function gatherCandidates(assetId, cookie, assetDetails = null) {
     });
 
     if (creatorType !== "Group") {
-      const creatorGroups = await publicUserGroups(creatorId).catch(() => []);
+      const creatorGroups = await publicUserGroups(creatorId, signal).catch(() => {
+        throwIfAborted(signal);
+        return [];
+      });
       for (const group of creatorGroups) {
         if (sources.some((source) => source.type === "Group" && source.id === group.id)) continue;
         sources.push({
@@ -269,8 +294,12 @@ async function gatherCandidates(assetId, cookie, assetDetails = null) {
   const gamesPerSource = await mapWithConcurrency(
     usable,
     5,
-    (source) => creatorGames(source.type, source.id, cookie).catch(() => [])
+    (source) => creatorGames(source.type, source.id, cookie, fetch, { signal }).catch(() => {
+      throwIfAborted(signal);
+      return [];
+    })
   );
+  throwIfAborted(signal);
 
   const places = [];
   const universes = [];
@@ -334,7 +363,7 @@ async function gatherCandidates(assetId, cookie, assetDetails = null) {
   };
 }
 
-async function gatherPublicFallbackPlaces(resolved, cookie) {
+async function gatherPublicFallbackPlaces(resolved, cookie, signal) {
   const gamesPerSource = await mapWithConcurrency(
     resolved.sources || [],
     5,
@@ -342,8 +371,13 @@ async function gatherPublicFallbackPlaces(resolved, cookie) {
       accessFilters: [null],
       includeCookie: false,
       maxPages: 10,
-    }).catch(() => [])
+      signal,
+    }).catch(() => {
+      throwIfAborted(signal);
+      return [];
+    })
   );
+  throwIfAborted(signal);
   const seenPlaces = new Set(resolved.places.map((place) => place.id));
   const seenUniverses = new Set(resolved.universes.map((universe) => String(universe.universeId)));
   const rootPlacesPerSource = [];
@@ -391,7 +425,7 @@ async function gatherPublicFallbackPlaces(resolved, cookie) {
     10,
     async (universe) => ({
       universe,
-      places: await universePlaces(universe.universeId, cookie),
+      places: await universePlaces(universe.universeId, cookie, fetch, signal),
     })
   );
   for (const { universe, places } of expanded) {
@@ -413,7 +447,8 @@ async function gatherPublicFallbackPlaces(resolved, cookie) {
   return fallbackPlaces;
 }
 
-async function expandUniverseCandidates(resolved, cookie) {
+async function expandUniverseCandidates(resolved, cookie, signal) {
+  throwIfAborted(signal);
   if (!resolved.universes?.length) return resolved;
 
   const seen = new Set(resolved.places.map((place) => place.id));
@@ -422,7 +457,7 @@ async function expandUniverseCandidates(resolved, cookie) {
     10,
     async (universe) => ({
       universe,
-      places: await universePlaces(universe.universeId, cookie),
+      places: await universePlaces(universe.universeId, cookie, fetch, signal),
     })
   );
 
@@ -448,29 +483,35 @@ async function expandUniverseCandidates(resolved, cookie) {
  * Identitas cookie hanya dipakai untuk menemukan experience milik akun login;
  * kegagalan endpoint identitas tidak dianggap sebagai validasi cookie.
  */
-async function whoAmI(cookie) {
+async function whoAmI(cookie, signal) {
   const headers = { "User-Agent": CLIENT_UA, Cookie: `.ROBLOSECURITY=${cookie}`, Accept: "application/json" };
   const out = { identified: false, userId: null, username: null, groups: [] };
   const [authenticated, legacy] = await Promise.all([
-    json("https://users.roblox.com/v1/users/authenticated", headers).catch(() => null),
-    json("https://auth.roblox.com/v1/users/0", headers).catch(() => null),
+    json("https://users.roblox.com/v1/users/authenticated", headers, signal).catch(() => null),
+    json("https://auth.roblox.com/v1/users/0", headers, signal).catch(() => null),
   ]);
+  throwIfAborted(signal);
   const me = authenticated?.id ? authenticated : legacy;
   if (!me?.id) return out;
 
   out.identified = true;
   out.userId = String(me.id);
   out.username = me.name || me.displayName || null;
-  out.groups = await publicUserGroups(out.userId).catch(() => []);
+  out.groups = await publicUserGroups(out.userId, signal).catch(() => {
+    throwIfAborted(signal);
+    return [];
+  });
+  throwIfAborted(signal);
   if (!out.groups.length) {
     try {
-      const groups = await json("https://auth.roblox.com/v1/users/0/groups", headers);
+      const groups = await json("https://auth.roblox.com/v1/users/0/groups", headers, signal);
       out.groups = (groups || []).map((g) => ({
         id: String(g.id),
         name: g.name,
         role: g.role?.name,
       }));
     } catch {
+      throwIfAborted(signal);
       /* group tidak wajib */
     }
   }
@@ -518,7 +559,8 @@ function attachmentDisposition(filename) {
  * Read public Roblox asset metadata before selecting a place or downloading bytes.
  * The response bytes still determine the file extension.
  */
-async function fetchAssetDetails(assetId) {
+async function fetchAssetDetails(assetId, signal) {
+  throwIfAborted(signal);
   const hit = metadataCache.get(assetId);
   const cacheTtl = hit?.metadata ? NAME_TTL_MS : 30_000;
   if (hit && Date.now() - hit.at < cacheTtl) {
@@ -528,10 +570,13 @@ async function fetchAssetDetails(assetId) {
   try {
     const res = await fetch(`https://economy.roblox.com/v2/assets/${encodeURIComponent(assetId)}/details`, {
       headers: { "User-Agent": CLIENT_UA, Accept: "application/json" },
-      signal: AbortSignal.timeout(6000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(6000)])
+        : AbortSignal.timeout(6000),
     });
     if (res.ok) {
       const data = await res.json().catch(() => null);
+      throwIfAborted(signal);
       if (data && typeof data === "object") {
         const metadata = {
           name: safeFilename(data.Name || "") || null,
@@ -550,6 +595,7 @@ async function fetchAssetDetails(assetId) {
       }
     }
   } catch {
+    throwIfAborted(signal);
     /* Metadata is optional; the authorized download attempt can still proceed. */
   }
   cacheAssetMetadata(assetId, null);
@@ -559,30 +605,35 @@ async function fetchAssetDetails(assetId) {
 /* ------------------------------- routes ------------------------------- */
 
 /** Cek apakah sebuah place bisa accessed, TANPA download isi file. */
-async function probeAsset({ assetId, cookie, placeId }) {
+async function probeAsset({ assetId, cookie, placeId, signal }) {
   try {
     const res = await fetch(`${UPSTREAM}?id=${encodeURIComponent(assetId)}`, {
       headers: { "User-Agent": CLIENT_UA, Cookie: `.ROBLOSECURITY=${cookie}`, ...(placeId ? { "Roblox-Place-Id": placeId } : {}) },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
+        : AbortSignal.timeout(TIMEOUT_MS),
     });
     res.body?.cancel().catch(() => {});
     return { status: res.status, ok: res.ok };
   } catch (err) {
-    return { status: err?.name === "AbortError" ? 504 : 502, ok: false };
+    throwIfAborted(signal);
+    return { status: err?.name === "AbortError" || err?.name === "TimeoutError" ? 504 : 502, ok: false };
   }
 }
 
-async function attemptDownload({ assetId, cookie, placeId }) {
+async function attemptDownload({ assetId, cookie, placeId, signal }) {
+  throwIfAborted(signal);
   try {
-    return await fetchAsset({ assetId, cookie, placeId });
+    return await fetchAsset({ assetId, cookie, placeId, signal });
   } catch (err) {
+    throwIfAborted(signal);
     return {
       ok: false,
-      status: err?.name === "AbortError" ? 504 : 502,
-      message: err?.name === "AbortError"
+      status: err?.name === "AbortError" || err?.name === "TimeoutError" ? 504 : 502,
+      message: err?.name === "AbortError" || err?.name === "TimeoutError"
         ? `Roblox tidak merespons dalam ${TIMEOUT_MS / 1000}s`
         : "Gagal menghubungi Roblox",
-      code: err?.name === "AbortError" ? "TIMEOUT" : "UPSTREAM_UNREACHABLE",
+      code: err?.name === "AbortError" || err?.name === "TimeoutError" ? "TIMEOUT" : "UPSTREAM_UNREACHABLE",
     };
   }
 }
@@ -591,18 +642,19 @@ async function attemptDownload({ assetId, cookie, placeId }) {
  * Probe kandidat secara paralel, lalu verifikasi yang lolos dengan unduhan
  * penuh. Bila unduhan penuh ditolak, lanjutkan ke kandidat berikutnya.
  */
-async function downloadFromPlaces(assetId, cookie, places, batchSize = 10) {
+async function downloadFromPlaces(assetId, cookie, places, batchSize = 10, signal) {
   let lastAttempt = null;
 
   for (let i = 0; i < places.length; i += batchSize) {
+    throwIfAborted(signal);
     const batch = places.slice(i, i + batchSize);
     const results = await Promise.all(
-      batch.map((place) => probeAsset({ assetId, cookie, placeId: place.id }))
+      batch.map((place) => probeAsset({ assetId, cookie, placeId: place.id, signal }))
     );
 
     for (let j = 0; j < batch.length; j++) {
       if (!results[j].ok) continue;
-      const result = await attemptDownload({ assetId, cookie, placeId: batch[j].id });
+      const result = await attemptDownload({ assetId, cookie, placeId: batch[j].id, signal });
       lastAttempt = { placeId: batch[j].id, result };
       lastAttempt.place = batch[j];
       if (result.ok || result.status === 429) return lastAttempt;
@@ -618,12 +670,12 @@ async function downloadFromPlaces(assetId, cookie, places, batchSize = 10) {
   const last = places[places.length - 1];
   return {
     placeId: last.id,
-    result: await attemptDownload({ assetId, cookie, placeId: last.id }),
+    result: await attemptDownload({ assetId, cookie, placeId: last.id, signal }),
     place: last,
   };
 }
 
-async function handleDownload(req, res, cachedAssetDetails = null) {
+async function handleDownload(req, res, cachedAssetDetails = null, signal) {
   let body;
   try {
     body = await readJsonBody(req);
@@ -633,6 +685,7 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
 
   const assetId = sanitizeAssetId(body.assetId);
   if (!assetId) return sendJson(res, 400, { error: "Asset ID tidak valid" });
+  throwIfAborted(signal);
 
   const cookieRaw = body.cookie ?? "";
   const cookie = normalizeCookie(cookieRaw).value;
@@ -648,25 +701,26 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
   }
 
   const started = Date.now();
-  const assetDetails = cachedAssetDetails || await fetchAssetDetails(assetId);
+  const assetDetails = cachedAssetDetails || await fetchAssetDetails(assetId, signal);
+  throwIfAborted(signal);
   let result;
   let usedPlace = explicitPlace;
   let auto = null;
 
   if (explicitPlace) {
-    result = await attemptDownload({ assetId, cookie, placeId: explicitPlace });
+    result = await attemptDownload({ assetId, cookie, placeId: explicitPlace, signal });
   }
 
   // This reader only tries hints supplied by the server; it owns no cross-asset cache.
   if (!result?.ok) {
     if (!explicitPlace && !result?.ok) {
-      result = await attemptDownload({ assetId, cookie, placeId: "" });
+      result = await attemptDownload({ assetId, cookie, placeId: "", signal });
     }
     if (!result?.ok) {
       const hintedPlaces = [...new Set(placeIdHints)]
         .filter((placeId) => placeId !== explicitPlace)
         .map((id) => ({ id }));
-      const hintedDownload = await downloadFromPlaces(assetId, cookie, hintedPlaces);
+      const hintedDownload = await downloadFromPlaces(assetId, cookie, hintedPlaces, 10, signal);
       if (hintedDownload) {
         result = hintedDownload.result;
         result.place = hintedDownload.place;
@@ -678,9 +732,9 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
   // Search every account/group experience visible to the authenticated session,
   // including every place inside each discovered universe.
   if (!result?.ok) {
-    let resolved = await gatherCandidates(assetId, cookie, assetDetails);
-    resolved = await expandUniverseCandidates(resolved, cookie);
-    let downloaded = await downloadFromPlaces(assetId, cookie, resolved.places);
+    let resolved = await gatherCandidates(assetId, cookie, assetDetails, signal);
+    resolved = await expandUniverseCandidates(resolved, cookie, signal);
+    let downloaded = await downloadFromPlaces(assetId, cookie, resolved.places, 10, signal);
     auto = {
       asset: resolved.assetMeta?.name || null,
       assetTypeId: resolved.assetMeta?.assetTypeId ?? null,
@@ -700,9 +754,9 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
       usedPlace = downloaded.placeId;
     }
     if (!result?.ok) {
-      const fallbackPlaces = await gatherPublicFallbackPlaces(resolved, cookie);
+      const fallbackPlaces = await gatherPublicFallbackPlaces(resolved, cookie, signal);
       auto.publicFallbackCandidates = fallbackPlaces.length;
-      downloaded = await downloadFromPlaces(assetId, cookie, fallbackPlaces);
+      downloaded = await downloadFromPlaces(assetId, cookie, fallbackPlaces, 10, signal);
       auto.candidates = resolved.places.length;
       auto.experiences = resolved.universes.length;
       auto.groups = resolved.sources
@@ -814,10 +868,10 @@ async function handleDownload(req, res, cachedAssetDetails = null) {
   res.end(result.buffer);
 }
 
-export async function getAssetMetadataForServerless(assetId) {
+export async function getAssetMetadataForServerless(assetId, { signal } = {}) {
   const normalizedId = sanitizeAssetId(assetId);
   if (!normalizedId) throw new TypeError("Asset ID must contain only digits.");
-  return fetchAssetDetails(normalizedId);
+  return fetchAssetDetails(normalizedId, signal);
 }
 
 export async function downloadAssetForServerless({
@@ -826,6 +880,7 @@ export async function downloadAssetForServerless({
   placeId = "",
   placeIdHints = [],
   assetDetails = null,
+  signal,
 }) {
   const body = Buffer.from(JSON.stringify({ assetId, cookie, placeId, placeIdHints }));
   const chunks = [];
@@ -852,6 +907,6 @@ export async function downloadAssetForServerless({
     },
   };
 
-  await handleDownload(req, res, assetDetails);
+  await handleDownload(req, res, assetDetails, signal);
   return { statusCode, headers, body: Buffer.concat(chunks) };
 }

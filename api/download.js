@@ -5,6 +5,7 @@ const archiver = require('archiver');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { createNeonPlaceCache } = require('../pipeline/neon-place-cache');
+const { isAccessAuthorized } = require('../pipeline/access-token');
 const { getHostname, verifyTurnstileToken } = require('./turnstile');
 
 const MAX_ASSETS = 1000;
@@ -53,7 +54,7 @@ function parseIds(value, maxAssets) {
         const id = typeof entry === 'number' && Number.isSafeInteger(entry)
             ? String(entry)
             : typeof entry === 'string' ? entry.trim() : '';
-        if (!/^\d{1,30}$/.test(id)) return null;
+        if (!/^\d{1,20}$/.test(id)) return null;
         if (!seen.has(id)) {
             seen.add(id);
             ids.push(id);
@@ -65,7 +66,7 @@ function parseIds(value, maxAssets) {
 function parseHints(value) {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.length > MAX_CLIENT_PLACE_HINTS
-        || value.some((id) => typeof id !== 'string' || !/^\d{1,30}$/.test(id))) return null;
+        || value.some((id) => typeof id !== 'string' || !/^\d{1,20}$/.test(id))) return null;
     return [...new Set(value)];
 }
 
@@ -250,6 +251,7 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
 function createDownloadHandler({
     serverApiKey = process.env.SPOOFER_API_KEY || '',
     turnstileSecret = process.env.TURNSTILE_SECRET_KEY || '',
+    verifyAccess = isAccessAuthorized,
     placeCache = null,
     consumeRateLimit = consumeLocalRateLimit,
     verifyTurnstile = verifyTurnstileToken,
@@ -269,9 +271,9 @@ function createDownloadHandler({
     });
     const resolveAssetMetadata = getAssetMetadata || (processAsset
         ? async () => null
-        : async (assetId) => {
+        : async (assetId, options) => {
             const reader = await loadAssetReader();
-            return reader.getAssetMetadataForServerless(assetId);
+            return reader.getAssetMetadataForServerless(assetId, options);
         });
 
     return async function download(req, res) {
@@ -281,6 +283,11 @@ function createDownloadHandler({
             return sendJson(res, 405, { error: 'Method not allowed.' });
         }
         if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Browser origin is not allowed.' });
+        if (!verifyAccess(req)) {
+            return sendJson(res, 401, { error: 'Enter a valid dashboard access key to continue.' }, {
+                'www-authenticate': 'Bearer',
+            });
+        }
         if (!serverApiKey) return sendJson(res, 503, { error: 'SPOOFER_API_KEY is not configured.' });
         if (!turnstileSecret) return sendJson(res, 503, { error: 'TURNSTILE_SECRET_KEY is not configured.' });
         if (!placeCache) return sendJson(res, 503, { error: 'DATABASE_URL is not configured.' });
@@ -313,7 +320,7 @@ function createDownloadHandler({
         if (!placeIdHints) return sendJson(res, 400, { error: 'placeIdHints must contain at most 10 numeric string IDs.' });
         const placeId = body.placeId === undefined || body.placeId === ''
             ? ''
-            : typeof body.placeId === 'string' && /^\d{1,30}$/.test(body.placeId) ? body.placeId : null;
+            : typeof body.placeId === 'string' && /^\d{1,20}$/.test(body.placeId) ? body.placeId : null;
         if (placeId === null) return sendJson(res, 400, { error: 'placeId must be a numeric string.' });
         const cookie = req.headers['x-roblox-cookie'];
         if (typeof cookie !== 'string' || !cookie.trim() || cookie.length > MAX_COOKIE_LENGTH || /[\r\n]/.test(cookie)) {
@@ -340,16 +347,25 @@ function createDownloadHandler({
             return sendJson(res, 503, { error: 'Security check is temporarily unavailable.' });
         }
 
+        const operationController = new AbortController();
+        res.once?.('close', () => {
+            if (!res.writableFinished && !operationController.signal.aborted) {
+                operationController.abort(new DOMException('Client disconnected during download.', 'AbortError'));
+            }
+        });
+        const operationSignal = operationController.signal;
         let downloaded;
         let totalBytes = 0;
         let cacheStatus = 'not-applicable';
         let recentHints;
         const learnedPlaceHints = [];
         const downloadAsset = async (assetId, enforceTotalSize = false) => {
+            if (operationSignal.aborted) throw operationSignal.reason;
             const [assetMetadata, sharedHints] = await Promise.all([
-                resolveAssetMetadata(assetId),
+                resolveAssetMetadata(assetId, { signal: operationSignal }),
                 placeCache.getPlaceHints(assetId),
             ]);
+            if (operationSignal.aborted) throw operationSignal.reason;
             const creator = assetMetadata?.creator;
             const creatorType = creator?.type;
             const creatorId = creatorType === 'Group'
@@ -371,8 +387,10 @@ function createDownloadHandler({
                 cookie,
                 placeId: assetIds.length === 1 ? placeId : '',
                 placeIdHints: combinedHints,
+                signal: operationSignal,
                 ...(assetMetadata ? { assetDetails: assetMetadata } : {}),
             });
+            if (operationSignal.aborted) throw operationSignal.reason;
             if (result.statusCode < 200 || result.statusCode >= 300) {
                 throw new DownloadResponseError(result.statusCode, result.body, result.headers);
             }
@@ -384,7 +402,7 @@ function createDownloadHandler({
             }
             if (enforceTotalSize) totalBytes += result.body.length;
             const resolvedPlace = result.headers['x-place-id'] || '';
-            if (resolvedPlace && /^\d{1,30}$/.test(resolvedPlace)) {
+            if (resolvedPlace && /^\d{1,20}$/.test(resolvedPlace)) {
                 learnedPlaceHints.unshift(resolvedPlace);
                 learnedPlaceHints.splice(MAX_CACHED_PLACE_HINTS_PER_REQUEST);
                 try {
@@ -401,6 +419,7 @@ function createDownloadHandler({
                     await placeCache.rememberPlace(assetId, resolvedPlace, creators);
                     if (cacheStatus !== 'write-failed') cacheStatus = 'saved';
                 } catch (error) {
+                    if (operationSignal.aborted) throw operationSignal.reason;
                     cacheStatus = 'write-failed';
                     logger.error('[vercel-spoofer] Neon Place ID cache write failed:', error.message);
                 }
@@ -424,6 +443,7 @@ function createDownloadHandler({
                         logger,
                     );
                 } catch (error) {
+                    if (operationSignal.aborted) return;
                     if (!res.headersSent) {
                         return sendJson(res, 500, { error: 'Could not stream the individual asset files.' });
                     }
@@ -438,6 +458,10 @@ function createDownloadHandler({
                 (assetId) => downloadAsset(assetId, true),
             );
         } catch (error) {
+            if (operationSignal.aborted || res.destroyed) {
+                logger.info('[vercel-spoofer] Download cancelled after the client disconnected.');
+                return;
+            }
             if (error instanceof DownloadResponseError) {
                 if (error.jsonPayload) return sendJson(res, error.statusCode, error.jsonPayload);
                 res.writeHead(error.statusCode, {

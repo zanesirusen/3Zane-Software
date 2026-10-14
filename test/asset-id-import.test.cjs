@@ -50,6 +50,27 @@ test('supports JSON entries and keeps long numeric IDs as strings', () => {
     ]);
 });
 
+test('reads nested JSON fields, CSV-style named IDs, and Roblox URLs', () => {
+    assert.deepEqual(extractRobloxAssetIds(JSON.stringify({
+        tracks: [{ details: { soundId: 'rbxassetid://116728184345202', duration: 30 } }],
+    })), ['116728184345202']);
+    assert.deepEqual(extractRobloxAssetIds('"Main theme", 123456789\nhttps://www.roblox.com/library/987654321'), [
+        '123456789',
+        '987654321',
+    ]);
+});
+
+test('reads XML and Luau asset fields without collecting unrelated numbers', () => {
+    assert.deepEqual(extractRobloxAssetIds(`
+        <Item><Properties><Content name="SoundId"><url>rbxassetid://116728184345202</url></Content></Properties></Item>
+        local delay = 5
+    `), ['116728184345202']);
+    assert.deepEqual(extractRobloxAssetIds('local item = { AnimationId = "rbxassetid://456789", Speed = 0.5 }'), [
+        '456789',
+    ]);
+});
+
 test('does not interpret ordinary Lua numbers as asset IDs', () => {
     assert.deepEqual(extractRobloxAssetIds('local delay = 5\nprint(delay)\nreturn game:GetService("Workspace")'), []);
+    assert.deepEqual(extractRobloxAssetIds('local id = 2024\nprint(id)'), []);
 });

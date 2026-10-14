@@ -7,8 +7,23 @@ Vercel-hosted downloader for Roblox assets that the requesting account is author
 1. Import this project into Vercel and set the project root to this folder.
 2. Create a Neon Postgres project and add its pooled connection string to Vercel as the `DATABASE_URL` **Secret** environment variable. The application creates its Place ID hint table and index automatically on its first download request.
 3. Create a Cloudflare Turnstile widget for the site's domain.
-4. Add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` as Vercel environment variables. The site key is public; keep the secret key server-side. Also set `SPOOFER_API_KEY` as a long, random Vercel environment variable for the existing server configuration check.
+4. Add `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` as Vercel environment variables. The site key is public; keep the secret key server-side. Also add `DASHBOARD_ACCESS_KEY` as the access key users enter and `DASHBOARD_TOKEN_SECRET` as a random secret of at least 32 bytes; keep both as Vercel Secrets. Generate the token secret with `openssl rand -hex 32`. Set `SPOOFER_API_KEY` as a long, random Vercel Secret for the existing server configuration check.
 5. Deploy and open the Vercel URL.
+
+Required Vercel environment variables:
+
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | Neon Postgres connection string; rotate the Neon password if the old connection string has been shared. |
+| `TURNSTILE_SITE_KEY` | Public site key from the Cloudflare Turnstile widget configured for the production domain. |
+| `TURNSTILE_SECRET_KEY` | Secret key from that same Turnstile widget. |
+| `SPOOFER_API_KEY` | A random server-side configuration key; generate a fresh value beginning with `3Zane_`. |
+| `DASHBOARD_ACCESS_KEY` | The key users enter in the dashboard. It must exactly match the intended key. |
+| `DASHBOARD_TOKEN_SECRET` | Random secret of at least 32 bytes; generate with `openssl rand -hex 32`. |
+
+Add all six values to the Vercel Production environment (and Preview/Development only if those deployments are used), then redeploy. `TURNSTILE_SITE_KEY` is the only public value; store the other five as secrets. Vercel's built-in variables such as `VERCEL_URL` do not need to be created manually.
+
+The dashboard requires a valid access key before showing the application. `/api/access` exchanges the key for a signed 12-hour session, and both metadata inspection and downloads reject requests without a valid session. The access key and token-signing secret are never included in the site bundle. Access verification is rate-limited per IP and warm function instance; Vercel function restarts reset the in-memory limiter. Save these environment values before deleting or recreating the Vercel project; deleting the Vercel project does not require deleting the separate Neon or Cloudflare projects.
 
 Neon stores up to ten successful Place ID hints per asset, up to 100 hints per verified asset creator/community, and a shared list of the 500 most recently successful Place IDs. The downloader tries up to 50 cached hints per asset request. Creator/community hints are looked up from Roblox asset metadata and from the discovered experience that actually worked. These are search hints, not authorization: Roblox still checks each request against the supplied cookie. File bytes and Roblox cookies are never written to Neon or disk. The result is held temporarily in Vercel Function memory and sent in the download response. The browser receives the download through the Vercel endpoint; it is not a direct Roblox-to-browser upstream connection.
 
@@ -16,7 +31,7 @@ When cached hints and the authenticated account/group discovery do not work, the
 
 A cached Place ID is only a search hint, not authorization. Roblox still checks every request using the cookie supplied for that request. Use only assets your account is allowed to access. The cookie is sent to this function and Roblox but is not logged or persisted by the application.
 
-`SPOOFER_API_KEY` is read only by the server as a deployment configuration check; it is not a Roblox credential and is never sent to the browser or Roblox. It does **not** authenticate or restrict calls to either API route. `/api/download` requires a valid, one-time Cloudflare Turnstile token for the configured hostname and `asset_download` action, verified server-side with `TURNSTILE_SECRET_KEY`, before it processes the Roblox request. This adds bot friction; it is not user authentication and cannot make a public endpoint impossible to discover or call. The page remains public and anyone can inspect public asset metadata at `/api/inspect`. Downloading also requires a Roblox cookie supplied by that caller, and Roblox decides which assets that account can access.
+`SPOOFER_API_KEY` is read only by the server as a deployment configuration check; it is not a Roblox credential and is never sent to the browser or Roblox. Dashboard sessions gate both metadata inspection and downloads. `/api/download` additionally requires a valid, one-time Cloudflare Turnstile token for the configured hostname and `asset_download` action, verified server-side with `TURNSTILE_SECRET_KEY`, before it processes the Roblox request. Downloading also requires a Roblox cookie supplied by that caller, and Roblox decides which assets that account can access.
 
 The request limit allows up to 200 requests per minute per IP and per warm function instance. It is best-effort: its counters live in function memory, reset when Vercel recycles an instance, and are not shared between separate Vercel instances. It therefore cannot guarantee a global 200-request quota across all users and instances. Turnstile protects downloads from simple automated requests, while the in-memory limit is only a secondary safeguard.
 
@@ -27,6 +42,7 @@ The web page first calls `POST /api/inspect` to retrieve actual Roblox asset nam
 `POST /api/download`
 
 ```http
+Authorization: Bearer <dashboard access token>
 X-Roblox-Cookie: <your .ROBLOSECURITY value>
 Content-Type: application/json
 ```
@@ -40,14 +56,14 @@ Content-Type: application/json
 }
 ```
 
-The endpoint accepts at most 1,000 distinct numeric asset IDs and up to ten optional Place ID hints. Duplicate asset IDs are removed automatically. The web and desktop clients can import IDs from TXT, Lua, and Luau files. Lua asset fields such as `SoundId` are recognized without treating unrelated numbers (such as playback speed or image IDs beside a sound ID) as requested assets. Imported file contents are appended to the existing input, which remains editable; duplicate IDs are removed when counting and submitting. One asset is returned as a file. The web and desktop clients request multiple assets using `responseFormat: "individual"`; the server streams each separate file in input order and the clients save each file as it arrives, keeping aggregate downloads out of a single server/client buffer. Up to four asset downloads run concurrently. Clients that omit this option retain the legacy ZIP response, which remains capped at 128 MiB total. Each asset is capped at 64 MiB. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
+The endpoint accepts at most 1,000 distinct numeric asset IDs of up to 20 digits each and up to ten optional Place ID hints. Duplicate asset IDs are removed automatically. The web and desktop clients can scan text files of any extension, including TXT, Lua/Luau, JSON, CSV, and XML, for numeric IDs, Roblox asset URLs, and recognized named asset fields. Binary files are not parsed. Lua asset fields such as `SoundId` are recognized without treating unrelated values such as playback speed or a local variable named `id` as asset IDs. Roblox metadata is queried for every ID; an unavailable metadata response is explicitly shown as unconfirmed, and Roblox's response during download is the final validation. Imported contents are appended to the existing input, which remains editable; duplicate IDs are removed when counting and submitting. One asset is returned as a file. The web and desktop clients request multiple assets using `responseFormat: "individual"`; the server streams each separate file in input order and the clients save each file as it arrives, keeping aggregate downloads out of a single server/client buffer. Up to four asset downloads run concurrently. Clients that omit this option retain the legacy ZIP response, which remains capped at 128 MiB total. Each asset is capped at 64 MiB. Function execution, including sending the response, is limited by Vercel's configured maximum duration.
 
 ## Windows desktop app
 
-The website uses the browser's folder picker, which intentionally does not expose the full Windows path. The Windows desktop app can display the selected full path and save the downloaded file directly to that folder.
+The browser defaults to the browser's configured Downloads location; browser security does not reveal its full path. The Windows desktop app defaults to the user's Windows Downloads folder, displays its full path, and saves files there unless another folder is selected. The dashboard also lets users cancel an active process or clear all inputs and results.
 
 - Run the app locally during development with `npm run desktop`.
-- Build the Windows x64 NSIS installer and portable executable with `npm run desktop:package`; artifacts are written to `dist-desktop`.
+- Build the Windows x64 NSIS installer and portable executable with `npm run desktop:package`; artifacts are written to `dist-desktop`. The setup wizard includes a welcome page, an "I Agree" installation-agreement step, an installation-directory step, and branded completion pages. The uninstaller has its own branded wizard and success message.
 - The desktop app loads the production website at `https://3zane.vercel.app/` for metadata inspection, Turnstile verification, and downloads. The Roblox cookie is sent only to the download endpoint. The selected folder path and downloaded file bytes are handled by the desktop app on the user's computer and are not sent to the server.
 - Source code and releases are in the [GitHub repository](https://github.com/zanesirusen/3Zane-API-Spoofer). After a push to `main`, GitHub Actions builds an NSIS installer and portable EXE/ZIP and publishes the installer update feed and artifacts to the [latest Windows release](https://github.com/zanesirusen/3Zane-API-Spoofer/releases/tag/desktop-latest). Install `3Zane-Asset-Downloader-Setup.exe` once to enable automatic update checks at startup; downloaded updates install when the app is closed. Existing installations using the previous update endpoint must be reinstalled once to switch to GitHub Releases. Portable ZIP users must download each new ZIP manually. The ZIP includes brief Indonesian instructions.
 - The desktop app first displays a separate native startup window with clear connection and loading stages while it connects to the production website. It opens the dashboard only after the page is ready and the startup animation has been visible for at least 4.5 seconds.

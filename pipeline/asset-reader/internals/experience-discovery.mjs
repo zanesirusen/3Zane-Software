@@ -2,7 +2,7 @@ const CLIENT_UA = "Roblox/WinInet";
 const LOOKUP_TIMEOUT = 8000;
 const ACCESS_FILTERS = ["1", "2", "3"];
 
-async function fetchJson(fetchImpl, url, cookie) {
+async function fetchJson(fetchImpl, url, cookie, signal) {
   const headers = {
     "User-Agent": CLIENT_UA,
     Accept: "application/json",
@@ -10,7 +10,9 @@ async function fetchJson(fetchImpl, url, cookie) {
   };
   const response = await fetchImpl(url, {
     headers,
-    signal: AbortSignal.timeout(LOOKUP_TIMEOUT),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(LOOKUP_TIMEOUT)])
+      : AbortSignal.timeout(LOOKUP_TIMEOUT),
   });
   if (!response.ok) return null;
   return response.json().catch(() => null);
@@ -21,7 +23,7 @@ export async function creatorGames(
   creatorId,
   cookie,
   fetchImpl = fetch,
-  { accessFilters = ACCESS_FILTERS, includeCookie = true, maxPages = Infinity } = {},
+  { accessFilters = ACCESS_FILTERS, includeCookie = true, maxPages = Infinity, signal } = {},
 ) {
   const kind = creatorType === "Group" ? "groups" : "users";
   const out = [];
@@ -41,8 +43,9 @@ export async function creatorGames(
 
       let data;
       try {
-        data = await fetchJson(fetchImpl, url, includeCookie ? cookie : "");
+        data = await fetchJson(fetchImpl, url, includeCookie ? cookie : "", signal);
       } catch {
+        if (signal?.aborted) throw signal.reason;
         break;
       }
       if (!data) break;
@@ -68,15 +71,17 @@ export async function creatorGames(
   return out;
 }
 
-export async function universePlaces(universeId, cookie, fetchImpl = fetch) {
+export async function universePlaces(universeId, cookie, fetchImpl = fetch, signal) {
   try {
     const data = await fetchJson(
       fetchImpl,
       `https://develop.roblox.com/v1/universes/${universeId}/places`,
       cookie,
+      signal,
     );
     return (data?.data || []).map((place) => ({ id: String(place.id), name: place.name || "" }));
   } catch {
+    if (signal?.aborted) throw signal.reason;
     return [];
   }
 }

@@ -62,6 +62,7 @@ function createHandler(options = {}) {
     return createDownloadHandler({
         serverApiKey: 'secret',
         turnstileSecret: 'turnstile-secret',
+        verifyAccess: () => true,
         verifyTurnstile: async () => ({
             success: true,
             action: 'asset_download',
@@ -99,6 +100,7 @@ function parseIndividualAssetStream(buffer) {
 test('validates serverless asset IDs and Place ID hints', () => {
     assert.deepEqual(parseIds(['123', '123'], 5), ['123']);
     assert.equal(parseIds(['12x'], 5), null);
+    assert.equal(parseIds(['123456789012345678901'], 5), null);
     assert.equal(parseIds(['1', '2'], 1), null);
     const maxIds = Array.from({ length: 1000 }, (_, index) => String(index + 1));
     assert.equal(parseIds(maxIds, 1000).length, 1000);
@@ -298,12 +300,15 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
     assert.equal(response.statusCode, 200);
     assert.equal(response.body().toString(), 'authorized asset bytes');
     assert.equal(response.headers['x-place-cache'], 'saved');
-    assert.deepEqual(calls[0], ['download', {
+    const { signal, ...downloadInput } = calls[0][1];
+    assert.equal(calls[0][0], 'download');
+    assert.ok(signal instanceof AbortSignal);
+    assert.deepEqual(downloadInput, {
         assetId: '12345',
         cookie: 'my-session-cookie',
         placeId: '',
         placeIdHints: ['54321', '67890'],
-    }]);
+    });
     assert.deepEqual(calls[1], ['remember', '12345', '67890']);
 });
 
@@ -490,6 +495,50 @@ test('requires a Turnstile token before processing a download', async () => {
 
     assert.equal(response.statusCode, 400);
     assert.match(response.body().toString(), /security check/);
+});
+
+test('rejects download requests without a valid dashboard access session', async () => {
+    let downloadCalled = false;
+    const handler = createHandler({
+        verifyAccess: () => false,
+        processAsset: async () => {
+            downloadCalled = true;
+            return { statusCode: 200, headers: {}, body: Buffer.from('asset') };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response);
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(response.headers['www-authenticate'], 'Bearer');
+    assert.equal(downloadCalled, false);
+});
+
+test('cancels asset processing when the client disconnects', async () => {
+    let operationSignal;
+    let startedResolve;
+    const started = new Promise((resolve) => { startedResolve = resolve; });
+    const handler = createHandler({
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        logger: { error() {}, info() {} },
+        processAsset: ({ signal }) => new Promise((_resolve, reject) => {
+            operationSignal = signal;
+            startedResolve();
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    });
+    const response = createResponse();
+    const pending = handler(createRequest(), response);
+
+    await started;
+    response.destroy();
+    await pending;
+
+    assert.equal(operationSignal.aborted, true);
 });
 
 test('requires the Turnstile secret to be configured on the server', async () => {

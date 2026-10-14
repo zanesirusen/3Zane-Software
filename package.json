@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Vercel-hosted Roblox asset downloader with a Windows desktop app",
+  "author": "3Zane",
   "main": "electron/main.cjs",
   "engines": {
     "node": "24.x"
@@ -61,8 +62,14 @@
     },
     "nsis": {
     "artifactName": "3Zane-Asset-Downloader-Setup.${ext}",
-    "oneClick": true,
+    "oneClick": false,
     "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "license": "installer-license.txt",
+    "uninstallDisplayName": "3Zane Asset Downloader",
+    "installerIcon": "electron/3Zane.ico",
+    "uninstallerIcon": "electron/3Zane.ico",
+    "include": "build/installer.nsh",
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true
     },

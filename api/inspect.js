@@ -1,17 +1,19 @@
 'use strict';
 
 const { consumeLocalRateLimit } = require('./download');
+const { isAccessAuthorized } = require('../pipeline/access-token');
 
 const MAX_ASSETS = 1000;
 const METADATA_CONCURRENCY = 12;
 
-function sendJson(res, status, body) {
+function sendJson(res, status, body, extraHeaders = {}) {
     const payload = Buffer.from(JSON.stringify(body));
     res.writeHead(status, {
         'content-type': 'application/json; charset=utf-8',
         'content-length': payload.length,
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
+        ...extraHeaders,
     });
     res.end(payload);
 }
@@ -32,7 +34,7 @@ function validIds(value) {
     const seen = new Set();
     for (const id of value) {
         const normalized = typeof id === 'string' ? id.trim() : '';
-        if (!/^\d{1,30}$/.test(normalized)) return null;
+        if (!/^\d{1,20}$/.test(normalized)) return null;
         if (!seen.has(normalized)) {
             seen.add(normalized);
             ids.push(normalized);
@@ -41,16 +43,17 @@ function validIds(value) {
     return ids.length ? ids : null;
 }
 
-async function inspectIds(ids, getAssetMetadata) {
+async function inspectIds(ids, getAssetMetadata, signal) {
     const assets = new Array(ids.length);
     let nextIndex = 0;
     const worker = async () => {
         while (nextIndex < ids.length) {
+            if (signal?.aborted) throw signal.reason;
             const index = nextIndex;
             nextIndex += 1;
             assets[index] = {
                 assetId: ids[index],
-                metadata: await getAssetMetadata(ids[index]),
+                metadata: await getAssetMetadata(ids[index], { signal }),
             };
         }
     };
@@ -61,6 +64,7 @@ async function inspectIds(ids, getAssetMetadata) {
 function createInspectHandler({
     getAssetMetadata,
     consumeRateLimit = consumeLocalRateLimit,
+    verifyAccess = isAccessAuthorized,
     logger = console,
 } = {}) {
     return async function inspect(req, res) {
@@ -70,6 +74,11 @@ function createInspectHandler({
             return sendJson(res, 405, { error: 'Method not allowed.' });
         }
         if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Browser origin is not allowed.' });
+        if (!verifyAccess(req)) {
+            return sendJson(res, 401, { error: 'Enter a valid dashboard access key to continue.' }, {
+                'www-authenticate': 'Bearer',
+            });
+        }
         const ip = req.headers['x-real-ip']
             || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
             || req.socket?.remoteAddress
@@ -93,10 +102,20 @@ function createInspectHandler({
             return sendJson(res, 503, { error: 'Metadata inspection is not configured.' });
         }
 
+        const operationController = new AbortController();
+        res.once?.('close', () => {
+            if (!res.writableFinished && !operationController.signal.aborted) {
+                operationController.abort(new DOMException('Client disconnected during metadata inspection.', 'AbortError'));
+            }
+        });
         try {
-            const assets = await inspectIds(ids, getAssetMetadata);
+            const assets = await inspectIds(ids, getAssetMetadata, operationController.signal);
             return sendJson(res, 200, { assets });
         } catch (error) {
+            if (operationController.signal.aborted || res.destroyed) {
+                logger.info('[vercel-spoofer] Metadata inspection cancelled after the client disconnected.');
+                return;
+            }
             logger.error('[vercel-spoofer] Metadata inspection failed:', error.message);
             return sendJson(res, 502, { error: 'Roblox asset metadata could not be read.' });
         }
@@ -107,9 +126,9 @@ let defaultHandler;
 module.exports = async function inspectRobloxAssets(req, res) {
     if (!defaultHandler) {
         defaultHandler = createInspectHandler({
-            getAssetMetadata: async (assetId) => {
+            getAssetMetadata: async (assetId, options) => {
                 const reader = await import('../pipeline/asset-reader/service.mjs');
-                return reader.getAssetMetadataForServerless(assetId);
+                return reader.getAssetMetadataForServerless(assetId, options);
             },
             logger: console,
         });

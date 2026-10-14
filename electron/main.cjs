@@ -11,7 +11,7 @@ const MIN_SPLASH_DURATION_MS = 4500;
 let mainWindow;
 let splashWindow;
 let dashboardReady;
-let downloadFolderPath;
+let downloadFolderPath = null;
 let startupTime;
 let splashStatus = { step: 0, message: 'Menyiapkan aplikasi…' };
 
@@ -58,6 +58,11 @@ ipcMain.handle('select-download-folder', async (event) => {
     return { path: downloadFolderPath };
 });
 
+ipcMain.handle('get-download-folder', (event) => {
+    requireTrustedSender(event);
+    return { path: downloadFolderPath };
+});
+
 ipcMain.handle('save-download', async (event, filename, bytes) => {
     requireTrustedSender(event);
     if (!downloadFolderPath) {
@@ -67,6 +72,7 @@ ipcMain.handle('save-download', async (event, filename, bytes) => {
 });
 
 function createWindow() {
+    downloadFolderPath ||= app.getPath('downloads');
     mainWindow = new BrowserWindow({
         width: 1100,
         height: 760,
@@ -178,6 +184,7 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     nativeTheme.themeSource = 'dark';
     app.setAppUserModelId('com.zane.assetdownloader');
+    downloadFolderPath = app.getPath('downloads');
     checkForAppUpdates();
     startupTime = Date.now();
     createWindow();

@@ -1,0 +1,11 @@
+3Zane Asset Downloader - Installation Agreement
+
+By selecting "I Agree" and installing this application, you acknowledge:
+
+1. Use this application only with Roblox assets and accounts you are authorized to access.
+2. You are responsible for complying with Roblox terms, applicable laws, and the permissions attached to each asset.
+3. Your Roblox session cookie is sent to Roblox through the configured 3Zane service to perform a download. Keep it private and revoke it if it is exposed.
+4. The application is provided as-is. The maintainers are not responsible for unauthorized use, loss of data, or service availability.
+5. You may uninstall the application at any time using its Windows uninstall entry.
+
+If you do not agree, select "I Do Not Agree" to cancel installation.

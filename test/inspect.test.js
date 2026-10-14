@@ -30,6 +30,7 @@ test('validates up to one thousand distinct numeric asset IDs', () => {
     assert.deepEqual(validIds(['123', '123', '456']), ['123', '456']);
     assert.equal(validIds([]), null);
     assert.equal(validIds(['123x']), null);
+    assert.equal(validIds(['123456789012345678901']), null);
     const maxIds = Array.from({ length: 1000 }, (_, index) => String(index + 1));
     assert.equal(validIds(maxIds).length, 1000);
     assert.equal(validIds([...maxIds, '1001']), null);
@@ -63,6 +64,7 @@ test('returns actual Roblox metadata without accepting or requiring a cookie', a
                 creator: { id: '42', targetId: '42', type: 'User', name: 'Creator' },
             };
         },
+        verifyAccess: () => true,
         consumeRateLimit: async () => ({ allowed: true }),
         logger: { error() {} },
     });
@@ -92,6 +94,7 @@ test('rejects invalid IDs before requesting Roblox metadata', async () => {
     let called = false;
     const handler = createInspectHandler({
         getAssetMetadata: async () => { called = true; },
+        verifyAccess: () => true,
         consumeRateLimit: async () => ({ allowed: true }),
         logger: { error() {} },
     });
@@ -111,6 +114,7 @@ test('rejects non-POST and cross-origin requests', async () => {
     let rateLimitCalled = false;
     const handler = createInspectHandler({
         getAssetMetadata: async () => null,
+        verifyAccess: () => true,
         consumeRateLimit: async () => { rateLimitCalled = true; return { allowed: true }; },
         logger: { error() {} },
     });
@@ -131,6 +135,7 @@ test('rejects non-POST and cross-origin requests', async () => {
 test('returns an explicit response when metadata requests are rate limited', async () => {
     const handler = createInspectHandler({
         getAssetMetadata: async () => null,
+        verifyAccess: () => true,
         consumeRateLimit: async () => ({ allowed: false }),
         logger: { error() {} },
     });
@@ -144,6 +149,7 @@ test('returns an explicit response when metadata requests are rate limited', asy
 test('reports metadata upstream failures rather than fabricating inspection results', async () => {
     const handler = createInspectHandler({
         getAssetMetadata: async () => { throw new Error('upstream unavailable'); },
+        verifyAccess: () => true,
         consumeRateLimit: async () => ({ allowed: true }),
         logger: { error() {} },
     });
@@ -157,4 +163,52 @@ test('reports metadata upstream failures rather than fabricating inspection resu
 
     assert.equal(response.statusCode, 502);
     assert.match(response.body().error, /metadata could not be read/);
+});
+
+test('rejects metadata inspection without a valid dashboard access session', async () => {
+    let metadataCalled = false;
+    const handler = createInspectHandler({
+        getAssetMetadata: async () => { metadataCalled = true; return null; },
+        consumeRateLimit: async () => ({ allowed: true }),
+        logger: { error() {} },
+    });
+    const response = createResponse();
+
+    await handler({
+        method: 'POST',
+        headers: {},
+        body: { assetIds: ['12345'] },
+    }, response);
+
+    assert.equal(response.statusCode, 401);
+    assert.equal(response.headers['www-authenticate'], 'Bearer');
+    assert.equal(metadataCalled, false);
+});
+
+test('cancels metadata inspection when the client disconnects', async () => {
+    let operationSignal;
+    let startedResolve;
+    const started = new Promise((resolve) => { startedResolve = resolve; });
+    const handler = createInspectHandler({
+        getAssetMetadata: (_assetId, { signal }) => new Promise((_resolve, reject) => {
+            operationSignal = signal;
+            startedResolve();
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+        verifyAccess: () => true,
+        consumeRateLimit: async () => ({ allowed: true }),
+        logger: { error() {}, info() {} },
+    });
+    const response = createResponse();
+    const pending = handler({
+        method: 'POST',
+        headers: {},
+        body: { assetIds: ['12345'] },
+    }, response);
+
+    await started;
+    response.destroy();
+    await pending;
+
+    assert.equal(operationSignal.aborted, true);
 });

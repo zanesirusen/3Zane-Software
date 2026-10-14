@@ -2,6 +2,8 @@
 
 const form = document.querySelector('#download-form');
 const button = document.querySelector('#submit');
+const cancelButton = document.querySelector('#cancel-process');
+const clearAllButton = document.querySelector('#clear-all');
 const results = document.querySelector('#results');
 const assetList = document.querySelector('#asset-list');
 const resultCount = document.querySelector('#result-count');
@@ -16,6 +18,10 @@ const folderPath = document.querySelector('#folder-path');
 const assetInput = document.querySelector('#asset-ids');
 const assetIdCount = document.querySelector('#asset-id-count');
 const assetFileInput = document.querySelector('#asset-file-input');
+const accessForm = document.querySelector('#access-form');
+const accessKeyInput = document.querySelector('#access-key');
+const accessSubmit = document.querySelector('#access-submit');
+const accessError = document.querySelector('#access-error');
 const desktopBridge = window.zaneDesktop;
 const assetIdParser = window.zaneAssetIdImport;
 const MAX_ASSET_IDS = 1000;
@@ -24,8 +30,75 @@ const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
+let activeOperationController = null;
+let clearAfterCancel = false;
+let accessToken = sessionStorage.getItem('3zane-access-token') || '';
 
 if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
+
+function grantDashboardAccess(token) {
+    accessToken = token;
+    sessionStorage.setItem('3zane-access-token', token);
+    document.body.classList.add('access-granted');
+    accessError.textContent = '';
+}
+
+function lockDashboard(message) {
+    accessToken = '';
+    sessionStorage.removeItem('3zane-access-token');
+    document.body.classList.remove('access-granted');
+    accessError.textContent = message;
+    accessKeyInput.value = '';
+    accessKeyInput.focus();
+}
+
+async function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
+    const response = await fetch(url, { ...options, headers });
+    if (response.status === 401 && response.headers.get('www-authenticate') === 'Bearer') {
+        lockDashboard('Your access session expired. Enter your access key again.');
+        activeOperationController?.abort(new DOMException('Dashboard access expired.', 'AbortError'));
+    }
+    return response;
+}
+
+async function restoreAccessSession() {
+    if (!accessToken) return;
+    try {
+        const response = await apiFetch('/api/access', { cache: 'no-store' });
+        if (response.ok) grantDashboardAccess(accessToken);
+        else lockDashboard('Enter your access key to continue.');
+    } catch {
+        lockDashboard('Could not verify the saved session. Enter your access key to retry.');
+    }
+}
+
+accessForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    accessSubmit.disabled = true;
+    accessError.textContent = 'Verifying access key…';
+    try {
+        const response = await fetch('/api/access', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ key: accessKeyInput.value }),
+            cache: 'no-store',
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || typeof result?.accessToken !== 'string') {
+            throw new Error(result?.error || `Access verification failed (HTTP ${response.status}).`);
+        }
+        accessKeyInput.value = '';
+        grantDashboardAccess(result.accessToken);
+    } catch (error) {
+        accessError.textContent = error instanceof Error ? error.message : 'Could not verify the access key.';
+    } finally {
+        accessSubmit.disabled = false;
+    }
+});
+
+void restoreAccessSession();
 
 if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
@@ -116,6 +189,54 @@ async function saveBlob(blob, filename) {
 
 function setLoading(isLoading) {
     status.dataset.loading = String(isLoading);
+    cancelButton.hidden = !isLoading;
+    cancelButton.disabled = false;
+}
+
+cancelButton.addEventListener('click', () => {
+    if (!activeOperationController || activeOperationController.signal.aborted) return;
+    activeOperationController.abort(new DOMException('Process cancelled by user.', 'AbortError'));
+    cancelButton.disabled = true;
+    status.textContent = 'Stopping the current process…';
+    logEvent('Cancellation requested; stopping the current request.', 'error');
+});
+
+clearAllButton.addEventListener('click', () => {
+    clearAfterCancel = true;
+    if (activeOperationController && !activeOperationController.signal.aborted) {
+        activeOperationController.abort(new DOMException('Process cancelled by Clear all.', 'AbortError'));
+    }
+    form.reset();
+    folderPath.value = desktopBridge
+        ? downloadFolderPath || 'Loading default Downloads folder…'
+        : "Browser's Downloads folder";
+    assetList.replaceChildren();
+    logList.replaceChildren();
+    results.classList.remove('visible');
+    resultCount.textContent = '';
+    meter.classList.remove('visible', 'indeterminate');
+    meterFill.style.width = '0%';
+    status.textContent = 'All inputs and results cleared.';
+    folderStatus.textContent = desktopBridge
+        ? 'Files will be saved to the default Downloads folder or the folder you choose.'
+        : "Files will be saved to your browser's configured Downloads folder unless you choose another folder.";
+    assetFileInput.value = '';
+    updateAssetIdCount();
+});
+
+if (desktopBridge) {
+    folderPath.value = 'Loading default Downloads folder…';
+    void desktopBridge.getDownloadFolder().then(({ path }) => {
+        downloadFolderPath = path;
+        folderPath.value = path;
+        folderStatus.textContent = `Files will be saved to ${path}. Use Browse Files to choose another folder.`;
+    }).catch((error) => {
+        folderPath.value = '';
+        folderStatus.textContent = `Could not determine the Downloads folder: ${error.message || 'unknown error'}. Choose a folder before downloading.`;
+    });
+} else {
+    folderPath.value = "Browser's Downloads folder";
+    folderStatus.textContent = "Files will be saved to your browser's configured Downloads folder. Browsers do not expose its full path; use Browse Files to choose a folder directly.";
 }
 
 function loadTurnstile() {
@@ -133,13 +254,30 @@ function loadTurnstile() {
     return turnstileScriptPromise;
 }
 
-async function requestTurnstileToken() {
+function waitForSignal(promise, signal) {
+    if (signal.aborted) return Promise.reject(signal.reason);
+    return new Promise((resolve, reject) => {
+        const finish = (callback, value) => {
+            signal.removeEventListener('abort', onAbort);
+            callback(value);
+        };
+        const onAbort = () => finish(reject, signal.reason
+            || new DOMException('Process cancelled by user.', 'AbortError'));
+        signal.addEventListener('abort', onAbort, { once: true });
+        promise.then(
+            (value) => finish(resolve, value),
+            (error) => finish(reject, error),
+        );
+    });
+}
+
+async function requestTurnstileToken(signal) {
     const configResponse = await fetch('/api/turnstile-config', { cache: 'no-store' });
     const config = await configResponse.json().catch(() => null);
     if (!configResponse.ok || !config?.siteKey) {
         throw new Error(config?.error || 'Security check is not configured.');
     }
-    await loadTurnstile();
+    await waitForSignal(loadTurnstile(), signal);
     turnstileContainer.hidden = false;
 
     let widgetId;
@@ -147,14 +285,22 @@ async function requestTurnstileToken() {
         const token = await new Promise((resolve, reject) => {
             let settled = false;
             const timeout = window.setTimeout(() => {
-                if (!settled) reject(new Error('Security check timed out. Please try again.'));
+                finish(reject, new Error('Security check timed out. Please try again.'));
             }, 120_000);
             const finish = (callback, value) => {
                 if (settled) return;
                 settled = true;
                 window.clearTimeout(timeout);
+                signal.removeEventListener('abort', onAbort);
                 callback(value);
             };
+            const onAbort = () => finish(reject, signal.reason
+                || new DOMException('Process cancelled by user.', 'AbortError'));
+            signal.addEventListener('abort', onAbort, { once: true });
+            if (signal.aborted) {
+                onAbort();
+                return;
+            }
             widgetId = window.turnstile.render(turnstileContainer, {
                 sitekey: config.siteKey,
                 theme: 'dark',
@@ -206,15 +352,16 @@ assetFileInput.addEventListener('change', async () => {
         }
         const importedContents = [];
         for (const file of files) {
-            if (!/\.(?:txt|lua|luau)$/i.test(file.name)) {
-                throw new Error(`Unsupported file type: ${file.name}. Choose a .txt, .lua, or .luau file.`);
+            const contents = await file.text();
+            if (contents.includes('\0')) {
+                throw new Error(`${file.name} appears to be a binary file and cannot be scanned as text.`);
             }
-            importedContents.push(await file.text());
+            importedContents.push(contents);
         }
         const importedText = importedContents.join('\n');
         const importedIds = parseList(importedText);
         if (!importedIds.length) {
-            throw new Error('Tidak menemukan asset ID yang dikenali. Periksa daftar angka atau field AssetId/SoundId di file.');
+            throw new Error('No recognizable Roblox asset ID was found. Use a numeric ID, Roblox asset URL, or a named asset field such as AssetId or SoundId.');
         }
         const combined = [...new Set([...parseList(assetInput.value), ...importedIds])];
         if (combined.length > MAX_ASSET_IDS) {
@@ -224,7 +371,7 @@ assetFileInput.addEventListener('change', async () => {
         updateAssetIdCount();
         status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; input lama dipertahankan dan total ${combined.length.toLocaleString()} ID unik siap.`;
         results.classList.add('visible');
-        logEvent(`Imported ${files.length} TXT/Lua/Luau file(s); ${combined.length.toLocaleString()} unique asset ID(s) ready.`, 'success');
+        logEvent(`Imported ${files.length} text file(s); ${combined.length.toLocaleString()} unique asset ID(s) recognized.`, 'success');
     } catch (error) {
         status.textContent = error.message || 'Could not import the selected files.';
         results.classList.add('visible');
@@ -297,7 +444,7 @@ function renderAssets(assets) {
         title.append(name, id);
         const state = document.createElement('span');
         state.className = 'asset-state';
-        state.textContent = metadata ? 'Metadata verified' : 'Metadata unavailable';
+        state.textContent = metadata ? 'Roblox metadata verified' : 'Not confirmed by Roblox metadata';
         top.append(title, state);
 
         const details = document.createElement('dl');
@@ -497,12 +644,12 @@ form.addEventListener('submit', async (event) => {
     updateAssetIdCount();
     const cookie = document.querySelector('#cookie').value.trim();
     const placeId = document.querySelector('#place-id').value.trim();
-    if (assetIds.length < 1 || assetIds.length > MAX_ASSET_IDS || assetIds.some((id) => !/^\d{1,30}$/.test(id))) {
-        status.textContent = `Enter 1–${MAX_ASSET_IDS.toLocaleString()} unique numeric asset IDs. Duplicates are removed automatically.`;
+    if (assetIds.length < 1 || assetIds.length > MAX_ASSET_IDS || assetIds.some((id) => !/^\d{1,20}$/.test(id))) {
+        status.textContent = `Enter 1–${MAX_ASSET_IDS.toLocaleString()} unique numeric asset IDs (up to 20 digits each). Duplicates are removed automatically.`;
         results.classList.add('visible');
         return;
     }
-    if (placeId && (!/^\d{1,30}$/.test(placeId) || assetIds.length > 1)) {
+    if (placeId && (!/^\d{1,20}$/.test(placeId) || assetIds.length > 1)) {
         status.textContent = 'Manual Place ID must be numeric and can only be used with one asset.';
         results.classList.add('visible');
         return;
@@ -520,6 +667,9 @@ form.addEventListener('submit', async (event) => {
     }
 
     button.disabled = true;
+    clearAfterCancel = false;
+    activeOperationController = new AbortController();
+    const operationController = activeOperationController;
     results.classList.remove('ready');
     results.classList.add('visible');
     logList.replaceChildren();
@@ -528,16 +678,17 @@ form.addEventListener('submit', async (event) => {
     meterFill.style.width = '';
     setLoading(true);
     status.textContent = 'Requesting asset metadata…';
-    logEvent(`Validating ${assetIds.length} asset ID(s); all IDs passed local format checks.`);
-    logEvent('Requesting creator and asset metadata from Roblox.');
+    logEvent(`Checking ${assetIds.length} numeric asset ID(s); this format check does not prove that Roblox recognizes them.`);
+    logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
 
     let inspectedAssets = assetIds.map((assetId) => ({ assetId, metadata: null }));
     try {
-        const inspectResponse = await fetch('/api/inspect', {
+        const inspectResponse = await apiFetch('/api/inspect', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ assetIds }),
             cache: 'no-store',
+            signal: operationController.signal,
         });
         const inspection = await inspectResponse.json().catch(() => null);
         if (!inspectResponse.ok) throw new Error(inspection?.error || `Metadata inspection failed (HTTP ${inspectResponse.status}).`);
@@ -552,24 +703,39 @@ form.addEventListener('submit', async (event) => {
                 const creator = asset.metadata.creator;
                 logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
             } else {
-                logEvent(`Asset ${asset.assetId}: Roblox metadata was unavailable; name, creator, and type are unknown.`, 'error');
+                logEvent(`Asset ${asset.assetId}: Roblox metadata did not confirm this ID; name, creator, and type are unknown. Roblox will make the final decision during download.`, 'error');
             }
         }
     } catch (error) {
+        if (operationController.signal.aborted) {
+            if (!clearAfterCancel) {
+                status.textContent = 'Process cancelled. Any files already saved remain in the destination folder.';
+                logEvent('Process cancelled before the download request.', 'error');
+            }
+            setLoading(false);
+            button.disabled = false;
+            meter.classList.remove('indeterminate');
+            if (activeOperationController === operationController) activeOperationController = null;
+            return;
+        }
         logEvent(`Metadata inspection unavailable: ${error.message || 'request failed'}. Continuing without metadata.`, 'error');
     }
     renderAssets(inspectedAssets);
     logEvent('Metadata phase complete; preparing the authorized download request.');
 
     let turnstileChallenge;
+    let downloadTimeout;
     try {
         status.textContent = 'Complete the security check to continue…';
         logEvent('Requesting a one-time security verification token.');
-        turnstileChallenge = await requestTurnstileToken();
+        turnstileChallenge = await requestTurnstileToken(operationController.signal);
         logEvent('Turnstile issued a one-time token; submitting the authorized download request.', 'success');
         status.textContent = 'Security check passed. The server is checking access and preparing your download; this can take a few minutes…';
         logEvent('Sending the download request to the server. Waiting for Roblox access checks and asset preparation.');
-        const response = await fetch('/api/download', {
+        downloadTimeout = window.setTimeout(() => {
+            operationController.abort(new DOMException('The server took too long to prepare the download.', 'TimeoutError'));
+        }, DOWNLOAD_REQUEST_TIMEOUT_MS);
+        const response = await apiFetch('/api/download', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
@@ -582,7 +748,7 @@ form.addEventListener('submit', async (event) => {
                 ...(assetIds.length > 1 ? { responseFormat: 'individual' } : {}),
             }),
             cache: 'no-store',
-            signal: AbortSignal.timeout(DOWNLOAD_REQUEST_TIMEOUT_MS),
+            signal: operationController.signal,
         });
         logEvent(`Download server responded with HTTP ${response.status}.`);
         if (!response.ok) {
@@ -647,16 +813,23 @@ form.addEventListener('submit', async (event) => {
             logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
         }
     } catch (error) {
-        const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
-            ? 'The server took too long to prepare the download. Check the Vercel function logs, then try again.'
-            : error instanceof Error ? error.message : 'Download failed.';
-        status.textContent = message;
-        logEvent(message, 'error');
+        if (!clearAfterCancel) {
+            const reason = operationController.signal.reason;
+            const message = reason?.name === 'TimeoutError'
+                ? 'The server took too long to prepare the download. Check the Vercel function logs, then try again.'
+                : operationController.signal.aborted
+                    ? 'Process cancelled. Any files already saved remain in the destination folder.'
+                    : error instanceof Error ? error.message : 'Download failed.';
+            status.textContent = message;
+            logEvent(message, 'error');
+        }
     } finally {
         turnstileChallenge?.cleanup();
+        if (downloadTimeout) window.clearTimeout(downloadTimeout);
         setLoading(false);
         button.disabled = false;
         meter.classList.remove('indeterminate');
+        if (activeOperationController === operationController) activeOperationController = null;
     }
 });
 

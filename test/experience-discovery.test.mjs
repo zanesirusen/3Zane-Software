@@ -94,3 +94,22 @@ test("supports bounded public discovery without access filters or an account coo
   assert.ok(requests.every(({ options }) => !("Cookie" in options.headers)));
   assert.equal(requests[1].url.searchParams.get("cursor"), "next");
 });
+
+test("propagates cancellation through experience discovery requests", async () => {
+  const controller = new AbortController();
+  const cancellation = new DOMException("Cancelled by user.", "AbortError");
+  controller.abort(cancellation);
+  const fetchImpl = async (_url, { signal }) => {
+    assert.equal(signal.aborted, true);
+    throw signal.reason;
+  };
+
+  await assert.rejects(
+    creatorGames("User", "7", "cookie", fetchImpl, { signal: controller.signal }),
+    (error) => error === cancellation,
+  );
+  await assert.rejects(
+    universePlaces("10", "cookie", fetchImpl, controller.signal),
+    (error) => error === cancellation,
+  );
+});

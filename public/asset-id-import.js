@@ -1,13 +1,23 @@
 'use strict';
 
 (function exposeAssetIdParser(globalScope) {
-    const ID_VALUE = /^\s*["']?(?:rbxassetid:\/\/)?(\d{1,30})["']?\s*$/i;
+    const ID_VALUE = /^\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?\s*$/i;
     const ASSET_FIELDS = ['AssetId', 'asset_id', 'AnimationId', 'MeshId', 'TextureId', 'ImageId', 'Id'];
 
     function valuesForField(source, field) {
         const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const expression = new RegExp(`\\b${escapedField}["']?\\s*[:=]\\s*["']?(?:rbxassetid:\\/\\/)?(\\d{1,30})`, 'gi');
-        return [...source.matchAll(expression)].map((match) => match[1]);
+        const expressions = [
+            new RegExp(`\\b${escapedField}["']?\\s*[:=]\\s*["']?(?:rbxassetid:\\/\\/)?(\\d{1,20})`, 'gi'),
+            new RegExp(`<[^>]*\\bname=["']${escapedField}["'][^>]*>\\s*(?:<[^>]+>\\s*)?(?:rbxassetid:\\/\\/)?(\\d{1,20})`, 'gi'),
+            new RegExp(`<${escapedField}\\b[^>]*>\\s*(?:rbxassetid:\\/\\/)?(\\d{1,20})`, 'gi'),
+        ];
+        return expressions.flatMap((expression) => [...source.matchAll(expression)]
+            .filter((match) => {
+                if (field.toLowerCase() !== 'id') return true;
+                const lineStart = source.lastIndexOf('\n', match.index) + 1;
+                return !/\blocal\s+$/i.test(source.slice(lineStart, match.index));
+            })
+            .map((match) => match[1]));
     }
 
     function readEntry(entry) {
@@ -21,20 +31,28 @@
         return [];
     }
 
+    function readJsonEntry(entry, allowBareIds = true) {
+        if (Array.isArray(entry)) return entry.flatMap((item) => readJsonEntry(item, allowBareIds));
+        if (!entry || typeof entry !== 'object') {
+            if (!allowBareIds) return [];
+            const match = String(entry).match(ID_VALUE);
+            return match ? [match[1]] : [];
+        }
+        const directIds = readEntry(entry);
+        return directIds.length ? directIds : Object.entries(entry).flatMap(([key, value]) => {
+            if (typeof value === 'object' && value !== null) return readJsonEntry(value, false);
+            const isAssetField = ['soundid', ...ASSET_FIELDS.map((field) => field.toLowerCase())]
+                .includes(key.toLowerCase());
+            if (!isAssetField) return [];
+            const match = String(value).match(ID_VALUE);
+            return match ? [match[1]] : [];
+        });
+    }
+
     function parseJson(source) {
         try {
             const value = JSON.parse(source);
-            const entries = Array.isArray(value) ? value : [value];
-            const ids = [];
-            for (const entry of entries) {
-                if (typeof entry === 'string' || typeof entry === 'number') {
-                    const match = String(entry).match(ID_VALUE);
-                    if (match) ids.push(match[1]);
-                } else if (entry && typeof entry === 'object') {
-                    ids.push(...readEntry(entry));
-                }
-            }
-            return ids;
+            return readJsonEntry(value);
         } catch {
             return null;
         }
@@ -50,27 +68,39 @@
                 continue;
             }
 
-            const namedMatch = trimmed.match(/^\s*["']?(.+?)["']?\s*[,=:]\s*["']?(?:rbxassetid:\/\/)?(\d{1,30})["']?\s*[,;]?\s*$/i);
-            if (namedMatch && !/^\s*["']?(?:rbxassetid:\/\/)?\d+["']?\s*$/i.test(namedMatch[1])) {
+            const namedMatch = trimmed.match(/^\s*["']?(.+?)["']?\s*[,:]\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?\s*[,;]?\s*$/i);
+            if (namedMatch
+                && !/\b(?:local|return|function|game|workspace|print)\b/i.test(namedMatch[1])
+                && !/^\s*["']?(?:rbxassetid:\/\/)?\d+["']?\s*$/i.test(namedMatch[1])) {
                 ids.push(namedMatch[2]);
                 continue;
             }
 
-            for (const token of trimmed.split(/[\s,;]+/)) {
-                const tokenMatch = token.replace(/^[{("'`]+|[})"'`;]+$/g, '').match(ID_VALUE);
-                if (tokenMatch) ids.push(tokenMatch[1]);
+            const listMatch = trimmed.match(/^[\s[{(]*\d+\s*(?:[,;]\s*\d+\s*)+[\s\]})]*$/);
+            if (listMatch) {
+                const listIds = trimmed.match(/\d+/g);
+                if (listIds.every((id) => id.length <= 20)) ids.push(...listIds);
             }
         }
         return ids;
+    }
+
+    function uniqueIds(ids) {
+        return [...new Set(ids)];
     }
 
     function extractRobloxAssetIds(source) {
         if (typeof source !== 'string' || !source.trim()) return [];
 
         const trimmed = source.trim();
+        const urlIds = [
+            ...source.matchAll(/rbxassetid:\/\/(\d{1,20})/gi),
+            ...source.matchAll(/roblox\.com\/(?:library|catalog|asset)\/(\d{1,20})/gi),
+            ...source.matchAll(/[?&]id=(\d{1,20})/gi),
+        ].map((match) => match[1]);
         if (/^(?:\{|\[)/.test(trimmed)) {
             const jsonIds = parseJson(trimmed);
-            if (jsonIds !== null) return jsonIds;
+            if (jsonIds !== null) return uniqueIds(jsonIds);
         }
 
         const tables = [...source.matchAll(/\{([^{}]*)\}/g)];
@@ -82,15 +112,12 @@
                 return [];
             });
             const outsideIds = parsePlainText(source.replace(/\{([^{}]*)\}/g, ''));
-            if (tableIds.length || outsideIds.length) return [...outsideIds, ...tableIds];
+            if (tableIds.length || outsideIds.length) return uniqueIds([...outsideIds, ...tableIds]);
         }
 
         const assignedIds = readEntry(source);
         if (assignedIds.length) return assignedIds;
-        if (/\b(?:local|return|function|game|workspace|require)\b/i.test(source)) {
-            return [...source.matchAll(/rbxassetid:\/\/(\d{1,30})/gi)].map((match) => match[1]);
-        }
-        return parsePlainText(source);
+        return uniqueIds([...parsePlainText(source), ...urlIds]);
     }
 
     if (typeof module !== 'undefined' && module.exports) {
