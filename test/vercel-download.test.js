@@ -710,7 +710,7 @@ test('streams requested multi-asset files separately without creating a ZIP', as
     assert.deepEqual(lines, [{ type: 'done', count: 2, cacheStatus: 'not-applicable' }]);
 });
 
-test('downloads multiple assets concurrently while preserving their input order', async () => {
+test('downloads up to six assets concurrently while preserving their input order', async () => {
     let activeDownloads = 0;
     let peakDownloads = 0;
     let recentHintsCalls = 0;
@@ -750,7 +750,7 @@ test('downloads multiple assets concurrently while preserving their input order'
 
     const { files, lines } = parseIndividualAssetStream(response.body());
     assert.equal(response.statusCode, 200);
-    assert.equal(peakDownloads, 4);
+    assert.equal(peakDownloads, 6);
     assert.equal(recentHintsCalls, 1);
     assert.deepEqual(files.map((file) => file.assetId), ['1', '2', '3', '4', '5', '6']);
     assert.deepEqual(lines, [{ type: 'done', count: 6, cacheStatus: 'not-applicable' }]);

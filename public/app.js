@@ -317,6 +317,7 @@ async function saveBlob(blob, filename) {
 
 function setLoading(isLoading) {
     status.dataset.loading = String(isLoading);
+    results.dataset.processing = String(isLoading);
     cancelButton.hidden = !isLoading;
     cancelButton.disabled = false;
 }
@@ -463,7 +464,7 @@ function updateAssetIdCount() {
     const rawIds = parseList(assetInput.value);
     const uniqueCount = new Set(rawIds).size;
     const duplicateCount = rawIds.length - uniqueCount;
-    assetIdCount.textContent = `${uniqueCount.toLocaleString()} / ${MAX_ASSET_IDS.toLocaleString()} unique IDs${duplicateCount ? ` · ${duplicateCount.toLocaleString()} duplicates removed` : ' · duplicates are removed automatically'}`;
+    assetIdCount.textContent = `${uniqueCount.toLocaleString()} / ${MAX_ASSET_IDS.toLocaleString()} IDs${duplicateCount ? ` · ${duplicateCount.toLocaleString()} duplicates removed` : ''}`;
     assetIdCount.dataset.overLimit = String(uniqueCount > MAX_ASSET_IDS);
 }
 
@@ -1062,7 +1063,7 @@ if (!desktopBridge) {
         window.clearInterval(startupStageTimer);
         document.body.classList.add('startup-exiting');
         window.setTimeout(() => {
-            document.body.classList.add('app-ready');
+            document.body.classList.add('app-ready', 'startup-complete');
         }, 450);
     }, Math.max(0, 1800 - (performance.now() - startupStartedAt)));
 }

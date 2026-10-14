@@ -83,11 +83,11 @@ function createWindow() {
         icon: path.join(__dirname, '3Zane.ico'),
         titleBarStyle: 'hidden',
         titleBarOverlay: {
-            color: '#07090e',
-            symbolColor: '#f4f7fc',
+            color: '#050910',
+            symbolColor: '#dce3ed',
             height: 36,
         },
-        backgroundColor: '#08090b',
+        backgroundColor: '#050910',
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),
             contextIsolation: true,
@@ -131,9 +131,12 @@ async function openDashboard() {
                 setTimeout(resolve, remaining);
             });
             if (!mainWindow || mainWindow.isDestroyed()) return;
+            mainWindow.show();
+            await mainWindow.webContents.executeJavaScript(
+                'new Promise((resolve) => requestAnimationFrame(() => { document.body.classList.add("startup-complete"); resolve(); }))',
+            );
             if (splashWindow && !splashWindow.isDestroyed()) splashWindow.destroy();
             splashWindow = null;
-            mainWindow.show();
             return;
         } catch (error) {
             if (!mainWindow || mainWindow.isDestroyed()) return;

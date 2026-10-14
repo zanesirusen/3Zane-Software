@@ -10,7 +10,7 @@
             color-scheme: dark;
             font: 14px/1.5 "Segoe UI", Inter, system-ui, sans-serif;
             color: #f4f7fc;
-            background: #07090e;
+            background: #050910;
         }
         * { box-sizing: border-box; }
         body {
@@ -21,7 +21,7 @@
             overflow: hidden;
             background:
                 radial-gradient(ellipse at 50% 35%, rgba(22, 83, 169, .2), transparent 54%),
-                linear-gradient(145deg, #07090e, #0a0e17 56%, #06080c);
+                linear-gradient(145deg, #050910, #080c14 56%, #04070c);
         }
         main { display: grid; width: 100%; justify-items: center; padding: 32px 46px; text-align: center; }
         .logo-wrap {
@@ -29,10 +29,10 @@
             width: 176px;
             height: 176px;
             place-items: center;
-            border: 1px solid rgba(68, 143, 255, .34);
+            border: 1px solid rgba(68, 123, 187, .27);
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(25, 75, 142, .2), rgba(7, 9, 14, .06) 70%);
-            box-shadow: 0 0 30px rgba(32, 118, 255, .18), inset 0 0 30px rgba(29, 99, 202, .1);
+            background: radial-gradient(circle, rgba(25, 60, 105, .14), rgba(5, 9, 16, .06) 70%);
+            box-shadow: 0 0 26px rgba(32, 98, 176, .13), inset 0 0 26px rgba(29, 77, 140, .07);
             animation: logo-glow 2.4s ease-in-out infinite alternate;
         }
         .logo { width: 164px; height: 164px; border-radius: 50%; object-fit: cover; }
@@ -52,13 +52,13 @@
             content: "";
         }
         .steps li.active { color: #e2edff; }
-        .steps li.active::before { border-color: #4b9aff; box-shadow: 0 0 12px rgba(57, 139, 255, .4); }
+        .steps li.active::before { border-color: #5282b8; box-shadow: 0 0 10px rgba(57, 108, 166, .28); }
         .steps li.done { color: #9cb4d5; }
         .steps li.done::before { border-color: #3989f8; background: #3989f8; color: #07101e; content: "✓"; font-size: 12px; font-weight: 800; }
         .progress { width: 100%; height: 5px; overflow: hidden; border-radius: 99px; background: #1b2431; }
-        .progress span { display: block; width: 34%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2273e6, #87bbff); box-shadow: 0 0 14px rgba(60, 141, 255, .7); animation: progress-sweep 2.2s ease-in-out infinite; }
+        .progress span { display: block; width: 34%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2868b8, #9aafc9); box-shadow: 0 0 10px rgba(60, 108, 166, .42); animation: progress-sweep 2.2s ease-in-out infinite; }
         #status { min-height: 21px; margin: 14px 0 0; color: #bac8dc; font-size: 12px; }
-        @keyframes logo-glow { from { transform: scale(.985); filter: brightness(.86); } to { transform: scale(1.015); filter: brightness(1.12); } }
+        @keyframes logo-glow { from { transform: scale(.99); filter: brightness(.92); } to { transform: scale(1.01); filter: brightness(1.04); } }
         @keyframes progress-sweep { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
         @media (max-height: 540px) {
             main { padding-block: 16px; }
