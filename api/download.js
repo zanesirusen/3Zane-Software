@@ -257,6 +257,7 @@ function createDownloadHandler({
     verifyTurnstile = verifyTurnstileToken,
     processAsset = null,
     getAssetMetadata = null,
+    recordActivity = async () => {},
     logger = console,
     archiveFactory = archiver,
 } = {}) {
@@ -356,7 +357,19 @@ function createDownloadHandler({
         let cacheStatus = 'not-applicable';
         let recentHints;
         const learnedPlaceHints = [];
-        const downloadAsset = async (assetId, enforceTotalSize = false) => {
+        let successfulAssets = 0;
+        let failedAssets = 0;
+        let activityRecorded = false;
+        const persistActivity = async () => {
+            if (activityRecorded || successfulAssets + failedAssets === 0) return;
+            activityRecorded = true;
+            try {
+                await recordActivity(successfulAssets, failedAssets);
+            } catch (error) {
+                logger.error('[vercel-spoofer] Could not record aggregate activity:', error.message);
+            }
+        };
+        const performDownloadAsset = async (assetId, enforceTotalSize = false) => {
             if (operationSignal.aborted) throw operationSignal.reason;
             const [assetMetadata, sharedHints] = await Promise.all([
                 resolveAssetMetadata(assetId, { signal: operationSignal }),
@@ -429,6 +442,16 @@ function createDownloadHandler({
                 headers: result.headers,
             };
         };
+        const downloadAsset = async (assetId, enforceTotalSize = false) => {
+            try {
+                const asset = await performDownloadAsset(assetId, enforceTotalSize);
+                successfulAssets += 1;
+                return asset;
+            } catch (error) {
+                if (!operationSignal.aborted) failedAssets += 1;
+                throw error;
+            }
+        };
         try {
             recentHints = await placeCache.getRecentPlaceHints();
             if (body.responseFormat === 'individual' && assetIds.length > 1) {
@@ -448,6 +471,8 @@ function createDownloadHandler({
                     logger.error('[vercel-spoofer] Individual asset response stream failed:', error.message);
                     if (!res.writableEnded) res.end();
                     return;
+                } finally {
+                    await persistActivity();
                 }
             }
             downloaded = await mapWithConcurrency(
@@ -456,6 +481,7 @@ function createDownloadHandler({
                 (assetId) => downloadAsset(assetId, true),
             );
         } catch (error) {
+            await persistActivity();
             if (operationSignal.aborted || res.destroyed) {
                 logger.info('[vercel-spoofer] Download cancelled after the client disconnected.');
                 return;
@@ -473,6 +499,7 @@ function createDownloadHandler({
             return sendJson(res, 502, { error: 'The authorized Roblox download could not be completed.' });
         }
 
+        await persistActivity();
         if (downloaded.length === 1) {
             const asset = downloaded[0];
             res.writeHead(200, {
@@ -500,7 +527,13 @@ module.exports = async function vercelDownload(req, res) {
     if (!defaultHandler) {
         const databaseConnected = isDatabaseConfigured();
         const placeCache = databaseConnected ? createNeonPlaceCache() : null;
-        defaultHandler = createDownloadHandler({ placeCache, logger: console });
+        const { createLiveStatusStore } = require('../pipeline/live-status');
+        const statusStore = databaseConnected ? createLiveStatusStore() : null;
+        defaultHandler = createDownloadHandler({
+            placeCache,
+            recordActivity: statusStore?.recordActivity,
+            logger: console,
+        });
     }
     return defaultHandler(req, res);
 };

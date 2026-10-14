@@ -22,6 +22,10 @@ const accessForm = document.querySelector('#access-form');
 const accessKeyInput = document.querySelector('#access-key');
 const accessSubmit = document.querySelector('#access-submit');
 const accessError = document.querySelector('#access-error');
+const sidebarButtons = [...document.querySelectorAll('.sidebar-nav [data-view]')];
+const liveStatusView = document.querySelector('#live-status-view');
+const liveStatusUpdated = document.querySelector('#live-status-updated');
+const liveActivityList = document.querySelector('#live-activity-list');
 const desktopBridge = window.zaneDesktop;
 const assetIdParser = window.zaneAssetIdImport;
 const MAX_ASSET_IDS = 1000;
@@ -32,6 +36,8 @@ let downloadFolderPath = null;
 let turnstileScriptPromise;
 let activeOperationController = null;
 let clearAfterCancel = false;
+let liveStatusTimer = null;
+let liveStatusLoading = false;
 let accessToken = localStorage.getItem('3zane-access-token') || '';
 if (!accessToken) {
     accessToken = sessionStorage.getItem('3zane-access-token') || '';
@@ -49,6 +55,7 @@ function grantDashboardAccess(token) {
     localStorage.setItem('3zane-access-token', token);
     document.body.classList.add('access-granted');
     accessError.textContent = '';
+    startLiveStatusPolling();
 }
 
 function lockDashboard(message) {
@@ -79,6 +86,7 @@ async function restoreAccessSession() {
             cache: 'no-store',
         });
         if (response.status === 401) lockDashboard('Your saved access session is no longer valid. Enter your access key again.');
+        else if (response.ok) startLiveStatusPolling();
     } catch (error) {
         console.warn('[3Zane] Could not verify the saved access session:', error);
     }
@@ -109,6 +117,96 @@ accessForm.addEventListener('submit', async (event) => {
 });
 
 void restoreAccessSession();
+
+function renderLiveStatus(snapshot) {
+    const success = BigInt(snapshot.success);
+    const failed = BigInt(snapshot.failed);
+    const total = success + failed;
+    document.querySelector('#live-total').textContent = total.toLocaleString();
+    document.querySelector('#live-success').textContent = success.toLocaleString();
+    document.querySelector('#live-failed').textContent = failed.toLocaleString();
+    const tenthsPercent = total ? Number((success * 1000n) / total) : 0;
+    document.querySelector('#live-rate').textContent = `${(tenthsPercent / 10).toFixed(1)}%`;
+
+    liveActivityList.replaceChildren();
+    if (!snapshot.recentActivity.length) {
+        const empty = document.createElement('li');
+        empty.className = 'activity-empty';
+        empty.textContent = 'Belum ada aktivitas.';
+        liveActivityList.append(empty);
+        return;
+    }
+    for (const entry of snapshot.recentActivity) {
+        const successful = BigInt(entry.success);
+        const unsuccessful = BigInt(entry.failed);
+        const row = document.createElement('li');
+        row.className = 'activity-row';
+        row.dataset.kind = successful && unsuccessful ? 'mixed' : unsuccessful ? 'failed' : 'success';
+        const indicator = document.createElement('span');
+        indicator.className = 'activity-indicator';
+        indicator.setAttribute('aria-hidden', 'true');
+        const summary = document.createElement('span');
+        summary.textContent = successful && unsuccessful
+            ? `${successful.toLocaleString()} berhasil · ${unsuccessful.toLocaleString()} gagal`
+            : unsuccessful
+                ? `${unsuccessful.toLocaleString()} asset gagal diproses`
+                : `${successful.toLocaleString()} asset berhasil diproses`;
+        const timestamp = document.createElement('time');
+        timestamp.className = 'activity-time';
+        timestamp.dateTime = new Date(entry.at).toISOString();
+        timestamp.textContent = new Date(entry.at).toLocaleString('id-ID');
+        row.append(indicator, summary, timestamp);
+        liveActivityList.append(row);
+    }
+}
+
+async function refreshLiveStatus() {
+    if (!accessToken || liveStatusLoading || document.hidden) return;
+    liveStatusLoading = true;
+    try {
+        const response = await apiFetch('/api/status', { cache: 'no-store' });
+        const snapshot = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(snapshot?.error || `Live status unavailable (HTTP ${response.status}).`);
+        if (!/^\d+$/.test(snapshot?.success) || !/^\d+$/.test(snapshot?.failed)
+            || !Array.isArray(snapshot?.recentActivity)) {
+            throw new Error('Live status returned an invalid response.');
+        }
+        renderLiveStatus(snapshot);
+        liveStatusUpdated.textContent = snapshot.updatedAt
+            ? `Diperbarui ${new Date(snapshot.updatedAt).toLocaleTimeString('id-ID')}`
+            : 'Menunggu aktivitas pertama';
+    } catch (error) {
+        if (error.name !== 'AbortError') {
+            liveStatusUpdated.textContent = 'Status tidak tersedia';
+            liveActivityList.replaceChildren();
+            const message = document.createElement('li');
+            message.className = 'activity-empty';
+            message.textContent = error.message || 'Tidak dapat memuat live status.';
+            liveActivityList.append(message);
+        }
+    } finally {
+        liveStatusLoading = false;
+    }
+}
+
+function startLiveStatusPolling() {
+    if (liveStatusTimer) return;
+    void refreshLiveStatus();
+    liveStatusTimer = window.setInterval(() => void refreshLiveStatus(), 15_000);
+}
+
+for (const navButton of sidebarButtons) {
+    navButton.addEventListener('click', () => {
+        const selectedView = navButton.dataset.view;
+        for (const buttonElement of sidebarButtons) {
+            if (buttonElement === navButton) buttonElement.setAttribute('aria-current', 'page');
+            else buttonElement.removeAttribute('aria-current');
+        }
+        document.querySelector('#dashboard-view').hidden = selectedView !== 'dashboard';
+        liveStatusView.hidden = selectedView !== 'live-status';
+        if (selectedView === 'live-status') void refreshLiveStatus();
+    });
+}
 
 if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
@@ -843,6 +941,7 @@ form.addEventListener('submit', async (event) => {
         button.disabled = false;
         meter.classList.remove('indeterminate');
         if (activeOperationController === operationController) activeOperationController = null;
+        void refreshLiveStatus();
     }
 });
 

@@ -59,10 +59,55 @@
         body::after { position: fixed; inset: -25%; z-index: -1; pointer-events: none; content: ""; opacity: .42; background: radial-gradient(ellipse at 28% 42%, rgba(114,119,137,.11), transparent 36%), radial-gradient(ellipse at 76% 63%, rgba(153,156,171,.08), transparent 34%); filter: blur(48px); animation: ambient-drift 22s ease-in-out infinite alternate; }
         @keyframes ambient-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 1.5%, 0) scale(1.06); } }
         #particle-field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; opacity: .6; }
-        main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 58px 0 72px; }
+        main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 34px 0 48px; }
         .desktop-app { font-size: clamp(12px, 1.1vw, 14px); }
         .desktop-app main, .desktop-app main * { -webkit-app-region: no-drag; }
-        .desktop-app main { width: min(100% - 24px, 1240px); padding: 54px 0 28px; }
+        .desktop-app main { width: min(100% - 24px, 1360px); padding: 8px 0 20px; }
+        .app-shell { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 20px; }
+        .app-sidebar { position: sticky; top: 8px; display: flex; min-height: min(690px, calc(100vh - 28px)); flex-direction: column; padding: 14px 11px; border: 1px solid var(--line); border-radius: 16px; background: rgba(13,14,17,.94); box-shadow: 0 18px 50px rgba(0,0,0,.24); }
+        .sidebar-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px 15px; border-bottom: 1px solid var(--line); }
+        .sidebar-brand .brand-mark { width: 30px; height: 30px; }
+        .sidebar-brand-name { min-width: 0; color: #f1f1f3; font-size: .76rem; font-weight: 750; line-height: 1.2; }
+        .sidebar-brand-name span { display: block; margin-top: 3px; color: var(--muted); font-size: .64rem; font-weight: 500; }
+        .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; }
+        .sidebar-nav button { display: flex; min-height: 40px; align-items: center; gap: 9px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #aeb0b8; font: inherit; font-size: .8rem; font-weight: 620; text-align: left; transition: background .18s, color .18s, border-color .18s; }
+        .sidebar-nav button:hover { transform: none; box-shadow: none; background: rgba(255,255,255,.06); color: #fff; }
+        .sidebar-nav button[aria-current="page"] { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.09); color: #f5f5f7; }
+        .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
+        .sidebar-status { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 12px 4px 0; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
+        .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
+        .sidebar-caption { margin: 7px 4px 0; color: #777a83; font-size: .64rem; line-height: 1.45; }
+        .app-main { min-width: 0; }
+        .app-view[hidden] { display: none; }
+        .desktop-app .app-sidebar { min-height: calc(100vh - 28px); }
+        .desktop-app .app-shell { gap: 14px; }
+        .desktop-app .app-sidebar { top: 4px; padding: 12px 9px; }
+        .desktop-app .sidebar-nav { margin-top: 12px; }
+        .desktop-app .sidebar-nav button { min-height: 36px; }
+        .desktop-app .sidebar-caption { font-size: .6rem; }
+        .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
+        .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+        .live-header h1 { margin-bottom: 8px; }
+        .live-refresh { flex: none; margin-top: 8px; color: #8e919a; font-size: .7rem; }
+        .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+        .live-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(145deg, rgba(20,21,25,.92), rgba(10,11,14,.95)); }
+        .live-card-label { color: #989ba4; font-size: .72rem; }
+        .live-card-value { margin-top: 5px; color: #f2f2f4; font-size: clamp(1.25rem, 2.8vw, 1.9rem); font-weight: 760; line-height: 1.2; letter-spacing: -.04em; }
+        .live-card-note { margin-top: 5px; color: #747780; font-size: .66rem; }
+        .live-activity { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: rgba(14,15,18,.9); }
+        .live-activity h2 { margin-bottom: 4px; }
+        .live-activity-intro { margin: 0; color: var(--muted); font-size: .75rem; }
+        .activity-list { display: grid; gap: 0; margin: 14px 0 0; padding: 0; list-style: none; }
+        .activity-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 43px; border-top: 1px solid rgba(255,255,255,.055); color: #c8c9ce; font-size: .76rem; }
+        .activity-indicator { width: 7px; height: 7px; border-radius: 50%; background: #87c99a; }
+        .activity-row[data-kind="mixed"] .activity-indicator { background: #e1bd75; }
+        .activity-row[data-kind="failed"] .activity-indicator { background: #dd8787; }
+        .activity-time { color: #777a83; font-size: .68rem; white-space: nowrap; }
+        .activity-empty { padding: 18px 0; color: var(--muted); font-size: .76rem; text-align: center; }
+        .desktop-app .live-grid { gap: 8px; margin-top: 15px; }
+        .desktop-app .live-card { padding: 12px; }
+        .desktop-app .live-activity { margin-top: 12px; padding: 14px; }
+        .desktop-app footer { padding-top: 12px; }
         .desktop-app h1 { margin-top: 12px; font-size: clamp(1.45rem, 3.2vw, 2.35rem); }
         .desktop-app .intro { font-size: .9rem; }
         .desktop-app .notice { margin-top: 14px; padding: 8px 11px; font-size: .78rem; }
@@ -180,16 +225,25 @@
             .desktop-app .workspace { grid-template-columns: minmax(0, 1fr); }
             .desktop-app .results .panel-inner { position: static; }
             .desktop-app h1 { white-space: normal; }
-            .desktop-app main { padding-top: 48px; }
-        }
-        @media (max-width: 940px) {
-            .desktop-app .workspace { grid-template-columns: minmax(0, 1fr); }
-            .desktop-app .results .panel-inner { position: static; }
-            .desktop-app h1 { white-space: normal; }
-            .desktop-app main { padding-top: 48px; }
+            .desktop-app .app-shell { grid-template-columns: 132px minmax(0, 1fr); gap: 10px; }
+            .desktop-app main { padding-top: 8px; }
+            .desktop-app .sidebar-nav button { gap: 6px; padding-inline: 7px; font-size: .72rem; }
+            .desktop-app .app-sidebar { padding-inline: 7px; }
+            .desktop-app .sidebar-brand { gap: 6px; }
+            .desktop-app .sidebar-brand-name { font-size: .67rem; }
+            .desktop-app .live-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
         }
         @media (max-width: 560px) {
             main { padding-top: 36px; }
+            .app-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+            .app-sidebar, .desktop-app .app-sidebar { position: static; min-height: 0; padding: 9px; }
+            .sidebar-brand, .sidebar-status, .sidebar-caption { display: none; }
+            .sidebar-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+            .sidebar-nav button { justify-content: center; }
+            .live-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+            .live-card { padding: 12px; }
+            .live-header { display: block; }
+            .live-refresh { margin-top: 0; }
             h1 { white-space: normal; }
             .asset-meta { grid-template-columns: repeat(2, minmax(0,1fr)); }
             .actions { align-items: flex-start; flex-direction: column; }
@@ -227,7 +281,21 @@
     </form>
 </section>
 <canvas id="particle-field" aria-hidden="true"></canvas>
-<main>
+<main class="app-shell">
+    <aside class="app-sidebar" aria-label="Main navigation">
+        <div class="sidebar-brand">
+            <img class="brand-mark" src="3Zane.png" alt="">
+            <div class="sidebar-brand-name">3Zane<span>Roblox tools</span></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Dashboard tabs">
+            <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
+            <button type="button" data-view="live-status"><span class="nav-icon" aria-hidden="true">◷</span>Live status</button>
+        </nav>
+        <div class="sidebar-status"><span class="live-dot" aria-hidden="true"></span><span>Shared live stats</span></div>
+        <p class="sidebar-caption">Anonymous totals from completed asset requests.</p>
+    </aside>
+    <div class="app-main">
+    <section id="dashboard-view" class="app-view">
     <header>
         <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Roblox tools</div>
         <h1><span class="title-shine">3Zane Asset Downloader</span></h1>
@@ -289,6 +357,30 @@
         </section>
     </div>
     <footer>Metadata and transfer events are shown only when the corresponding server response completes.</footer>
+    </section>
+    <section id="live-status-view" class="app-view" hidden aria-labelledby="live-status-heading">
+        <header class="live-header">
+            <div>
+                <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Community</div>
+                <h1 id="live-status-heading"><span class="title-shine">Live status</span></h1>
+                <p class="intro">Ringkasan penggunaan dari semua pengguna aplikasi.</p>
+            </div>
+            <span id="live-status-updated" class="live-refresh" aria-live="polite">Memuat status…</span>
+        </header>
+        <div class="live-grid" aria-live="polite">
+            <article class="live-card"><div class="live-card-label">Total asset diproses</div><div id="live-total" class="live-card-value">—</div><div class="live-card-note">Sejak statistik tersedia</div></article>
+            <article class="live-card"><div class="live-card-label">Berhasil</div><div id="live-success" class="live-card-value">—</div><div class="live-card-note">Dikirim Roblox ke server</div></article>
+            <article class="live-card"><div class="live-card-label">Gagal</div><div id="live-failed" class="live-card-value">—</div><div class="live-card-note">Ditolak atau gagal diproses</div></article>
+            <article class="live-card"><div class="live-card-label">Success rate</div><div id="live-rate" class="live-card-value">—</div><div class="live-card-note">Persentase dari semua hasil</div></article>
+        </div>
+        <section class="live-activity" aria-labelledby="activity-heading">
+            <h2 id="activity-heading">Recent activity</h2>
+            <p class="live-activity-intro">Aktivitas terbaru dari semua pengguna. Tidak menampilkan akun, cookie, atau asset ID.</p>
+            <ol id="live-activity-list" class="activity-list"><li class="activity-empty">Memuat aktivitas terbaru…</li></ol>
+        </section>
+        <footer>Statistik diperbarui otomatis setiap 15 detik.</footer>
+    </section>
+    </div>
 </main>
 </body>
 </html>

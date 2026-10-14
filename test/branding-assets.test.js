@@ -17,7 +17,7 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     const startupLogoSource = /<img\b[^>]*\bsrc="([^"]+)"[^>]*alt="Logo 3Zane"/.exec(startupHtml)?.[1];
 
     assert.ok(fs.existsSync(logoPath), 'brand logo asset must exist');
-    assert.deepEqual(webLogoSources, ['3Zane.png', '3Zane.png', '3Zane.png']);
+    assert.deepEqual(webLogoSources, Array(5).fill('3Zane.png'));
     assert.equal(path.resolve(root, 'public', webLogoSources[0]), logoPath);
     assert.equal(path.resolve(root, 'electron', startupLogoSource), logoPath);
 });

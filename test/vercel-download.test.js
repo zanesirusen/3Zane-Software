@@ -349,6 +349,41 @@ test('applies manual Place ID hints to every asset in a multi-asset request', as
     }
 });
 
+test('records aggregate outcomes for multi-asset downloads without asset details', async () => {
+    const recorded = [];
+    const handler = createHandler({
+        serverApiKey: 'secret',
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        recordActivity: async (success, failed) => recorded.push({ success, failed }),
+        processAsset: async ({ assetId }) => assetId === '2'
+            ? {
+                statusCode: 403,
+                headers: {},
+                body: Buffer.from('Roblox denied access'),
+            }
+            : {
+                statusCode: 200,
+                headers: { 'x-asset-filename': `${assetId}.bin` },
+                body: Buffer.from(`asset-${assetId}`),
+            },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: {
+            assetIds: ['1', '2', '3'],
+            responseFormat: 'individual',
+        },
+    }), response);
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(recorded, [{ success: 2, failed: 1 }]);
+});
+
 test('reuses a successful Place ID from another asset on later requests', async () => {
     const hints = new Map();
     const placeCache = {
