@@ -47,6 +47,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /toLocaleString\(\)} \/ \$\{MAX_ASSET_IDS\.toLocaleString\(\)\} IDs/);
     assert.match(appScript, /results\.dataset\.processing = String\(isLoading\)/);
     assert.match(electronMain, /const APP_URL = 'https:\/\/3zane\.vercel\.app\/'/);
+    assert.match(electronMain, /backgroundThrottling:\s*false/);
     assert.match(appHtml, /id="api-status"[^>]*data-state="checking"/);
     assert.match(appHtml, /id="api-status-text">Checking API…/);
     assert.match(appHtml, /id="live-status-view"/);

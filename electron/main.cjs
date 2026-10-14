@@ -95,6 +95,7 @@ function createWindow() {
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
+            backgroundThrottling: false,
         },
     });
     dashboardReady = new Promise((resolve) => {
