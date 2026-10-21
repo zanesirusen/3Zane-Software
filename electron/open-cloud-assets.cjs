@@ -331,31 +331,25 @@ async function publishAssetBatch({
             }
             const assetType = assetTypeForDownloadedFile(asset.filename, asset.assetTypeId);
             if (!assetType) throw new Error(`Roblox asset type ${asset.assetTypeId ?? 'unknown'} is not supported for automatic publishing.`);
-            const extension = asset.filename.toLowerCase().split('.').pop();
-            if (assetType === 'Animation' && ['rbxm', 'rbxmx'].includes(extension)) {
-                result.skipped = true;
-                result.skippedReason = 'Roblox Open Cloud does not support creating an Animation from a .rbxm/.rbxmx file. Publish this animation manually through Roblox Studio.';
-            } else {
-                const bytes = await readAsset(asset.filename);
-                const request = {
-                    assetType,
-                    creatorType,
-                    creatorId,
-                    displayName: displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
-                    description: REUPLOAD_DESCRIPTION,
-                    filename: asset.filename,
-                    contentType: inferContentType(asset.filename, asset.contentType),
-                    bytes,
-                };
-                const published = await publishAsset({
-                    apiKey,
-                    request,
-                    fetchImpl,
-                    pollIntervalMs,
-                    maxPolls,
-                });
-                Object.assign(result, published);
-            }
+            const bytes = await readAsset(asset.filename);
+            const request = {
+                assetType,
+                creatorType,
+                creatorId,
+                displayName: displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
+                description: REUPLOAD_DESCRIPTION,
+                filename: asset.filename,
+                contentType: inferContentType(asset.filename, asset.contentType),
+                bytes,
+            };
+            const published = await publishAsset({
+                apiKey,
+                request,
+                fetchImpl,
+                pollIntervalMs,
+                maxPolls,
+            });
+            Object.assign(result, published);
         } catch (error) {
             result.error = error instanceof Error ? error.message : 'Asset publishing failed.';
         }
