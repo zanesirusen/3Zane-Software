@@ -240,9 +240,10 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         ]);
     });
 
-    test('reports Roblox Open Cloud animation model upload limitation without retrying', async () => {
+    test('uploads RBXM animation files to Open Cloud as Animation assets', async () => {
         const reads = [];
-        let requests = 0;
+        let upload;
+        let operationPolls = 0;
         const result = await publishAssetBatch({
             apiKey: 'test-api-key',
             creatorType: 'user',
@@ -259,20 +260,39 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 reads.push(filename);
                 return new Uint8Array([1, 2, 3]).buffer;
             },
-            fetchImpl: async () => {
-                requests += 1;
+            fetchImpl: async (url, options) => {
+                if (url.endsWith('/assets')) {
+                    const form = await new Request(url, options).formData();
+                    upload = {
+                        file: form.get('fileContent'),
+                        request: JSON.parse(form.get('request')),
+                    };
+                    return new Response(JSON.stringify({ path: 'operations/animation_303' }), { status: 200 });
+                }
+                operationPolls += 1;
                 return new Response(JSON.stringify({
-                    message: 'Creating Animation from a application/x-roblox-model file is not supported yet.',
-                }), { status: 400 });
+                    done: true,
+                    response: { path: 'assets/7303', moderationState: 'MODERATION_STATE_REVIEWING' },
+                }), { status: 200 });
             },
             pollIntervalMs: 0,
         });
 
-        assert.deepEqual(reads, []);
-        assert.equal(requests, 0);
-        assert.equal(result[0].error, '');
-        assert.equal(result[0].skipped, true);
-        assert.match(result[0].skippedReason, /does not currently accept downloaded \.rbxm\/\.rbxmx/);
+        assert.deepEqual(reads, ['animation.rbxm']);
+        assert.equal(upload.request.assetType, 'Animation');
+        assert.equal(upload.file.name, 'animation.rbxm');
+        assert.equal(upload.file.type, 'application/x-roblox-model');
+        assert.deepEqual(result[0], {
+            originalAssetId: '303',
+            originalName: 'Animation',
+            description: 'Reuploadt by 3Zane',
+            assetId: '7303',
+            pending: false,
+            operationId: 'animation_303',
+            error: '',
+            moderationState: 'MODERATION_STATE_REVIEWING',
+        });
+        assert.equal(operationPolls, 1);
         assert.equal(result[0].originalAssetId, '303');
     });
 
