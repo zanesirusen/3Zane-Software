@@ -331,6 +331,10 @@ async function publishAssetBatch({
             }
             const assetType = assetTypeForDownloadedFile(asset.filename, asset.assetTypeId);
             if (!assetType) throw new Error(`Roblox asset type ${asset.assetTypeId ?? 'unknown'} is not supported for automatic publishing.`);
+            const extension = asset.filename.toLowerCase().split('.').pop();
+            const contentType = assetType === 'Animation' && ['rbxm', 'rbxmx'].includes(extension)
+                ? 'application/octet-stream'
+                : inferContentType(asset.filename, asset.contentType);
             const bytes = await readAsset(asset.filename);
             const request = {
                 assetType,
@@ -339,7 +343,7 @@ async function publishAssetBatch({
                 displayName: displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
                 description: REUPLOAD_DESCRIPTION,
                 filename: asset.filename,
-                contentType: inferContentType(asset.filename, asset.contentType),
+                contentType,
                 bytes,
             };
             const published = await publishAsset({
