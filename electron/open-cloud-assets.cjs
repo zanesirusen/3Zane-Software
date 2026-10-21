@@ -320,6 +320,10 @@ async function publishAssetBatch({
             }
             const assetType = assetTypeForDownloadedFile(asset.filename, asset.assetTypeId);
             if (!assetType) throw new Error(`Roblox asset type ${asset.assetTypeId ?? 'unknown'} is not supported for automatic publishing.`);
+            const extension = asset.filename.toLowerCase().split('.').pop();
+            if (assetType === 'Animation' && ['rbxm', 'rbxmx'].includes(extension)) {
+                throw new Error('Roblox Open Cloud does not currently accept downloaded .rbxm/.rbxmx model files as Animation uploads. The file remains saved; publish this animation through Roblox Studio or Creator Dashboard.');
+            }
             const bytes = await readAsset(asset.filename);
             const request = {
                 assetType,

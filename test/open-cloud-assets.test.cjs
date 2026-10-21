@@ -230,8 +230,9 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         ]);
     });
 
-    test('publishes Roblox animation model files with a recognized content type', async () => {
-        let upload;
+    test('reports Roblox Open Cloud animation model upload limitation without retrying', async () => {
+        const reads = [];
+        let requests = 0;
         const result = await publishAssetBatch({
             apiKey: 'test-api-key',
             creatorType: 'user',
@@ -244,30 +245,23 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 filename: 'animation.rbxm',
                 contentType: 'application/octet-stream',
             }],
-            readAsset: async () => new Uint8Array([1, 2, 3]).buffer,
-            fetchImpl: async (url, options) => {
-                if (url.endsWith('/assets')) {
-                    const multipart = await new Request(url, options).formData();
-                    upload = {
-                        file: multipart.get('fileContent'),
-                        request: JSON.parse(multipart.get('request')),
-                    };
-                    return new Response(JSON.stringify({ path: 'operations/animation_1' }), { status: 200 });
-                }
+            readAsset: async (filename) => {
+                reads.push(filename);
+                return new Uint8Array([1, 2, 3]).buffer;
+            },
+            fetchImpl: async () => {
+                requests += 1;
                 return new Response(JSON.stringify({
-                    done: true,
-                    response: { path: 'assets/7003' },
-                }), { status: 200 });
+                    message: 'Creating Animation from a application/x-roblox-model file is not supported yet.',
+                }), { status: 400 });
             },
             pollIntervalMs: 0,
         });
 
-        assert.equal(upload.file.name, 'animation.rbxm');
-        assert.equal(upload.file.type, 'application/x-roblox-model');
-        assert.equal(upload.request.assetType, 'Animation');
-        assert.equal(upload.request.description, 'Reuploadt by 3Zane');
-        assert.equal(result[0].assetId, '7003');
-        assert.equal(result[0].error, '');
+        assert.deepEqual(reads, []);
+        assert.equal(requests, 0);
+        assert.match(result[0].error, /does not currently accept downloaded \.rbxm\/\.rbxmx/);
+        assert.equal(result[0].originalAssetId, '303');
     });
 
     test('continues an automatic publish batch and reports unsupported types and Roblox denials', async () => {

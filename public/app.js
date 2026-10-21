@@ -350,6 +350,12 @@ function renderCreatorOptions() {
 
 function renderRobloxProfile() {
     const user = discoveredCreators?.user;
+    robloxCookieInput.placeholder = credentialStatus.hasRobloxCookie || browserRobloxCookie
+        ? '******** (saved; leave blank to keep)'
+        : 'Paste your own Roblox session cookie';
+    openCloudKeyInput.placeholder = credentialStatus.hasOpenCloudApiKey
+        ? '******** (saved; leave blank to keep)'
+        : 'Paste your scoped Open Cloud key';
     robloxProfileName.textContent = user?.displayName || 'Not connected';
     robloxProfileUsername.textContent = user ? `@${user.name}` : 'Add your Roblox cookie';
     robloxProfileId.textContent = user?.id || '—';
@@ -540,6 +546,7 @@ accountForm.addEventListener('submit', async (event) => {
         else {
             robloxCookieState.textContent = browserRobloxCookie ? 'Cookie active in this tab' : 'Cookie not connected';
             robloxCookieState.dataset.state = browserRobloxCookie ? 'ready' : 'missing';
+            renderRobloxProfile();
         }
     } catch (error) {
         accountStatus.textContent = `Could not save credentials: ${error.message || 'unknown error'}.`;
