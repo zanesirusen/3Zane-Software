@@ -157,7 +157,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(electronMain, /return \{ path: downloadFolderPath \}/);
 
     const updateManager = fs.readFileSync(path.join(root, 'electron', 'update-manager.cjs'), 'utf8');
-    assert.match(updateManager, /UPDATE_CHECK_INTERVAL_MS = 30 \* 60 \* 1000/);
+    assert.match(updateManager, /UPDATE_CHECK_INTERVAL_MS = 5 \* 60 \* 1000/);
+    assert.match(updateManager, /app\.on\('browser-window-focus', checkForUpdates\)/);
     assert.match(updateManager, /buttons: \['Restart now', 'Later'\]/);
     assert.match(updateManager, /quitAndInstall\(false, true\)/);
     assert.match(updateManager, /PORTABLE_EXECUTABLE_DIR/);

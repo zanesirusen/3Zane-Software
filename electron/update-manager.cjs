@@ -1,6 +1,7 @@
 'use strict';
 
-const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+const MIN_UPDATE_CHECK_INTERVAL_MS = 60 * 1000;
 
 function createUpdateManager({
     app,
@@ -11,6 +12,7 @@ function createUpdateManager({
     env = process.env,
     schedule = setInterval,
     cancelSchedule = clearInterval,
+    now = Date.now,
 }) {
     if (!app.isPackaged || env.PORTABLE_EXECUTABLE_DIR) {
         return { dispose() {} };
@@ -23,10 +25,12 @@ function createUpdateManager({
     let checkingForUpdates = false;
     let updateDialogOpen = false;
     let disposed = false;
+    let lastCheckAt = Number.NEGATIVE_INFINITY;
 
     const checkForUpdates = async () => {
-        if (checkingForUpdates || disposed) return;
+        if (checkingForUpdates || disposed || now() - lastCheckAt < MIN_UPDATE_CHECK_INTERVAL_MS) return;
         checkingForUpdates = true;
+        lastCheckAt = now();
         try {
             await autoUpdater.checkForUpdates();
         } catch (error) {
@@ -66,6 +70,7 @@ function createUpdateManager({
     };
 
     autoUpdater.on('update-downloaded', handleUpdateDownloaded);
+    app.on('browser-window-focus', checkForUpdates);
     const updateCheckTimer = schedule(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
     void checkForUpdates();
 
@@ -74,6 +79,7 @@ function createUpdateManager({
             if (disposed) return;
             disposed = true;
             cancelSchedule(updateCheckTimer);
+            app.removeListener('browser-window-focus', checkForUpdates);
             autoUpdater.removeListener('update-downloaded', handleUpdateDownloaded);
         },
     };
