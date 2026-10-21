@@ -76,6 +76,7 @@ const DOWNLOAD_RESUME_ATTEMPTS = 3;
 const ASSET_RETRY_ROUNDS = 2;
 const LIVE_STATUS_REFRESH_MS = 3_000;
 const LIVE_STATUS_TIMEOUT_MS = 5_000;
+const MAX_PUBLISH_FILE_BYTES = 20_000_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;

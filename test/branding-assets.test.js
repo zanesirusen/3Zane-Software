@@ -88,6 +88,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     }
     assert.match(appHtml, /id="roblox-profile-heading">Roblox profile/);
     assert.match(appScript, /function renderRobloxProfile\(\)/);
+    assert.match(appScript, /const MAX_PUBLISH_FILE_BYTES = 20_000_000/);
+    assert.match(appScript, /file\.size > MAX_PUBLISH_FILE_BYTES/);
     assert.doesNotMatch(appHtml, /Publish a local asset|publish-file|publish-display-name|publish-description/);
     assert.doesNotMatch(appScript, /publish-file|publishForm|publishSubmit|publishAsset\(/);
     assert.match(appHtml, /id="detect-creators"/);
