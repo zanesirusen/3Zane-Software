@@ -1339,7 +1339,9 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         for (const result of results) {
             const originalLabel = `Original asset ${result.originalAssetId}${result.originalName ? ` (“${result.originalName}”)` : ''}`;
             const descriptionLabel = result.description ? `; description: ${result.description}` : '; description: none';
-            if (result.error) {
+            if (result.skipped) {
+                logEvent(`Auto-publish skipped for ${originalLabel}${descriptionLabel}: ${result.skippedReason}`, 'error');
+            } else if (result.error) {
                 logEvent(`Auto-publish failed for ${originalLabel}${descriptionLabel}: ${result.error}`, 'error');
             } else if (result.pending) {
                 logEvent(`${originalLabel}${descriptionLabel}; Roblox is still processing the publish operation ${result.operationId}.`, 'success');
@@ -1347,9 +1349,10 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
                 logEvent(`${originalLabel}${descriptionLabel}; published asset ID ${result.assetId}${result.moderationState ? `; moderation: ${result.moderationState}` : ''}.`, 'success');
             }
         }
-        const succeeded = results.filter((result) => !result.error).length;
-        const failed = results.length - succeeded;
-        status.textContent += ` Auto-publish: ${succeeded} submitted, ${failed} failed. See Logs for original descriptions and new asset IDs.`;
+        const succeeded = results.filter((result) => !result.error && !result.skipped).length;
+        const skipped = results.filter((result) => result.skipped).length;
+        const failed = results.filter((result) => !result.skipped && result.error).length;
+        status.textContent += ` Auto-publish: ${succeeded} submitted, ${skipped} skipped by Roblox format limits, ${failed} failed. See Logs for details and new asset IDs.`;
     } catch (error) {
         status.textContent = `Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`;
         logEvent(`Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`, 'error');

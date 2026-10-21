@@ -126,6 +126,9 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(releaseWorkflow, /dist-desktop\/latest\.yml/);
     assert.doesNotMatch(appScript, /Cookie account: .*Found .*group\(s\).*Open Cloud key's permissions are separate/);
     assert.match(appScript, /publishDownloadedAssetsAfterDownload/);
+    assert.match(appScript, /Auto-publish skipped for \$\{originalLabel\}/);
+    assert.match(appScript, /const skipped = results\.filter\(\(result\) => result\.skipped\)\.length/);
+    assert.match(appScript, /skipped by Roblox format limits/);
     assert.match(appScript, /Original asset \$\{result\.originalAssetId\}/);
     assert.match(appScript, /published asset ID \$\{result\.assetId\}/);
     assert.match(appScript, /metadata\.description \|\| 'none'/);

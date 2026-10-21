@@ -270,7 +270,9 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
 
         assert.deepEqual(reads, []);
         assert.equal(requests, 0);
-        assert.match(result[0].error, /does not currently accept downloaded \.rbxm\/\.rbxmx/);
+        assert.equal(result[0].error, '');
+        assert.equal(result[0].skipped, true);
+        assert.match(result[0].skippedReason, /does not currently accept downloaded \.rbxm\/\.rbxmx/);
         assert.equal(result[0].originalAssetId, '303');
     });
 
