@@ -21,11 +21,6 @@ const folderPath = document.querySelector('#folder-path');
 const assetInput = document.querySelector('#asset-ids');
 const assetIdCount = document.querySelector('#asset-id-count');
 const assetFileInput = document.querySelector('#asset-file-input');
-const assetPreview = document.querySelector('#asset-preview');
-const assetPreviewStatus = document.querySelector('#asset-preview-status');
-const assetPreviewList = document.querySelector('#asset-preview-list');
-const assetPreviewContinue = document.querySelector('#asset-preview-continue');
-const assetPreviewCancel = document.querySelector('#asset-preview-cancel');
 const batchHistoryList = document.querySelector('#batch-history-list');
 const batchHistoryStatus = document.querySelector('#batch-history-status');
 const autoPublishSetting = document.querySelector('#auto-publish-setting');
@@ -119,11 +114,6 @@ let activeLogBatchId = '';
 let logHistoryStorageError = '';
 let logHistoryRenderTimer = null;
 let logHistorySaveTimer = null;
-let previewConfirmed = false;
-let previewInspectionResults = null;
-let previewMetadataFailed = false;
-let previewMetadataFailureMessage = '';
-let previewInspectionRequestId = 0;
 let retryBatchRequest = false;
 let turnstileScriptPromise;
 let activeOperationController = null;
@@ -929,68 +919,11 @@ function retryFailedBatch(batch) {
     }
     assetInput.value = entries.join('\n');
     document.querySelector('#place-id').value = batch.placeIdHints.join('\n');
-    previewConfirmed = false;
-    resetPreviewInspection();
     retryBatchRequest = true;
-    assetPreview.hidden = true;
     updateAssetIdCount();
     assetInput.focus();
-    status.textContent = `Loaded ${batch.failedIds.length} failed asset(s) only. Review them, then continue to retry.`;
+    status.textContent = `Loaded ${batch.failedIds.length} failed asset(s) only. Press Inspect & download to retry.`;
     selectView('direct-id');
-}
-
-function renderAssetPreview(ids, namesById) {
-    assetPreviewList.replaceChildren();
-    const metadataById = new Map((previewInspectionResults || []).map((asset) => [asset.assetId, asset.metadata]));
-    for (const assetId of ids) {
-        const item = document.createElement('div');
-        item.className = 'asset-preview-row';
-        const details = document.createElement('span');
-        const entry = namesById.get(assetId);
-        const label = entry?.name || `Asset ${assetId}`;
-        const downloadFilename = entry?.name ? `${filenameForAsset(assetId, entry.name, namesById)} + original extension` : 'Use Roblox filename';
-        details.textContent = `${label} · ID ${assetId}`;
-        const publish = document.createElement('span');
-        const speed = entry?.playbackSpeed === undefined ? '' : ` · PlaybackSpeed ${entry.playbackSpeed}`;
-        publish.textContent = `${entry?.publishName || label}${speed}`;
-        const filename = document.createElement('span');
-        filename.textContent = `File: ${downloadFilename}`;
-        const metadata = document.createElement('span');
-        const assetMetadata = metadataById.get(assetId);
-        metadata.textContent = previewInspectionResults
-            ? assetMetadata ? `Roblox verified · ${typeName(assetMetadata.assetTypeId, extensionFor(assetMetadata.assetTypeId))}`
-                : 'Not confirmed by Roblox'
-            : 'Metadata unchecked';
-        item.append(details, publish, filename, metadata);
-        assetPreviewList.append(item);
-    }
-    const source = assetInput.value;
-    const duplicateCount = ids.reduce((total, assetId) => {
-        const matches = source.match(new RegExp(`(^|\\D)${assetId}(?=\\D|$)`, 'g')) || [];
-        return total + Math.max(0, matches.length - 1);
-    }, 0);
-    const ignoredLines = source.split(/\r?\n/).filter((line) => {
-        const trimmed = line.trim();
-        if (!trimmed || assetIdParser.extractRobloxAssetIds(trimmed).length) return false;
-        return !/^(?:return\b|local\b|end\b|--)/i.test(trimmed) && !/[{}=]/.test(trimmed);
-    }).length;
-    const metadataSummary = previewInspectionResults
-        ? `${previewInspectionResults.filter((asset) => asset.metadata).length}/${ids.length} IDs confirmed by Roblox metadata`
-        : previewMetadataFailed ? `Metadata check failed${previewMetadataFailureMessage ? `: ${previewMetadataFailureMessage}` : ''}; it will be retried when you continue`
-            : 'Check Roblox metadata before downloading';
-    assetPreviewStatus.textContent = `${ids.length} unique asset(s)${duplicateCount ? ` · ${duplicateCount} duplicate ID occurrence(s) will be processed once` : ''}${ignoredLines ? ` · ${ignoredLines} unrecognized line(s) will be ignored` : ''} · ${metadataSummary}.`;
-    assetPreviewStatus.dataset.state = ignoredLines || previewMetadataFailed
-        || previewInspectionResults?.some((asset) => !asset.metadata) ? 'warning' : 'ready';
-    assetPreview.hidden = false;
-}
-
-function resetPreviewInspection() {
-    previewInspectionRequestId += 1;
-    previewInspectionResults = null;
-    previewMetadataFailed = false;
-    previewMetadataFailureMessage = '';
-    assetPreviewContinue.disabled = false;
-    assetPreviewContinue.textContent = 'Check metadata & continue';
 }
 
 async function inspectAssetMetadata(assetIds, signal) {
@@ -1101,40 +1034,6 @@ document.querySelector('#library-remove-records').addEventListener('click', asyn
     }
 });
 
-assetPreviewContinue.addEventListener('click', async () => {
-    if (!previewInspectionResults && !previewMetadataFailed) {
-        const assetIds = [...new Set(parseList(assetInput.value))];
-        const requestId = ++previewInspectionRequestId;
-        assetPreviewContinue.disabled = true;
-        assetPreviewContinue.textContent = 'Checking metadata…';
-        try {
-            const inspectionResults = await inspectAssetMetadata(assetIds);
-            if (requestId !== previewInspectionRequestId) return;
-            previewInspectionResults = inspectionResults;
-            assetPreviewContinue.textContent = 'Download reviewed assets';
-        } catch (error) {
-            if (requestId !== previewInspectionRequestId) return;
-            previewMetadataFailed = true;
-            previewMetadataFailureMessage = error.message || 'request failed';
-            assetPreviewContinue.textContent = 'Continue without metadata';
-        } finally {
-            if (requestId === previewInspectionRequestId) {
-                assetPreviewContinue.disabled = false;
-                renderAssetPreview(assetIds, requestedAssetNames());
-            }
-        }
-        return;
-    }
-    previewConfirmed = true;
-    assetPreview.hidden = true;
-    form.requestSubmit();
-});
-assetPreviewCancel.addEventListener('click', () => {
-    previewConfirmed = false;
-    resetPreviewInspection();
-    assetPreview.hidden = true;
-    assetInput.focus();
-});
 renderBatchHistory();
 
 function renderCreatorOptions() {
@@ -1550,10 +1449,7 @@ clearAllButton.addEventListener('click', () => {
         : '';
     assetFileInput.value = '';
     importedAssetNames.clear();
-    previewConfirmed = false;
-    resetPreviewInspection();
     retryBatchRequest = false;
-    assetPreview.hidden = true;
     updateAssetIdCount();
 });
 
@@ -1700,10 +1596,7 @@ assetInput.addEventListener('input', () => {
     for (const assetId of importedAssetNames.keys()) {
         if (!remainingIds.has(assetId)) importedAssetNames.delete(assetId);
     }
-    previewConfirmed = false;
-    resetPreviewInspection();
     retryBatchRequest = false;
-    assetPreview.hidden = true;
     updateAssetIdCount();
 });
 updateAssetIdCount();
@@ -1741,9 +1634,6 @@ assetFileInput.addEventListener('change', async () => {
             throw new Error(`Total input berisi ${combined.length.toLocaleString()} asset ID unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString()}. File tidak ditambahkan.`);
         }
         assetInput.value = [...new Set([...parseList(assetInput.value), ...importedIds])].join('\n');
-        previewConfirmed = false;
-        resetPreviewInspection();
-        assetPreview.hidden = true;
         updateAssetIdCount();
         status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; hanya ID unik yang dimasukkan. Total ${combined.length.toLocaleString()} ID siap.`;
         results.classList.add('visible');
@@ -2281,20 +2171,8 @@ form.addEventListener('submit', async (event) => {
         return;
     }
     const namesById = requestedAssetNames();
-    if (!previewConfirmed) {
-        renderAssetPreview(assetIds, namesById);
-        assetPreview.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        return;
-    }
-    previewConfirmed = false;
-    assetPreview.hidden = true;
     const isRetryBatch = retryBatchRequest;
     retryBatchRequest = false;
-    const preflightInspection = previewInspectionResults;
-    previewInspectionResults = null;
-    previewMetadataFailed = false;
-    previewInspectionRequestId += 1;
-    assetPreviewContinue.textContent = 'Check metadata & continue';
     if (desktopBridge && !downloadFolderPath) {
         status.textContent = 'Choose a download folder to show its full path and save the file there.';
         folderStatus.textContent = 'Choose a destination folder before starting the download.';
@@ -2342,7 +2220,7 @@ form.addEventListener('submit', async (event) => {
     const downloadedAssets = [];
     const downloadFailedIds = new Set(assetIds);
     try {
-        inspectedAssets = preflightInspection || await inspectAssetMetadata(assetIds, operationController.signal);
+        inspectedAssets = await inspectAssetMetadata(assetIds, operationController.signal);
         const known = inspectedAssets.filter((asset) => asset.metadata).length;
         logEvent(`Metadata response received: ${known}/${assetIds.length} asset(s) resolved.`, known ? 'success' : 'error');
         for (const asset of inspectedAssets) {

@@ -345,23 +345,18 @@
         .library-empty { padding: 24px 12px; border: 1px dashed rgba(129,157,194,.2); border-radius: 12px; color: var(--muted); font-size: .8rem; text-align: center; }
         .library-status { min-height: 1.4em; margin: 10px 0 0; color: #aebed0; font-size: .73rem; overflow-wrap: anywhere; }
         .library-status[data-state="error"] { color: #efaaaa; }
-        .asset-preview, .batch-history { margin-top: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,37,62,.34); }
-        .asset-preview h3, .batch-history h3 { margin: 0 0 8px; font-size: .9rem; }
-        .asset-preview-list, .batch-history-list { display: grid; gap: 7px; max-height: 320px; overflow: auto; }
-        .asset-preview-row, .batch-history-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto auto; gap: 8px; padding: 8px; border-radius: 8px; background: rgba(3,10,19,.46); font-size: .7rem; }
-        .asset-preview-row span, .batch-history-row span { min-width: 0; overflow-wrap: anywhere; }
-        .asset-preview-actions, .preset-export { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; }
-        .asset-preview-status, .batch-history-status { color: var(--muted); font-size: .72rem; }
-        .asset-preview-status[data-state="warning"] { color: #f0c66d; }
-        .batch-history-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+        .batch-history { margin-top: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,37,62,.34); }
+        .batch-history h3 { margin: 0 0 8px; font-size: .9rem; }
+        .batch-history-list { display: grid; gap: 7px; max-height: 320px; overflow: auto; }
+        .batch-history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px; border-radius: 8px; background: rgba(3,10,19,.46); font-size: .7rem; }
+        .batch-history-row span { min-width: 0; overflow-wrap: anywhere; }
+        .preset-export { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; }
+        .batch-history-status { color: var(--muted); font-size: .72rem; }
+        .batch-history-row { align-items: center; }
         .preset-export select { flex: 1 1 220px; min-width: 170px; }
         @media (max-width: 700px) {
             .library-entry-fields { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
             .library-entry-state { white-space: normal; }
-            .asset-preview-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-        }
-        @media (max-width: 420px) {
-            .asset-preview-row { grid-template-columns: minmax(0, 1fr); }
         }
         .meter { display: none; height: 4px; margin-top: 16px; overflow: hidden; border-radius: 5px; background: rgba(255,255,255,.09); }
         .meter.visible { display: block; }
@@ -561,15 +556,6 @@
                     <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines. For names ending in Speed 040, the downloaded file keeps that suffix; the published asset name omits it and exports include PlaybackSpeed = 0.4.</span></label>
                     <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
                     <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 IDs</span>
-                    <section id="asset-preview" class="asset-preview" hidden aria-labelledby="asset-preview-heading">
-                        <h3 id="asset-preview-heading">Review imported assets</h3>
-                        <p id="asset-preview-status" class="asset-preview-status"></p>
-                        <div id="asset-preview-list" class="asset-preview-list"></div>
-                        <div class="asset-preview-actions">
-                            <button id="asset-preview-continue" type="button">Check metadata &amp; continue</button>
-                            <button id="asset-preview-cancel" type="button" class="button-secondary">Edit list</button>
-                        </div>
-                    </section>
                     <input id="asset-file-input" class="asset-file-input" type="file" accept="*/*" multiple>
                     <label class="asset-import" for="asset-file-input">Import text files (TXT / JSON / CSV / XML / Lua / Luau and more)</label>
                     <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span></label>
