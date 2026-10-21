@@ -101,6 +101,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.ok(appScript.includes("'******** (saved; leave blank to keep)'"));
     assert.match(appScript, /const MAX_PUBLISH_FILE_BYTES = 20_000_000/);
     assert.match(appScript, /file\.size > MAX_PUBLISH_FILE_BYTES/);
+    assert.match(appHtml, /\.app-shell \{ display: grid; grid-template-columns: 176px minmax\(0, 1fr\);/);
+    assert.match(appHtml, /\.desktop-app \.app-shell \{ height: 100%; grid-template-columns: 176px minmax\(0, 1fr\);/);
     assert.doesNotMatch(appHtml, /Publish a local asset|publish-file|publish-display-name|publish-description/);
     assert.doesNotMatch(appScript, /publish-file|publishForm|publishSubmit|publishAsset\(/);
     assert.match(appHtml, /id="detect-creators"/);
