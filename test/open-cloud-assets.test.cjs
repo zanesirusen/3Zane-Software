@@ -44,6 +44,7 @@ test('publishes a new asset through official Open Cloud and polls its operation'
                 filePart,
                 contentType: wireRequest.headers.get('content-type'),
             });
+            assert.equal(typeof requestPart, 'string');
             uploadedBytes = new Uint8Array(await filePart.arrayBuffer());
             return new Response(JSON.stringify({ path: 'operations/op_123' }), { status: 200 });
         }
@@ -68,7 +69,7 @@ test('publishes a new asset through official Open Cloud and polls its operation'
     assert.equal(calls[0].url, 'https://apis.roblox.com/assets/v1/assets');
     assert.equal(calls[0].options.method, 'POST');
     assert.equal(calls[0].options.headers['x-api-key'], 'test-api-key');
-    const metadata = JSON.parse(await calls[0].requestPart.text());
+    const metadata = JSON.parse(calls[0].requestPart);
     assert.equal(metadata.assetType, 'Model');
     assert.deepEqual(metadata.creationContext.creator, { groupId: '12345' });
     assert.equal(calls[0].filePart.name, 'example.fbx');
@@ -152,7 +153,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 const multipart = await wireRequest.formData();
                 uploads.push({
                     file: multipart.get('fileContent'),
-                    request: JSON.parse(await multipart.get('request').text()),
+                    request: JSON.parse(multipart.get('request')),
                 });
                 return new Response(JSON.stringify({ path: `operations/op_${operationNumber}` }), { status: 200 });
             }
@@ -197,13 +198,17 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(uploads[0].file.size, 3);
         assert.equal(uploads[0].file.type, 'audio/ogg');
         assert.equal(uploads[0].request.assetType, 'Audio');
+        assert.equal(uploads[0].request.displayName, 'first.ogg');
+        assert.equal(uploads[0].request.description, 'Reuploadt by 3Zane');
         assert.equal(uploads[1].file.size, 3);
         assert.equal(uploads[1].request.assetType, 'Decal');
+        assert.equal(uploads[1].request.displayName, 'second.png');
+        assert.equal(uploads[1].request.description, 'Reuploadt by 3Zane');
         assert.deepEqual(results, [
             {
                 originalAssetId: '101',
                 originalName: 'First upload',
-                description: 'First original description',
+                description: 'Reuploadt by 3Zane',
                 assetId: '7001',
                 pending: false,
                 operationId: 'op_1',
@@ -213,7 +218,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
             {
                 originalAssetId: '202',
                 originalName: 'Second upload',
-                description: 'Second original description',
+                description: 'Reuploadt by 3Zane',
                 assetId: '7002',
                 pending: false,
                 operationId: 'op_2',

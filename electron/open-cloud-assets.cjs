@@ -2,6 +2,7 @@
 
 const ASSET_TYPES = new Set(['Audio', 'Model', 'Decal', 'Image', 'Mesh', 'Animation', 'Video']);
 const MAX_ASSET_BYTES = 20_000_000;
+const REUPLOAD_DESCRIPTION = 'Reuploadt by 3Zane';
 const API_ORIGIN = 'https://apis.roblox.com';
 const ROBLOX_COOKIE_PATTERN = /^\.ROBLOSECURITY\s*=/i;
 const PUBLISHABLE_ASSET_TYPES = Object.freeze({
@@ -183,12 +184,12 @@ async function publishAsset({ apiKey, request, fetchImpl = globalThis.fetch, pol
             : { groupId: request.creatorId },
     };
     const form = new FormData();
-    form.set('request', new Blob([JSON.stringify({
+    form.set('request', JSON.stringify({
         assetType: request.assetType,
         displayName: request.displayName.trim(),
         description: request.description,
         creationContext,
-    })], { type: 'application/json' }));
+    }));
     const fileBytes = new Uint8Array(request.bytes);
     const fileContent = new Blob([fileBytes], { type: request.contentType });
     if (!fileContent.size || fileContent.size !== fileBytes.byteLength) {
@@ -304,7 +305,7 @@ async function publishAssetBatch({
         const result = {
             originalAssetId: typeof asset?.originalAssetId === 'string' ? asset.originalAssetId : '',
             originalName: typeof asset?.originalName === 'string' ? asset.originalName : '',
-            description: typeof asset?.description === 'string' ? asset.description : '',
+            description: REUPLOAD_DESCRIPTION,
             assetId: '',
             pending: false,
             operationId: '',
@@ -322,8 +323,8 @@ async function publishAssetBatch({
                 assetType,
                 creatorType,
                 creatorId,
-                displayName: result.originalName || `Asset ${result.originalAssetId}`,
-                description: result.description,
+                displayName: asset.filename.slice(0, 100),
+                description: REUPLOAD_DESCRIPTION,
                 filename: asset.filename,
                 contentType: inferContentType(asset.filename, asset.contentType),
                 bytes,
