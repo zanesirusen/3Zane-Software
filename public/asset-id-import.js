@@ -22,6 +22,12 @@
 
     function readEntry(entry) {
         if (typeof entry !== 'string') entry = JSON.stringify(entry);
+        const tupleValue = String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
+        const namedTuple = new RegExp(
+            String.raw`^\s*${tupleValue}\s*,\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?\s*(?:,\s*${tupleValue})?\s*$`,
+            'i',
+        ).exec(entry);
+        if (namedTuple) return [namedTuple[2]];
         const soundIds = valuesForField(entry, 'SoundId');
         if (soundIds.length) return soundIds;
         for (const field of ASSET_FIELDS) {
@@ -131,7 +137,7 @@
         const namesById = new Map();
         const quotedValue = String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
         const tableExpression = new RegExp(
-            String.raw`\{\s*${quotedValue}\s*,\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?\s*\}`,
+            String.raw`\{\s*${quotedValue}\s*,\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?\s*(?:,\s*${quotedValue})?\s*\}`,
             'gi',
         );
         for (const match of source.matchAll(tableExpression)) {

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('zaneDesktop', Object.freeze({
         ipcRenderer.on('publish-asset-progress', listener);
         return () => ipcRenderer.removeListener('publish-asset-progress', listener);
     },
+    clearPublishedAssets: () => ipcRenderer.invoke('clear-published-assets'),
     getPublishedAssets: () => ipcRenderer.invoke('get-published-assets'),
     updatePublishedAsset: (assetId, updates) => ipcRenderer.invoke('update-published-asset', assetId, updates),
     removePublishedAssets: (assetIds) => ipcRenderer.invoke('remove-published-assets', assetIds),

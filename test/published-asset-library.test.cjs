@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const {
+    clearPublishedAssets,
     listPublishedAssets,
     recordPublishedAssets,
     removePublishedAssets,
@@ -63,6 +64,20 @@ test('serializes concurrent writes and removes only selected local records', asy
     const remaining = await removePublishedAssets(filePath, ['802']);
     assert.deepEqual(remaining.map((asset) => asset.assetId).sort(), ['801', '803']);
     assert.equal(JSON.parse(await readFile(filePath, 'utf8')).assets.length, 2);
+});
+
+test('clears all local published records for a new download batch', async (t) => {
+    const filePath = await createLibrary(t);
+    await recordPublishedAssets(filePath, [
+        publishedAsset('811'),
+        publishedAsset('812'),
+        publishedAsset('813'),
+    ]);
+
+    assert.equal(await clearPublishedAssets(filePath), 3);
+    assert.deepEqual(await listPublishedAssets(filePath), []);
+    assert.deepEqual(JSON.parse(await readFile(filePath, 'utf8')).assets, []);
+    assert.equal(await clearPublishedAssets(filePath), 0);
 });
 
 test('rejects invalid records and library organization updates', async (t) => {

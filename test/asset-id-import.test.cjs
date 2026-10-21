@@ -144,6 +144,32 @@ test('preserves names from named Luau list entries', () => {
     ]);
 });
 
+test('imports named Luau rows with an optional third-column status value', () => {
+    const rows = `
+        return {
+            Dances = {
+                {"2pa2", 130077624775610, "OLD"},
+                {"Allow Sleep Vibe", 124503154363488, "OLD"},
+                {"Arms Up", 108974657956144, "OLD"},
+                {"Arms Wave", 96570701665653, "OLD"},
+            }
+        }
+    `;
+
+    assert.deepEqual(extractRobloxAssetEntries(rows), [
+        { assetId: '130077624775610', name: '2pa2', publishName: '2pa2', playbackSpeed: undefined },
+        { assetId: '124503154363488', name: 'Allow Sleep Vibe', publishName: 'Allow Sleep Vibe', playbackSpeed: undefined },
+        { assetId: '108974657956144', name: 'Arms Up', publishName: 'Arms Up', playbackSpeed: undefined },
+        { assetId: '96570701665653', name: 'Arms Wave', publishName: 'Arms Wave', playbackSpeed: undefined },
+    ]);
+    assert.deepEqual(extractRobloxAssetIds(rows), [
+        '130077624775610',
+        '124503154363488',
+        '108974657956144',
+        '96570701665653',
+    ]);
+});
+
 test('preserves names from JSON asset records and handles escaped quotes', () => {
     assert.deepEqual(extractRobloxAssetEntries(`[
         {"name":"Track \\"Remix\\"","assetId":"116728184345202"},

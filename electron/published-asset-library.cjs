@@ -112,6 +112,18 @@ async function listPublishedAssets(filePath) {
     return library.assets;
 }
 
+async function clearPublishedAssets(filePath) {
+    return serializeMutation(async () => {
+        const library = await readLibrary(filePath);
+        const removedCount = library.assets.length;
+        if (removedCount) {
+            library.assets = [];
+            await writeLibrary(filePath, library);
+        }
+        return removedCount;
+    });
+}
+
 async function recordPublishedAssets(filePath, records) {
     if (!Array.isArray(records) || records.length > 1000) throw new Error('The published asset list is invalid.');
     return serializeMutation(async () => {
@@ -194,6 +206,7 @@ function removePublishedAssets(filePath, assetIds) {
 }
 
 module.exports = {
+    clearPublishedAssets,
     listPublishedAssets,
     recordPublishedAssets,
     removePublishedAssets,

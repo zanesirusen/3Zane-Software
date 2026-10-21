@@ -78,7 +78,7 @@ const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
 const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function'
     && typeof desktopBridge?.getDownloadedAssets === 'function';
-const desktopPublishedLibraryAvailable = ['getPublishedAssets', 'updatePublishedAsset', 'removePublishedAssets']
+const desktopPublishedLibraryAvailable = ['clearPublishedAssets', 'getPublishedAssets', 'updatePublishedAsset', 'removePublishedAssets']
     .every((method) => typeof desktopBridge?.[method] === 'function');
 const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
@@ -503,6 +503,23 @@ async function refreshPublishedAssets() {
     } catch (error) {
         setLibraryStatus(`Could not load published assets: ${error.message || 'unknown error'}.`, true);
     }
+}
+
+async function clearPublishedAssetsForNewDownload() {
+    if (!desktopBridge) return null;
+    if (!desktopPublishedLibraryAvailable) {
+        throw new Error('Update the desktop app to automatically clear the Published library before downloading.');
+    }
+    const removedCount = await desktopBridge.clearPublishedAssets();
+    if (!Number.isSafeInteger(removedCount) || removedCount < 0) {
+        throw new Error('The Published library returned an invalid clear result.');
+    }
+    publishedAssets = [];
+    selectedPublishedAssetIds.clear();
+    refreshLibraryFolderFilter();
+    renderPublishedAssets();
+    setLibraryStatus('Published library cleared for the new download. Roblox assets were not deleted.');
+    return removedCount;
 }
 
 function selectedOrFilteredPublishedAssets() {
@@ -2197,8 +2214,20 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
+    let clearedPublishedCount;
+    try {
+        clearedPublishedCount = await clearPublishedAssetsForNewDownload();
+    } catch (error) {
+        status.textContent = `Could not clear the local Published library: ${error.message || 'unknown error'}. No download was started.`;
+        results.classList.add('visible');
+        return;
+    }
+
     selectView('direct-id');
     startLogQueue(assetIds, namesById);
+    if (clearedPublishedCount !== null) {
+        logEvent(`Cleared ${clearedPublishedCount} locally saved Published asset record(s) before this download. Roblox assets were not deleted.`);
+    }
     updateLogQueueBatch({ status: 'inspecting', message: 'Checking Roblox asset metadata.' }, ['queued']);
     button.disabled = true;
     clearAfterCancel = false;

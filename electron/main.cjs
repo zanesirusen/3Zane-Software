@@ -17,6 +17,7 @@ const {
     publishAssetBatch,
 } = require('./open-cloud-assets.cjs');
 const {
+    clearPublishedAssets,
     listPublishedAssets,
     recordPublishedAssets,
     removePublishedAssets,
@@ -242,6 +243,11 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
 ipcMain.handle('get-published-assets', (event) => {
     requireTrustedSender(event);
     return listPublishedAssets(getPublishedAssetLibraryPath());
+});
+
+ipcMain.handle('clear-published-assets', (event) => {
+    requireTrustedSender(event);
+    return clearPublishedAssets(getPublishedAssetLibraryPath());
 });
 
 ipcMain.handle('update-published-asset', (event, assetId, updates) => {
