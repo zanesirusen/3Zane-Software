@@ -280,7 +280,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.deepEqual(reads, ['animation.rbxm']);
         assert.equal(upload.request.assetType, 'Animation');
         assert.equal(upload.file.name, 'animation.rbxm');
-        assert.equal(upload.file.type, 'application/octet-stream');
+        assert.equal(upload.file.type, 'model/x-rbxm');
         assert.deepEqual(result[0], {
             originalAssetId: '303',
             originalName: 'Animation',
