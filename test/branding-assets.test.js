@@ -28,6 +28,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     const appHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
     const appScript = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
     const electronMain = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+    const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
     assert.match(appHtml, /0 \/ 1,000 IDs/);
     assert.doesNotMatch(appHtml, /Paste IDs, Roblox URLs, or text files with supported asset fields/);
@@ -78,6 +79,11 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /Roblox separately checks whether your Open Cloud API key can publish/i);
     assert.match(appScript, /getCredentialStatus/);
     assert.match(appScript, /discoverRobloxCreators/);
+    assert.match(appScript, /desktopCredentialBridgeAvailable/);
+    assert.match(appScript, /This desktop app is out of date/);
+    assert.match(appScript, /releases\/tag\/desktop-latest/);
+    assert.equal(packageJson.build.publish[0].owner, 'zanesirusen');
+    assert.equal(packageJson.build.publish[0].repo, '3Zane-Software');
     assert.match(appScript, /Open Cloud key's permissions are separate/i);
     assert.match(appScript, /publishAsset/);
     assert.match(appHtml, /\.live-activity \{[^}]*linear-gradient\(145deg, rgba\(10,21,36/);

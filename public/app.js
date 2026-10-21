@@ -56,6 +56,10 @@ const activeAccountApiKeyState = document.querySelector('#active-api-key-state')
 const activeAccountModeState = document.querySelector('#active-mode-state');
 const activeAccountStatus = document.querySelector('#active-account-status');
 const desktopBridge = window.zaneDesktop;
+const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators', 'saveCredential', 'clearCredential', 'publishAsset'];
+const desktopCredentialBridgeAvailable = Boolean(desktopBridge
+    && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
+const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Software/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
 const appViews = {
     dashboard: document.querySelector('#dashboard-view'),
@@ -105,6 +109,20 @@ if (!desktopBridge) {
     detectCreatorsButton.disabled = true;
     publishSubmit.title = 'Open Cloud publishing is available only in the desktop app.';
     detectCreatorsButton.title = 'Account and group detection is available only in the desktop app.';
+} else if (!desktopCredentialBridgeAvailable) {
+    const updateMessage = `This desktop app is out of date and cannot manage credentials. Install the latest version from ${desktopUpdateUrl}.`;
+    document.querySelector('#save-credentials').disabled = true;
+    clearCredentialsButton.disabled = true;
+    detectCreatorsButton.disabled = true;
+    publishSubmit.disabled = true;
+    robloxCookieInput.disabled = true;
+    openCloudKeyInput.disabled = true;
+    accountStatus.textContent = updateMessage;
+    accountStatus.dataset.state = 'error';
+    creatorDetectionStatus.textContent = updateMessage;
+    creatorDetectionStatus.dataset.state = 'error';
+    publishStatus.textContent = updateMessage;
+    publishStatus.dataset.state = 'error';
 }
 dashboardAccessStatus.textContent = accessToken ? 'Dashboard session is unlocked.' : 'Dashboard session is locked.';
 
@@ -425,9 +443,12 @@ activeAccountAvatar.addEventListener('error', () => {
 });
 
 async function detectRobloxCreators() {
-    if (!desktopBridge) {
-        creatorDetectionStatus.textContent = 'Account detection is available only in the desktop app.';
-        creatorDiscoveryError = 'Account detection is available only in the desktop app.';
+    if (!desktopCredentialBridgeAvailable) {
+        creatorDiscoveryError = desktopBridge
+            ? 'This desktop app is out of date. Install the latest version from the 3Zane GitHub releases.'
+            : 'Account detection is available only in the desktop app.';
+        creatorDetectionStatus.textContent = creatorDiscoveryError;
+        creatorDetectionStatus.dataset.state = 'error';
         renderActiveAccount();
         return;
     }
@@ -477,6 +498,10 @@ async function refreshCredentialStatus() {
         accountStatus.textContent = 'Browser mode: cookies stay in memory for this tab only. Open Cloud publishing and saved credentials require the desktop app.';
         return;
     }
+    if (!desktopCredentialBridgeAvailable) {
+        renderActiveAccount();
+        return;
+    }
     try {
         const credentials = await desktopBridge.getCredentialStatus();
         credentialStatus = credentials;
@@ -504,6 +529,11 @@ void refreshCredentialStatus();
 
 accountForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (desktopBridge && !desktopCredentialBridgeAvailable) {
+        accountStatus.textContent = `This desktop app is out of date. Install the latest version from ${desktopUpdateUrl}.`;
+        accountStatus.dataset.state = 'error';
+        return;
+    }
     const cookie = robloxCookieInput.value.trim();
     const apiKey = openCloudKeyInput.value.trim();
     if (!cookie && !apiKey) {
@@ -534,6 +564,9 @@ accountForm.addEventListener('submit', async (event) => {
 
 clearCredentialsButton.addEventListener('click', async () => {
     try {
+        if (desktopBridge && !desktopCredentialBridgeAvailable) {
+            throw new Error(`This desktop app is out of date. Install the latest version from ${desktopUpdateUrl}.`);
+        }
         if (desktopBridge) {
             await desktopBridge.clearCredential('cookie');
             await desktopBridge.clearCredential('apiKey');
@@ -561,6 +594,11 @@ clearCredentialsButton.addEventListener('click', async () => {
 publishForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const file = publishFileInput.files[0];
+    if (desktopBridge && !desktopCredentialBridgeAvailable) {
+        publishStatus.textContent = `This desktop app is out of date. Install the latest version from ${desktopUpdateUrl}.`;
+        publishStatus.dataset.state = 'error';
+        return;
+    }
     if (!desktopBridge) {
         publishStatus.textContent = 'Publishing is available only in the desktop app, where the API key stays in encrypted local storage.';
         publishStatus.dataset.state = 'error';
