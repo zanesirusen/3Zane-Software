@@ -5,7 +5,12 @@ const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const { open } = require('node:fs/promises');
 const { createCredentialStorage } = require('./credential-storage.cjs');
-const { saveFileWithoutOverwrite, validateFilename } = require('./file-storage.cjs');
+const {
+    getDownloadedAssets,
+    recordDownloadedAsset,
+    saveFileWithoutOverwrite,
+    validateFilename,
+} = require('./file-storage.cjs');
 const {
     MAX_ASSET_BYTES,
     discoverCreators,
@@ -83,12 +88,29 @@ ipcMain.handle('get-download-folder', (event) => {
     return { path: downloadFolderPath };
 });
 
-ipcMain.handle('save-download', async (event, filename, bytes) => {
+ipcMain.handle('save-download', async (event, filename, bytes, assetId) => {
     requireTrustedSender(event);
     if (!downloadFolderPath) {
         throw new Error('Choose a download folder before saving a file.');
     }
-    return saveFileWithoutOverwrite(downloadFolderPath, filename, bytes);
+    const savedFile = await saveFileWithoutOverwrite(downloadFolderPath, filename, bytes);
+    await recordDownloadedAsset(
+        path.join(app.getPath('userData'), 'downloaded-assets.json'),
+        downloadFolderPath,
+        assetId,
+        savedFile.filename,
+    );
+    return savedFile;
+});
+
+ipcMain.handle('get-downloaded-assets', (event, assetIds) => {
+    requireTrustedSender(event);
+    if (!downloadFolderPath) throw new Error('The downloaded asset folder is unavailable.');
+    return getDownloadedAssets(
+        path.join(app.getPath('userData'), 'downloaded-assets.json'),
+        downloadFolderPath,
+        assetIds,
+    );
 });
 
 ipcMain.handle('window-control', (event, action) => {

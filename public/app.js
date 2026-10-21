@@ -18,6 +18,8 @@ const folderPath = document.querySelector('#folder-path');
 const assetInput = document.querySelector('#asset-ids');
 const assetIdCount = document.querySelector('#asset-id-count');
 const assetFileInput = document.querySelector('#asset-file-input');
+const autoPublishSetting = document.querySelector('#auto-publish-setting');
+const autoPublishCheckbox = document.querySelector('#auto-publish-enabled');
 const accessForm = document.querySelector('#access-form');
 const accessKeyInput = document.querySelector('#access-key');
 const accessSubmit = document.querySelector('#access-submit');
@@ -58,7 +60,8 @@ const windowControlButtons = [...document.querySelectorAll('[data-window-control
 const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators', 'saveCredential', 'clearCredential'];
 const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
-const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function';
+const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function'
+    && typeof desktopBridge?.getDownloadedAssets === 'function';
 const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
 const appViews = {
@@ -101,6 +104,11 @@ if (!accessToken) {
 }
 
 if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
+autoPublishSetting.hidden = !desktopBridge;
+autoPublishCheckbox.checked = localStorage.getItem('3zane-auto-publish-enabled') !== 'false';
+autoPublishCheckbox.addEventListener('change', () => {
+    localStorage.setItem('3zane-auto-publish-enabled', String(autoPublishCheckbox.checked));
+});
 if (typeof desktopBridge?.windowControl === 'function') {
     document.body.classList.add('custom-window-controls-ready');
 }
@@ -657,12 +665,12 @@ async function uniqueFileHandle(directory, filename) {
     throw new Error('Could not find an unused filename in the selected folder.');
 }
 
-async function saveBlob(blob, filename) {
+async function saveBlob(blob, filename, assetId) {
     if (desktopBridge) {
         if (!downloadFolderPath) {
             throw new Error('Choose a download folder before starting the download.');
         }
-        const savedFile = await desktopBridge.saveDownload(filename, await blob.arrayBuffer());
+        const savedFile = await desktopBridge.saveDownload(filename, await blob.arrayBuffer(), String(assetId));
         return { filename: savedFile.filename, location: savedFile.path };
     }
 
@@ -1280,7 +1288,7 @@ function updateFailedAsset(assetId, message, attempts) {
 }
 
 async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, signal) {
-    if (!downloadedAssets.length || signal?.aborted) return;
+    if (!autoPublishCheckbox.checked || signal?.aborted) return;
     if (!desktopBridge) {
         logEvent('Automatic republishing is available only in the desktop app. Downloaded files remain saved.', 'error');
         return;
@@ -1290,30 +1298,41 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         return;
     }
 
-    const metadataById = new Map(inspectedAssets.map((asset) => [asset.assetId, asset.metadata]));
-    const assetsToPublish = [];
-    for (const file of downloadedAssets) {
-        const metadata = metadataById.get(file.assetId);
-        if (!metadata) {
-            logEvent(`Auto-publish skipped for original asset ${file.assetId}: Roblox metadata is unavailable.`, 'error');
-            continue;
-        }
-        if (file.size > MAX_PUBLISH_FILE_BYTES) {
-            logEvent(`Auto-publish skipped for original asset ${file.assetId} (${metadata.name || 'unnamed'}): file exceeds Roblox's 20 MB limit.`, 'error');
-            continue;
-        }
-        assetsToPublish.push({
-            originalAssetId: file.assetId,
-            originalName: metadata.name || '',
-            description: metadata.description || '',
-            assetTypeId: metadata.assetTypeId,
-            filename: file.filename,
-            contentType: file.contentType || 'application/octet-stream',
-        });
-    }
-    if (!assetsToPublish.length) return;
-
     try {
+        const savedAssets = await desktopBridge.getDownloadedAssets(inspectedAssets.map((asset) => asset.assetId));
+        const filesById = new Map(savedAssets.map((file) => [file.assetId, file]));
+        for (const file of downloadedAssets) filesById.set(file.assetId, file);
+        const currentAssetIds = new Set(downloadedAssets.map((file) => file.assetId));
+        const metadataById = new Map(inspectedAssets.map((asset) => [asset.assetId, asset.metadata]));
+        const assetsToPublish = [];
+        for (const [assetId, file] of filesById) {
+            const metadata = metadataById.get(assetId);
+            if (!metadata) {
+                logEvent(`Auto-publish skipped for original asset ${assetId}: Roblox metadata is unavailable.`, 'error');
+                continue;
+            }
+            if (file.size > MAX_PUBLISH_FILE_BYTES) {
+                logEvent(`Auto-publish skipped for original asset ${assetId} (${metadata.name || 'unnamed'}): file exceeds Roblox's 20 MB limit.`, 'error');
+                continue;
+            }
+            assetsToPublish.push({
+                originalAssetId: assetId,
+                originalName: metadata.name || '',
+                description: metadata.description || '',
+                assetTypeId: metadata.assetTypeId,
+                filename: file.filename,
+                contentType: file.contentType || 'application/octet-stream',
+            });
+        }
+        if (!assetsToPublish.length) {
+            if (!filesById.size) {
+                logEvent('Automatic republishing found no downloaded files matching the entered asset IDs.', 'error');
+            }
+            return;
+        }
+        const previouslySavedCount = assetsToPublish.filter((asset) => !currentAssetIds.has(asset.originalAssetId)).length;
+        logEvent(`Found ${assetsToPublish.length - previouslySavedCount} current and ${previouslySavedCount} previously saved matching file(s).`);
+
         const credentials = await desktopBridge.getCredentialStatus();
         if (!credentials.hasOpenCloudApiKey) {
             logEvent('Automatic republishing skipped: save an Open Cloud API key in Accounts. Downloaded files remain saved.', 'error');
@@ -1329,8 +1348,8 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             return;
         }
 
-        logEvent(`Automatically publishing ${assetsToPublish.length} downloaded asset(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
-        status.textContent = `Automatically publishing ${assetsToPublish.length} downloaded asset(s) as new Roblox assets…`;
+        logEvent(`Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
+        status.textContent = `Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets…`;
         const results = await desktopBridge.publishDownloadedAssets({
             creatorType,
             creatorId,
@@ -1485,7 +1504,7 @@ form.addEventListener('submit', async (event) => {
                         savedAssetIds,
                         onFile: async (file) => {
                             status.textContent = `Saving file: ${file.filename}…`;
-                            const savedFile = await saveBlob(file.blob, file.filename);
+                            const savedFile = await saveBlob(file.blob, file.filename, file.assetId);
                             savedAssetIds.add(file.assetId);
                             retryableAssetIds.delete(file.assetId);
                             failedFiles.delete(file.assetId);
@@ -1610,7 +1629,7 @@ form.addEventListener('submit', async (event) => {
         meter.classList.remove('indeterminate');
         meterFill.style.width = '100%';
         const filename = filenameFromDisposition(response.headers.get('content-disposition'));
-        const savedFile = await saveBlob(blob, filename);
+        const savedFile = await saveBlob(blob, filename, assetIds[0]);
         downloadedAssets.push({
             assetId: assetIds[0],
             filename: savedFile.filename,
@@ -1636,6 +1655,9 @@ form.addEventListener('submit', async (event) => {
                     : error instanceof Error ? error.message : 'Download failed.';
             status.textContent = message;
             logEvent(message, 'error');
+        }
+        if (!operationController.signal.aborted) {
+            await publishDownloadedAssetsAfterDownload([], inspectedAssets, operationController.signal);
         }
     } finally {
         turnstileChallenge?.cleanup();

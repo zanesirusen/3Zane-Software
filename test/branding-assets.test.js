@@ -134,7 +134,10 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /Original asset \$\{result\.originalAssetId\}/);
     assert.match(appScript, /published asset ID \$\{result\.assetId\}/);
     assert.match(appScript, /metadata\.description \|\| 'none'/);
-    assert.match(appHtml, /successful downloads are automatically republished as new assets using your saved Open Cloud key/i);
+    assert.match(appHtml, /id="auto-publish-enabled" type="checkbox" checked/);
+    assert.match(appHtml, /matching files previously downloaded by this app/i);
+    assert.match(appScript, /localStorage\.getItem\('3zane-auto-publish-enabled'\) !== 'false'/);
+    assert.match(appScript, /getDownloadedAssets\(inspectedAssets\.map/);
     assert.match(appScript, /wrapper\.dataset\.field = 'description'/);
     assert.match(appHtml, /data-window-control="minimize"/);
     assert.match(electronMain, /ipcMain\.handle\('publish-downloaded-assets'/);

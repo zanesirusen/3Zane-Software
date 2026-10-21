@@ -271,6 +271,11 @@
         .folder-controls button { min-height: 42px; padding: 0 13px; background: linear-gradient(135deg, #173454, #0c1c30); color: #dcecff; font-size: .78rem; white-space: nowrap; }
         .folder-picker button:disabled { cursor: not-allowed; }
         .folder-note { display: block; margin-top: 6px; color: var(--muted); font-size: .7rem; line-height: 1.45; }
+        .auto-publish-setting { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 10px; margin-top: 16px; }
+        .auto-publish-setting[hidden] { display: none; }
+        .auto-publish-setting input { width: 17px; min-height: 17px; height: 17px; margin: 2px 0 0; accent-color: #69aaff; }
+        .auto-publish-setting label { margin: 0; font-size: .8rem; }
+        .auto-publish-setting .field-note { grid-column: 2; line-height: 1.5; }
         #turnstile-container { margin-top: 16px; }
         #turnstile-container[hidden] { display: none; }
         button { min-height: 46px; padding: 0 20px; border: 1px solid rgba(118,190,255,.55); border-radius: 10px; background: linear-gradient(120deg, #b9dcff, #4ea0ff 42%, #247cff 72%, #9edcff); color: #061222; font: inherit; font-weight: 750; cursor: pointer; white-space: nowrap; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
@@ -478,7 +483,7 @@
         <p class="intro">Inspect asset metadata and download files using a Roblox session you are authorized to use.</p>
     </header>
     <p class="notice"><span class="notice-icon">i</span><span>Roblox checks access using your own session cookie. Desktop stores it encrypted on this device and sends it to the existing download service only when you request a download. The server does not store the cookie or downloaded files.</span></p>
-    <p class="notice"><span class="notice-icon">i</span><span>On desktop, successful downloads are automatically republished as new assets using your saved Open Cloud key. Choose a user or group in Accounts first. Roblox checks publish permission; failed or unsupported assets are reported in Logs. Each successful publish creates a new asset.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>On desktop, choose whether to automatically republish downloaded assets. When enabled, the app can also use files it previously downloaded for the asset IDs you enter. Choose a user or group in Accounts first. Roblox checks publish permission; unsupported formats are reported in Logs. Each enabled run creates new assets and may create duplicates.</span></p>
     <div class="workspace">
         <section class="panel" aria-labelledby="form-heading">
             <div class="panel-inner">
@@ -500,6 +505,11 @@
                             <button id="choose-folder" type="button">Browse Files…</button>
                         </div>
                         <span id="folder-status" class="folder-note" aria-live="polite"></span>
+                    </div>
+                    <div id="auto-publish-setting" class="auto-publish-setting">
+                        <input id="auto-publish-enabled" type="checkbox" checked>
+                        <label for="auto-publish-enabled">Automatically publish downloaded assets</label>
+                        <span class="field-note">Includes matching files previously downloaded by this app. Older files may need one download before they can be matched. Desktop only.</span>
                     </div>
                     <div class="actions">
                         <button id="submit" type="submit">Inspect &amp; download</button>

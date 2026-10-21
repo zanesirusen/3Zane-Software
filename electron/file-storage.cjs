@@ -1,6 +1,7 @@
 'use strict';
 
-const { open, unlink } = require('node:fs/promises');
+const { mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } = require('node:fs/promises');
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 
 function validateFilename(filename) {
@@ -58,4 +59,95 @@ async function saveFileWithoutOverwrite(folderPath, filename, bytes) {
     throw new Error('Could not find an unused filename in the selected folder.');
 }
 
-module.exports = { saveFileWithoutOverwrite, validateFilename };
+async function readDownloadedAssetIndex(indexPath) {
+    let contents;
+    try {
+        contents = await readFile(indexPath, 'utf8');
+    } catch (error) {
+        if (error.code === 'ENOENT') return { version: 1, folders: {} };
+        throw error;
+    }
+
+    let index;
+    try {
+        index = JSON.parse(contents);
+    } catch {
+        throw new Error('The downloaded asset index is invalid; it was not changed.');
+    }
+    if (index?.version !== 1 || !index.folders || typeof index.folders !== 'object' || Array.isArray(index.folders)) {
+        throw new Error('The downloaded asset index has an unsupported format; it was not changed.');
+    }
+    return index;
+}
+
+async function writeDownloadedAssetIndex(indexPath, index) {
+    const temporaryPath = `${indexPath}.${randomUUID()}.tmp`;
+    try {
+        await mkdir(path.dirname(indexPath), { recursive: true });
+        await writeFile(temporaryPath, JSON.stringify(index), { flag: 'wx' });
+        await rename(temporaryPath, indexPath);
+    } catch (error) {
+        await unlink(temporaryPath).catch((cleanupError) => {
+            if (cleanupError.code !== 'ENOENT') console.error('Could not remove a temporary asset index:', cleanupError);
+        });
+        throw error;
+    }
+}
+
+async function recordDownloadedAsset(indexPath, folderPath, assetId, filename) {
+    if (typeof assetId !== 'string' || !/^\d{1,20}$/.test(assetId)) {
+        throw new Error('The downloaded asset ID is invalid.');
+    }
+    validateFilename(filename);
+    const index = await readDownloadedAssetIndex(indexPath);
+    const folderKey = path.resolve(folderPath);
+    const folderAssets = index.folders[folderKey] ?? {};
+    if (!folderAssets || typeof folderAssets !== 'object' || Array.isArray(folderAssets)) {
+        throw new Error('The downloaded asset index has invalid folder data; it was not changed.');
+    }
+    folderAssets[assetId] = filename;
+    index.folders[folderKey] = folderAssets;
+    await writeDownloadedAssetIndex(indexPath, index);
+}
+
+async function getDownloadedAssets(indexPath, folderPath, assetIds) {
+    if (!Array.isArray(assetIds) || assetIds.length > 1000
+        || assetIds.some((assetId) => typeof assetId !== 'string' || !/^\d{1,20}$/.test(assetId))) {
+        throw new Error('The requested downloaded asset IDs are invalid.');
+    }
+    const index = await readDownloadedAssetIndex(indexPath);
+    const folderAssets = index.folders[path.resolve(folderPath)] ?? {};
+    if (!folderAssets || typeof folderAssets !== 'object' || Array.isArray(folderAssets)) {
+        throw new Error('The downloaded asset index has invalid folder data; it was not changed.');
+    }
+    const requestedIds = new Set(assetIds);
+    const entries = await readdir(folderPath, { withFileTypes: true });
+    const legacyFilesById = new Map();
+    for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const match = /^(\d{1,20})(?: \(\d+\))?\.[^.]+$/.exec(entry.name);
+        if (match && requestedIds.has(match[1]) && !legacyFilesById.has(match[1])) {
+            legacyFilesById.set(match[1], entry.name);
+        }
+    }
+    const files = [];
+    for (const assetId of new Set(assetIds)) {
+        const filename = folderAssets[assetId] || legacyFilesById.get(assetId);
+        if (typeof filename !== 'string') continue;
+        validateFilename(filename);
+        try {
+            const fileStats = await stat(path.join(folderPath, filename));
+            if (fileStats.isFile()) files.push({ assetId, filename, size: fileStats.size });
+        } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+        }
+    }
+    return files;
+}
+
+module.exports = {
+    getDownloadedAssets,
+    recordDownloadedAsset,
+    saveFileWithoutOverwrite,
+    validateFilename,
+};

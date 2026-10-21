@@ -129,8 +129,9 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(assetTypeForDownloadedFile('voice.mp3', 3), 'Audio');
         assert.equal(assetTypeForDownloadedFile('icon.png', 1), 'Image');
         assert.equal(assetTypeForDownloadedFile('decal.jpg', 13), 'Decal');
-        assert.equal(assetTypeForDownloadedFile('character.rbxm', 10), 'Animation');
-        assert.equal(assetTypeForDownloadedFile('character.rbxmx', 10), 'Animation');
+        assert.equal(assetTypeForDownloadedFile('character.rbxm', 10), 'Model');
+        assert.equal(assetTypeForDownloadedFile('character.rbxmx', 10), 'Model');
+        assert.equal(assetTypeForDownloadedFile('character.rbxm', 24), 'Animation');
         assert.equal(assetTypeForDownloadedFile('animation.rbxm', 24), 'Animation');
         assert.equal(assetTypeForDownloadedFile('take.fbx', 24), 'Animation');
         assert.equal(assetTypeForDownloadedFile('mesh.fbx', 4), 'Mesh');
@@ -240,10 +241,8 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         ]);
     });
 
-    test('uploads RBXM animation files to Open Cloud as Animation assets', async () => {
+    test('skips RBXM animation files that Roblox Open Cloud cannot publish', async () => {
         const reads = [];
-        let upload;
-        let operationPolls = 0;
         const result = await publishAssetBatch({
             apiKey: 'test-api-key',
             creatorType: 'user',
@@ -260,40 +259,20 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 reads.push(filename);
                 return new Uint8Array([1, 2, 3]).buffer;
             },
-            fetchImpl: async (url, options) => {
-                if (url.endsWith('/assets')) {
-                    const form = await new Request(url, options).formData();
-                    upload = {
-                        file: form.get('fileContent'),
-                        request: JSON.parse(form.get('request')),
-                    };
-                    return new Response(JSON.stringify({ path: 'operations/animation_303' }), { status: 200 });
-                }
-                operationPolls += 1;
-                return new Response(JSON.stringify({
-                    done: true,
-                    response: { path: 'assets/7303', moderationState: 'MODERATION_STATE_REVIEWING' },
-                }), { status: 200 });
-            },
-            pollIntervalMs: 0,
         });
 
-        assert.deepEqual(reads, ['animation.rbxm']);
-        assert.equal(upload.request.assetType, 'Animation');
-        assert.equal(upload.file.name, 'animation.rbxm');
-        assert.equal(upload.file.type, 'application/x-roblox-model');
+        assert.deepEqual(reads, []);
         assert.deepEqual(result[0], {
             originalAssetId: '303',
             originalName: 'Animation',
             description: 'Reuploadt by 3Zane',
-            assetId: '7303',
+            assetId: '',
             pending: false,
-            operationId: 'animation_303',
+            operationId: '',
             error: '',
-            moderationState: 'MODERATION_STATE_REVIEWING',
+            skipped: true,
+            skippedReason: 'Roblox Open Cloud does not support creating an Animation from a .rbxm/.rbxmx file. Publish this animation manually through Roblox Studio.',
         });
-        assert.equal(operationPolls, 1);
-        assert.equal(result[0].originalAssetId, '303');
     });
 
     test('continues an automatic publish batch and reports unsupported types and Roblox denials', async () => {
