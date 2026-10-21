@@ -26,6 +26,21 @@ function validateAsset(asset) {
     if (typeof asset.createdAt !== 'string' || !Number.isFinite(Date.parse(asset.createdAt))) {
         throw new Error('The published asset date is invalid.');
     }
+    if (asset.playbackSpeed !== undefined
+        && (typeof asset.playbackSpeed !== 'number' || !Number.isFinite(asset.playbackSpeed) || asset.playbackSpeed <= 0)) {
+        throw new Error('The published asset playback speed is invalid.');
+    }
+    const folder = cleanText(asset.folder || '', 'Folder', 80);
+    const storedTags = asset.tags === undefined ? [] : asset.tags;
+    if (!Array.isArray(storedTags) || storedTags.length > 20) throw new Error('The published asset tags are invalid.');
+    const seenTags = new Set();
+    const tags = storedTags.map((tag) => cleanText(tag, 'Tag', 40, { required: true }))
+        .filter((tag) => {
+            const normalized = tag.toLocaleLowerCase();
+            if (seenTags.has(normalized)) return false;
+            seenTags.add(normalized);
+            return true;
+        });
     return {
         assetId: asset.assetId,
         name: cleanText(asset.name, 'Asset name', 100, { required: true }),
@@ -35,6 +50,9 @@ function validateAsset(asset) {
         creatorName: cleanText(asset.creatorName || '', 'Creator name', 100),
         originalAssetId: /^\d{1,20}$/.test(asset.originalAssetId || '') ? asset.originalAssetId : '',
         originalName: cleanText(asset.originalName || '', 'Original asset name', 100),
+        playbackSpeed: asset.playbackSpeed,
+        folder,
+        tags,
         createdAt: asset.createdAt,
         operationId: cleanText(asset.operationId || '', 'Operation ID', 100),
         moderationState: cleanText(asset.moderationState || '', 'Moderation state', 100),
@@ -63,20 +81,7 @@ async function readLibrary(filePath) {
         const asset = validateAsset(storedAsset);
         if (seenAssetIds.has(asset.assetId)) throw new Error('The published asset library contains duplicate IDs; it was not changed.');
         seenAssetIds.add(asset.assetId);
-        const folder = storedAsset.folder === undefined ? '' : cleanText(storedAsset.folder, 'Folder', 80);
-        const storedTags = storedAsset.tags === undefined ? [] : storedAsset.tags;
-        if (!Array.isArray(storedTags) || storedTags.length > 20) {
-            throw new Error('The published asset library contains invalid tags; it was not changed.');
-        }
-        const seenTags = new Set();
-        const tags = storedTags.map((tag) => cleanText(tag, 'Tag', 40, { required: true }))
-            .filter((tag) => {
-                const normalized = tag.toLocaleLowerCase();
-                if (seenTags.has(normalized)) return false;
-                seenTags.add(normalized);
-                return true;
-            });
-        return { ...asset, folder, tags };
+        return asset;
     });
     return library;
 }
@@ -118,8 +123,9 @@ async function recordPublishedAssets(filePath, records) {
             byId.set(asset.assetId, {
                 ...existing,
                 ...asset,
-                folder: existing?.folder || '',
-                tags: Array.isArray(existing?.tags) ? existing.tags : [],
+                playbackSpeed: asset.playbackSpeed ?? existing?.playbackSpeed,
+                folder: existing?.folder || asset.folder,
+                tags: [...new Set([...(existing?.tags || []), ...asset.tags])].slice(0, 20),
             });
         }
         library.assets = [...byId.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -156,7 +162,23 @@ async function updatePublishedAsset(filePath, assetId, updates) {
     });
 }
 
-async function removePublishedAssets(filePath, assetIds) {
+function suggestPublishedOrganization(assetType, name, playbackSpeed) {
+    if (!ASSET_TYPES.has(assetType)) throw new Error('The published asset type is invalid.');
+    const tags = [assetType.toLowerCase()];
+    const normalizedName = typeof name === 'string' ? name.toLocaleLowerCase() : '';
+    if (/\b(dance|dances|emote|emotes)\b/.test(normalizedName)) tags.push('dance');
+    if (/\b(sfx|sound effect|sound effects)\b/.test(normalizedName)) tags.push('sfx');
+    if (playbackSpeed !== undefined) {
+        if (typeof playbackSpeed !== 'number' || !Number.isFinite(playbackSpeed) || playbackSpeed <= 0) {
+            throw new Error('The published asset playback speed is invalid.');
+        }
+        const speedCode = Math.round(playbackSpeed * 100);
+        tags.push(`speed-${String(speedCode).padStart(3, '0')}`);
+    }
+    return { folder: assetType, tags };
+}
+
+function removePublishedAssets(filePath, assetIds) {
     if (!Array.isArray(assetIds) || assetIds.length > 1000
         || assetIds.some((assetId) => typeof assetId !== 'string' || !/^\d{1,20}$/.test(assetId))) {
         throw new Error('The selected published asset IDs are invalid.');
@@ -175,5 +197,6 @@ module.exports = {
     listPublishedAssets,
     recordPublishedAssets,
     removePublishedAssets,
+    suggestPublishedOrganization,
     updatePublishedAsset,
 };

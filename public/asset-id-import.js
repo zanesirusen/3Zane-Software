@@ -116,6 +116,17 @@
         return trimmed;
     }
 
+    function splitPlaybackSpeedFromName(value) {
+        const match = value.match(/\s+Speed\s+(\d{3})\s*$/i);
+        if (!match) return { publishName: value.trim(), playbackSpeed: undefined };
+        const playbackSpeed = Number(match[1]) / 100;
+        const publishName = value.slice(0, match.index).trim();
+        if (!publishName || !Number.isFinite(playbackSpeed) || playbackSpeed <= 0) {
+            return { publishName: value.trim(), playbackSpeed: undefined };
+        }
+        return { publishName, playbackSpeed };
+    }
+
     function extractNamedAssetEntries(source) {
         const namesById = new Map();
         const quotedValue = String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
@@ -144,10 +155,16 @@
     function extractRobloxAssetEntries(source) {
         if (typeof source !== 'string' || !source.trim()) return [];
         const namesById = extractNamedAssetEntries(source);
-        return extractRobloxAssetIds(source).map((assetId) => ({
-            assetId,
-            name: namesById.get(assetId),
-        }));
+        return extractRobloxAssetIds(source).map((assetId) => {
+            const name = namesById.get(assetId);
+            const speed = name ? splitPlaybackSpeedFromName(name) : {};
+            return {
+                assetId,
+                name,
+                publishName: speed.publishName,
+                playbackSpeed: speed.playbackSpeed,
+            };
+        });
     }
 
     function extractRobloxAssetIds(source) {

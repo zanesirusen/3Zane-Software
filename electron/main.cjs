@@ -20,6 +20,7 @@ const {
     listPublishedAssets,
     recordPublishedAssets,
     removePublishedAssets,
+    suggestPublishedOrganization,
     updatePublishedAsset,
 } = require('./published-asset-library.cjs');
 const { createUpdateManager } = require('./update-manager.cjs');
@@ -206,6 +207,7 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
     if (published.length) {
         try {
             await recordPublishedAssets(getPublishedAssetLibraryPath(), published.map((result) => ({
+                ...suggestPublishedOrganization(result.assetType, result.publishedName, result.playbackSpeed),
                 assetId: result.assetId,
                 name: result.publishedName,
                 assetType: result.assetType,
@@ -214,6 +216,7 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
                 creatorName: typeof request.creatorName === 'string' ? request.creatorName : '',
                 originalAssetId: result.originalAssetId,
                 originalName: result.originalName,
+                playbackSpeed: result.playbackSpeed,
                 createdAt: new Date().toISOString(),
                 operationId: result.operationId,
                 moderationState: result.moderationState || '',

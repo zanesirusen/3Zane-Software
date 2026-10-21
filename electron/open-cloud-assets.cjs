@@ -340,7 +340,7 @@ async function publishAssetBatch({
                 assetType,
                 creatorType,
                 creatorId,
-                displayName: typeof asset.publishName === 'string' && asset.publishName.trim()
+                displayName: assetType === 'Audio' && typeof asset.publishName === 'string' && asset.publishName.trim()
                     ? asset.publishName.trim()
                     : displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
                 description: REUPLOAD_DESCRIPTION,
@@ -348,8 +348,12 @@ async function publishAssetBatch({
                 contentType,
                 bytes,
             };
+            const playbackSpeed = assetType === 'Audio' && Number.isFinite(asset.playbackSpeed) && asset.playbackSpeed > 0
+                ? asset.playbackSpeed
+                : undefined;
             result.publishedName = request.displayName;
             result.assetType = assetType;
+            if (playbackSpeed !== undefined) result.playbackSpeed = playbackSpeed;
             const published = await publishAsset({
                 apiKey,
                 request,

@@ -138,9 +138,9 @@ test('preserves names from named Luau list entries', () => {
         { "Pooh Shiesty - Back In Blood Speed 040", 91167363218420 },
         { "Kodak Black - Super Gremlin Speed 040", 125894605382918 },
     `), [
-        { assetId: '107996315624826', name: 'Gunz - Lawan Arus Speed 040' },
-        { assetId: '91167363218420', name: 'Pooh Shiesty - Back In Blood Speed 040' },
-        { assetId: '125894605382918', name: 'Kodak Black - Super Gremlin Speed 040' },
+        { assetId: '107996315624826', name: 'Gunz - Lawan Arus Speed 040', publishName: 'Gunz - Lawan Arus', playbackSpeed: 0.4 },
+        { assetId: '91167363218420', name: 'Pooh Shiesty - Back In Blood Speed 040', publishName: 'Pooh Shiesty - Back In Blood', playbackSpeed: 0.4 },
+        { assetId: '125894605382918', name: 'Kodak Black - Super Gremlin Speed 040', publishName: 'Kodak Black - Super Gremlin', playbackSpeed: 0.4 },
     ]);
 });
 
@@ -149,8 +149,19 @@ test('preserves names from JSON asset records and handles escaped quotes', () =>
         {"name":"Track \\"Remix\\"","assetId":"116728184345202"},
         {"title":"Another track","soundId":"rbxassetid://987654321"}
     ]`), [
-        { assetId: '116728184345202', name: 'Track "Remix"' },
-        { assetId: '987654321', name: 'Another track' },
+        { assetId: '116728184345202', name: 'Track "Remix"', publishName: 'Track "Remix"', playbackSpeed: undefined },
+        { assetId: '987654321', name: 'Another track', publishName: 'Another track', playbackSpeed: undefined },
+    ]);
+});
+
+test('converts three-digit Speed suffixes into playback speed without changing the filename name', () => {
+    assert.deepEqual(extractRobloxAssetEntries('{"Don Toliver - Donny Darko Speed 125", 128455369309040}'), [
+        {
+            assetId: '128455369309040',
+            name: 'Don Toliver - Donny Darko Speed 125',
+            publishName: 'Don Toliver - Donny Darko',
+            playbackSpeed: 1.25,
+        },
     ]);
 });
 

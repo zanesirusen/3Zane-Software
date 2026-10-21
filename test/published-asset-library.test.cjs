@@ -9,6 +9,7 @@ const {
     listPublishedAssets,
     recordPublishedAssets,
     removePublishedAssets,
+    suggestPublishedOrganization,
     updatePublishedAsset,
 } = require('../electron/published-asset-library.cjs');
 
@@ -37,7 +38,7 @@ function publishedAsset(assetId, overrides = {}) {
 
 test('records confirmed publishes, preserves organization, and sorts newest first', async (t) => {
     const filePath = await createLibrary(t);
-    await recordPublishedAssets(filePath, [publishedAsset('701')]);
+    await recordPublishedAssets(filePath, [publishedAsset('701', { playbackSpeed: 0.4 })]);
     await updatePublishedAsset(filePath, '701', { folder: 'Animations', tags: ['drink', 'coffee'] });
     await recordPublishedAssets(filePath, [
         publishedAsset('702', { createdAt: '2026-10-22T12:00:00.000Z' }),
@@ -47,6 +48,7 @@ test('records confirmed publishes, preserves organization, and sorts newest firs
     const assets = await listPublishedAssets(filePath);
     assert.deepEqual(assets.map((asset) => asset.assetId), ['702', '701']);
     assert.equal(assets[1].name, 'Renamed by Roblox');
+    assert.equal(assets[1].playbackSpeed, 0.4);
     assert.equal(assets[1].folder, 'Animations');
     assert.deepEqual(assets[1].tags, ['drink', 'coffee']);
 });
@@ -66,10 +68,23 @@ test('serializes concurrent writes and removes only selected local records', asy
 test('rejects invalid records and library organization updates', async (t) => {
     const filePath = await createLibrary(t);
     await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('bad')]), /asset ID is invalid/i);
+    await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('902', { playbackSpeed: '0.4' })]), /playback speed is invalid/i);
     await recordPublishedAssets(filePath, [publishedAsset('901')]);
     await assert.rejects(updatePublishedAsset(filePath, '901', { folder: 'x'.repeat(81), tags: [] }), /folder is invalid/i);
     await assert.rejects(updatePublishedAsset(filePath, '901', { folder: '', tags: ['x'.repeat(41)] }), /tag is invalid/i);
     await assert.rejects(updatePublishedAsset(filePath, '999', { folder: '', tags: [] }), /not found/i);
+});
+
+test('suggests asset type, category, and playback speed organization', () => {
+    assert.deepEqual(suggestPublishedOrganization('Audio', 'Don Toliver - Donny Darko', 0.4), {
+        folder: 'Audio',
+        tags: ['audio', 'speed-040'],
+    });
+    assert.deepEqual(suggestPublishedOrganization('Animation', 'Party dance emote', undefined), {
+        folder: 'Animation',
+        tags: ['animation', 'dance'],
+    });
+    assert.throws(() => suggestPublishedOrganization('unknown', 'Item', undefined), /asset type is invalid/i);
 });
 
 test('does not overwrite a malformed library file', async (t) => {
