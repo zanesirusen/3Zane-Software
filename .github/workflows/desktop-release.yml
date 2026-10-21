@@ -60,6 +60,7 @@ jobs:
           $keep = @(
             '3Zane-Asset-Downloader-Setup.exe',
             '3Zane Asset Downloader.exe',
+            '3Zane.Asset.Downloader.exe',
             'latest.yml',
             '3Zane-Asset-Downloader-Setup.exe.blockmap'
           )

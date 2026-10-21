@@ -177,6 +177,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(releaseWorkflow, /permissions:\s+contents: read/);
     assert.match(releaseWorkflow, /dist-desktop\/latest\.yml/);
     assert.match(releaseWorkflow, /dist-desktop\/3Zane Asset Downloader\.exe/);
+    assert.match(releaseWorkflow, /'3Zane Asset Downloader\.exe'/);
+    assert.match(releaseWorkflow, /'3Zane\.Asset\.Downloader\.exe'/);
     assert.match(releaseWorkflow, /dist-desktop\/3Zane-Asset-Downloader-Setup\.exe\.blockmap/);
     assert.match(releaseWorkflow, /Remove unneeded release assets/);
     assert.doesNotMatch(releaseWorkflow, /Create shareable ZIP|Downloader\.zip|dist-desktop\/\*\.blockmap/);
