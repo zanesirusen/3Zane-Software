@@ -19,7 +19,7 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
 
     assert.ok(fs.existsSync(logoPath), 'brand logo asset must exist');
     assert.ok(fs.existsSync(profilePath), 'sidebar profile image must exist');
-    assert.deepEqual(webLogoSources, Array(5).fill('3Zane.png'));
+    assert.deepEqual(webLogoSources, Array(9).fill('3Zane.png'));
     assert.equal(path.resolve(root, 'public', webLogoSources[0]), logoPath);
     assert.equal(path.resolve(root, 'electron', startupLogoSource), logoPath);
 });
@@ -39,6 +39,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /Complete security check to continue\./);
     assert.doesNotMatch(appHtml, /Global anonymous totals from completed asset requests\./);
     assert.match(appHtml, /class="sidebar-credit"[\s\S]*Profile\.png[\s\S]*Made by 3Zane/);
+    assert.match(appHtml, /class="desktop-titlebar-drag"[^>]*>3Zane Asset Downloader<\/div>/);
+    assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*display: flex; align-items: center;[^}]*-webkit-app-region: drag/);
     assert.match(appHtml, /href="https:\/\/discord\.gg\/XjnXXj3JDf"[^>]*target="_blank" rel="noopener noreferrer"/);
     assert.match(appHtml, /class="discord-link"[\s\S]*<svg viewBox="0 0 24 24"/);
     assert.match(appHtml, /#asset-ids:focus \{[^}]*radial-gradient/);
@@ -51,6 +53,33 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="api-status"[^>]*data-state="checking"/);
     assert.match(appHtml, /id="api-status-text">Checking API…/);
     assert.match(appHtml, /id="live-status-view"/);
+    for (const viewName of ['dashboard', 'direct-id', 'logs', 'access', 'accounts', 'live-status']) {
+        assert.match(appHtml, new RegExp(`data-view="${viewName}"`));
+    }
+    assert.match(appHtml, /id="publish-form"/);
+    assert.match(appHtml, /aria-label="Active Roblox account"/);
+    assert.match(appHtml, /id="active-account-name"/);
+    assert.match(appHtml, /id="active-account-username"/);
+    assert.match(appHtml, /id="active-account-avatar"/);
+    assert.match(appHtml, /FREEMIUM/);
+    assert.match(appHtml, /id="active-cookie-state"/);
+    assert.match(appHtml, /id="active-api-key-state"/);
+    assert.match(appScript, /function renderActiveAccount\(\)/);
+    assert.match(appScript, /DOWNLOAD \+ PUBLISH/);
+    assert.match(appHtml, /id="publish-file-picker" class="publish-file-picker"/);
+    assert.match(appHtml, /id="browse-publish-file"/);
+    assert.match(appHtml, /Drag and drop here or browse/);
+    assert.match(appScript, /MAX_PUBLISH_FILE_BYTES = 20_000_000/);
+    assert.match(appScript, /publishFilePicker\.addEventListener\('drop'/);
+    assert.match(appScript, /File ready to publish/);
+    assert.match(appHtml, /This creates a new asset; it does not transfer ownership of an existing asset/);
+    assert.match(appHtml, /id="detect-creators"/);
+    assert.match(appHtml, /id="publish-creator-id"[^>]*disabled/);
+    assert.match(appHtml, /Roblox separately checks whether your Open Cloud API key can publish/i);
+    assert.match(appScript, /getCredentialStatus/);
+    assert.match(appScript, /discoverRobloxCreators/);
+    assert.match(appScript, /Open Cloud key's permissions are separate/i);
+    assert.match(appScript, /publishAsset/);
     assert.match(appHtml, /\.live-activity \{[^}]*linear-gradient\(145deg, rgba\(10,21,36/);
     assert.match(appHtml, /\.activity-row \{[^}]*rgba\(16,32,52/);
     assert.match(appHtml, /\.activity-row:hover \{[^}]*rgba\(24,47,74/);
@@ -75,7 +104,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /classList\.add\('app-ready', 'startup-complete'\)/);
     assert.match(electronMain, /document\.body\.classList\.add\("startup-complete"\)/);
     assert.match(electronMain, /backgroundColor:\s*'#050910'/);
-    assert.match(electronMain, /color:\s*'#050910'/);
+    assert.match(electronMain, /titleBarOverlay:\s*\{[^}]*height:\s*36/);
+    assert.match(electronMain, /titleBarOverlay:\s*\{[^}]*color:\s*'#111720'/);
     assert.match(electronMain, /createUpdateManager/);
     assert.match(electronMain, /downloadFolderPath \|\|= app\.getPath\('downloads'\)/);
     assert.match(electronMain, /return \{ path: downloadFolderPath \}/);

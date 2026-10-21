@@ -27,13 +27,53 @@ const liveStatusView = document.querySelector('#live-status-view');
 const liveStatusUpdated = document.querySelector('#live-status-updated');
 const liveActivityList = document.querySelector('#live-activity-list');
 const apiStatus = document.querySelector('#api-status');
+const accountForm = document.querySelector('#account-form');
+const robloxCookieInput = document.querySelector('#roblox-cookie');
+const openCloudKeyInput = document.querySelector('#open-cloud-key');
+const accountStatus = document.querySelector('#account-status');
+const clearCredentialsButton = document.querySelector('#clear-credentials');
+const publishForm = document.querySelector('#publish-form');
+const publishSubmit = document.querySelector('#publish-submit');
+const publishStatus = document.querySelector('#publish-status');
+const publishFileInput = document.querySelector('#publish-file');
+const publishFilePicker = document.querySelector('#publish-file-picker');
+const publishFileName = document.querySelector('#publish-file-name');
+const publishFileTitle = document.querySelector('#publish-file-title');
+const publishFileError = document.querySelector('#publish-file-error');
+const browsePublishFile = document.querySelector('#browse-publish-file');
+const clearPublishFile = document.querySelector('#clear-publish-file');
+const creatorTypeInput = document.querySelector('#publish-creator-type');
+const creatorIdInput = document.querySelector('#publish-creator-id');
+const detectCreatorsButton = document.querySelector('#detect-creators');
+const creatorDetectionStatus = document.querySelector('#creator-detection-status');
+const dashboardAccessStatus = document.querySelector('#dashboard-access-status');
+const activeAccountName = document.querySelector('#active-account-name');
+const activeAccountUsername = document.querySelector('#active-account-username');
+const activeAccountAvatar = document.querySelector('#active-account-avatar');
+const activeAccountInitial = document.querySelector('#active-account-initial');
+const activeAccountCookieState = document.querySelector('#active-cookie-state');
+const activeAccountApiKeyState = document.querySelector('#active-api-key-state');
+const activeAccountModeState = document.querySelector('#active-mode-state');
+const activeAccountStatus = document.querySelector('#active-account-status');
 const desktopBridge = window.zaneDesktop;
 const assetIdParser = window.zaneAssetIdImport;
+const appViews = {
+    dashboard: document.querySelector('#dashboard-view'),
+    'direct-id': document.querySelector('#direct-id-view'),
+    logs: document.querySelector('#logs-view'),
+    access: document.querySelector('#access-view'),
+    accounts: document.querySelector('#accounts-view'),
+    'live-status': liveStatusView,
+};
 const MAX_ASSET_IDS = 1000;
 const MAX_IMPORT_BYTES = 1024 * 1024;
 const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
+const DOWNLOAD_BATCH_SIZE = 20;
+const DOWNLOAD_RESUME_ATTEMPTS = 3;
+const ASSET_RETRY_ROUNDS = 2;
 const LIVE_STATUS_REFRESH_MS = 3_000;
 const LIVE_STATUS_TIMEOUT_MS = 5_000;
+const MAX_PUBLISH_FILE_BYTES = 20_000_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
@@ -42,6 +82,11 @@ let clearAfterCancel = false;
 let liveStatusTimer = null;
 let liveStatusLoading = false;
 let renderedActivity = null;
+let browserRobloxCookie = '';
+let discoveredCreators = null;
+let creatorDiscoveryLoaded = false;
+let creatorDiscoveryError = '';
+let credentialStatus = { hasRobloxCookie: false, hasOpenCloudApiKey: false };
 let accessToken = localStorage.getItem('3zane-access-token') || '';
 if (!accessToken) {
     accessToken = sessionStorage.getItem('3zane-access-token') || '';
@@ -53,12 +98,22 @@ if (!accessToken) {
 
 if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
 if (accessToken) document.body.classList.add('access-granted');
+document.querySelector('#desktop-credential-note').hidden = Boolean(desktopBridge);
+if (!desktopBridge) {
+    openCloudKeyInput.disabled = true;
+    publishSubmit.disabled = true;
+    detectCreatorsButton.disabled = true;
+    publishSubmit.title = 'Open Cloud publishing is available only in the desktop app.';
+    detectCreatorsButton.title = 'Account and group detection is available only in the desktop app.';
+}
+dashboardAccessStatus.textContent = accessToken ? 'Dashboard session is unlocked.' : 'Dashboard session is locked.';
 
 function grantDashboardAccess(token) {
     accessToken = token;
     localStorage.setItem('3zane-access-token', token);
     document.body.classList.add('access-granted');
     accessError.textContent = '';
+    dashboardAccessStatus.textContent = 'Dashboard session is unlocked.';
     startLiveStatusPolling();
 }
 
@@ -66,6 +121,7 @@ function lockDashboard(message) {
     accessToken = '';
     localStorage.removeItem('3zane-access-token');
     document.body.classList.remove('access-granted');
+    dashboardAccessStatus.textContent = 'Dashboard session is locked.';
     accessError.textContent = message;
     accessKeyInput.value = '';
     accessKeyInput.focus();
@@ -217,18 +273,349 @@ document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void refreshLiveStatus();
 });
 
-for (const navButton of sidebarButtons) {
-    navButton.addEventListener('click', () => {
-        const selectedView = navButton.dataset.view;
-        for (const buttonElement of sidebarButtons) {
-            if (buttonElement === navButton) buttonElement.setAttribute('aria-current', 'page');
-            else buttonElement.removeAttribute('aria-current');
-        }
-        document.querySelector('#dashboard-view').hidden = selectedView !== 'dashboard';
-        liveStatusView.hidden = selectedView !== 'live-status';
-        if (selectedView === 'live-status') void refreshLiveStatus();
+function selectView(selectedView) {
+    if (!appViews[selectedView]) return;
+    for (const buttonElement of sidebarButtons) {
+        if (buttonElement.dataset.view === selectedView) buttonElement.setAttribute('aria-current', 'page');
+        else buttonElement.removeAttribute('aria-current');
+    }
+    for (const [viewName, view] of Object.entries(appViews)) {
+        view.hidden = viewName !== selectedView;
+    }
+    if (selectedView === 'live-status') void refreshLiveStatus();
+}
+
+function formatFileSize(bytes) {
+    if (bytes < 1000) return `${bytes} B`;
+    if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} KB`;
+    return `${(Math.ceil(bytes / 100_000) / 10).toFixed(1)} MB`;
+}
+
+function updatePublishFile(file) {
+    publishFileError.textContent = '';
+    publishFileError.dataset.state = '';
+    if (!file) {
+        publishFileName.textContent = 'No file selected';
+        publishFileTitle.textContent = 'Choose an asset file';
+        clearPublishFile.hidden = true;
+        publishFilePicker.dataset.selected = 'false';
+        return;
+    }
+    if (file.size > MAX_PUBLISH_FILE_BYTES) {
+        publishFileInput.value = '';
+        publishFileName.textContent = 'No file selected';
+        publishFileTitle.textContent = 'Choose an asset file';
+        clearPublishFile.hidden = true;
+        publishFilePicker.dataset.selected = 'false';
+        publishFileError.textContent = `${file.name} is ${formatFileSize(file.size)}. The maximum file size is 20 MB.`;
+        publishFileError.dataset.state = 'error';
+        return;
+    }
+    publishFileName.textContent = `${file.name} · ${formatFileSize(file.size)}`;
+    publishFileTitle.textContent = 'File ready to publish';
+    clearPublishFile.hidden = false;
+    publishFilePicker.dataset.selected = 'true';
+}
+
+publishFileInput.addEventListener('change', () => updatePublishFile(publishFileInput.files[0]));
+browsePublishFile.addEventListener('click', () => publishFileInput.click());
+clearPublishFile.addEventListener('click', () => {
+    publishFileInput.value = '';
+    updatePublishFile(null);
+});
+
+for (const eventName of ['dragenter', 'dragover']) {
+    publishFilePicker.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        publishFilePicker.dataset.dragging = 'true';
     });
 }
+for (const eventName of ['dragleave', 'drop']) {
+    publishFilePicker.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        delete publishFilePicker.dataset.dragging;
+    });
+}
+publishFilePicker.addEventListener('drop', (event) => {
+    const [file] = [...(event.dataTransfer?.files || [])];
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    publishFileInput.files = transfer.files;
+    updatePublishFile(file);
+});
+
+function renderCreatorOptions() {
+    const selectedType = creatorTypeInput.value;
+    const previousSelection = creatorIdInput.value;
+    const creators = selectedType === 'user'
+        ? discoveredCreators?.user ? [discoveredCreators.user] : []
+        : discoveredCreators?.groups || [];
+    creatorIdInput.replaceChildren();
+    if (!creators.length) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = selectedType === 'user'
+            ? 'Detect your Roblox account first'
+            : 'No groups found — detect your account';
+        creatorIdInput.append(option);
+        creatorIdInput.disabled = true;
+        return;
+    }
+
+    for (const creator of creators) {
+        const option = document.createElement('option');
+        option.value = creator.id;
+        option.textContent = selectedType === 'user'
+            ? `${creator.displayName} (@${creator.name}) · ${creator.id}`
+            : `${creator.name}${creator.role ? ` · ${creator.role}` : ''} · ${creator.id}`;
+        creatorIdInput.append(option);
+    }
+    creatorIdInput.disabled = false;
+    if (creators.some((creator) => creator.id === previousSelection)) {
+        creatorIdInput.value = previousSelection;
+    }
+}
+
+function renderActiveAccount() {
+    const user = discoveredCreators?.user;
+    activeAccountName.textContent = user?.displayName || 'Roblox account not connected';
+    activeAccountUsername.textContent = user ? `@${user.name}` : 'Set your Roblox cookie in Accounts';
+    activeAccountInitial.textContent = user?.displayName?.trim()?.charAt(0)?.toUpperCase() || '?';
+    activeAccountInitial.hidden = false;
+    activeAccountAvatar.hidden = true;
+    activeAccountAvatar.removeAttribute('src');
+    if (user?.avatarUrl) {
+        try {
+            const avatarUrl = new URL(user.avatarUrl);
+            if (avatarUrl.protocol === 'https:' && avatarUrl.hostname.endsWith('.rbxcdn.com')) {
+                activeAccountAvatar.src = avatarUrl.href;
+                activeAccountAvatar.hidden = false;
+                activeAccountInitial.hidden = true;
+            }
+        } catch {
+            activeAccountAvatar.hidden = true;
+        }
+    }
+
+    const cookieState = user
+        ? ['CONNECTED', 'ready']
+        : credentialStatus.hasRobloxCookie
+            ? creatorDiscoveryError ? ['CHECK FAILED', 'missing'] : ['CHECKING…', 'missing']
+            : ['NOT CONNECTED', 'missing'];
+    activeAccountCookieState.textContent = cookieState[0];
+    activeAccountCookieState.dataset.state = cookieState[1];
+    activeAccountApiKeyState.textContent = credentialStatus.hasOpenCloudApiKey ? 'KEY READY' : 'NOT SET';
+    activeAccountApiKeyState.dataset.state = credentialStatus.hasOpenCloudApiKey ? 'ready' : 'missing';
+    activeAccountModeState.textContent = user
+        ? credentialStatus.hasOpenCloudApiKey ? 'DOWNLOAD + PUBLISH' : 'DOWNLOAD'
+        : credentialStatus.hasRobloxCookie ? 'VERIFY ACCOUNT' : credentialStatus.hasOpenCloudApiKey ? 'OPEN CLOUD' : 'SETUP';
+
+    activeAccountStatus.hidden = Boolean(user);
+    activeAccountStatus.textContent = creatorDiscoveryError
+        ? `Roblox account check failed: ${creatorDiscoveryError} Update your cookie in Accounts and try again.`
+        : credentialStatus.hasRobloxCookie
+            ? 'Checking the saved Roblox cookie with Roblox…'
+            : 'Connect your Roblox account in Accounts to show your profile and account details.';
+}
+
+activeAccountAvatar.addEventListener('error', () => {
+    activeAccountAvatar.hidden = true;
+    activeAccountInitial.hidden = false;
+});
+
+async function detectRobloxCreators() {
+    if (!desktopBridge) {
+        creatorDetectionStatus.textContent = 'Account detection is available only in the desktop app.';
+        creatorDiscoveryError = 'Account detection is available only in the desktop app.';
+        renderActiveAccount();
+        return;
+    }
+    detectCreatorsButton.disabled = true;
+    creatorDetectionStatus.textContent = 'Checking the saved cookie with Roblox and loading group memberships…';
+    creatorDiscoveryLoaded = false;
+    try {
+        discoveredCreators = await desktopBridge.discoverRobloxCreators();
+        renderCreatorOptions();
+        creatorDiscoveryLoaded = true;
+        creatorDiscoveryError = '';
+        renderActiveAccount();
+        creatorDetectionStatus.textContent = `Cookie account: ${discoveredCreators.user.displayName} (@${discoveredCreators.user.name}, ${discoveredCreators.user.id}). Found ${discoveredCreators.groups.length} group(s). The Open Cloud key's permissions are separate and will be checked by Roblox during publishing.`;
+        if (discoveredCreators.user.avatarError) {
+            creatorDetectionStatus.textContent += ` ${discoveredCreators.user.avatarError}`;
+        }
+        creatorDetectionStatus.dataset.state = 'success';
+        logEvent(`Detected Roblox cookie account ${discoveredCreators.user.name} (${discoveredCreators.user.id}) and ${discoveredCreators.groups.length} group membership(s).`);
+    } catch (error) {
+        discoveredCreators = null;
+        renderCreatorOptions();
+        creatorDiscoveryError = error.message || 'unknown error';
+        renderActiveAccount();
+        creatorDetectionStatus.textContent = `Could not detect account or groups: ${error.message || 'unknown error'}. Update the cookie or try again.`;
+        creatorDetectionStatus.dataset.state = 'error';
+    } finally {
+        detectCreatorsButton.disabled = false;
+    }
+}
+
+creatorTypeInput.addEventListener('change', renderCreatorOptions);
+detectCreatorsButton.addEventListener('click', () => void detectRobloxCreators());
+
+for (const navButton of sidebarButtons) {
+    navButton.addEventListener('click', () => selectView(navButton.dataset.view));
+}
+for (const viewLink of document.querySelectorAll('[data-view-link]')) {
+    viewLink.addEventListener('click', () => selectView(viewLink.dataset.viewLink));
+}
+
+document.querySelector('#lock-dashboard').addEventListener('click', () => {
+    lockDashboard('Dashboard locked. Enter the current access key to continue.');
+});
+
+async function refreshCredentialStatus() {
+    if (!desktopBridge) {
+        accountStatus.textContent = 'Browser mode: cookies stay in memory for this tab only. Open Cloud publishing and saved credentials require the desktop app.';
+        return;
+    }
+    try {
+        const credentials = await desktopBridge.getCredentialStatus();
+        credentialStatus = credentials;
+        if (!credentials.hasRobloxCookie) {
+            discoveredCreators = null;
+            creatorDiscoveryLoaded = false;
+            creatorDiscoveryError = '';
+            renderCreatorOptions();
+        }
+        renderActiveAccount();
+        const cookieStatus = credentials.hasRobloxCookie ? 'Roblox cookie saved securely' : 'Roblox cookie not set';
+        const keyStatus = credentials.hasOpenCloudApiKey ? 'Open Cloud API key saved securely' : 'Open Cloud API key not set';
+        accountStatus.textContent = `${cookieStatus} · ${keyStatus}`;
+        accountStatus.dataset.state = 'success';
+        if (credentials.hasRobloxCookie && !creatorDiscoveryLoaded) await detectRobloxCreators();
+    } catch (error) {
+        creatorDiscoveryError = error.message || 'Could not read secure credential status';
+        renderActiveAccount();
+        accountStatus.textContent = `Could not read secure credential status: ${error.message || 'unknown error'}.`;
+        accountStatus.dataset.state = 'error';
+    }
+}
+
+void refreshCredentialStatus();
+
+accountForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const cookie = robloxCookieInput.value.trim();
+    const apiKey = openCloudKeyInput.value.trim();
+    if (!cookie && !apiKey) {
+        accountStatus.textContent = 'Enter a new cookie or API key to save. Leave a field blank to keep its current value.';
+        accountStatus.dataset.state = 'error';
+        return;
+    }
+    try {
+        if (desktopBridge) {
+            if (cookie) await desktopBridge.saveCredential('cookie', cookie);
+            if (apiKey) await desktopBridge.saveCredential('apiKey', apiKey);
+            accountStatus.textContent = 'Credentials saved using Windows secure storage.';
+            if (cookie) await detectRobloxCreators();
+        } else {
+            if (apiKey) throw new Error('Open Cloud API keys can only be used by the desktop app.');
+            if (cookie) browserRobloxCookie = cookie;
+            accountStatus.textContent = 'Cookie is available only in memory until this browser tab is closed. It was not saved to browser storage.';
+        }
+        robloxCookieInput.value = '';
+        openCloudKeyInput.value = '';
+        accountStatus.dataset.state = 'success';
+        if (desktopBridge) await refreshCredentialStatus();
+    } catch (error) {
+        accountStatus.textContent = `Could not save credentials: ${error.message || 'unknown error'}.`;
+        accountStatus.dataset.state = 'error';
+    }
+});
+
+clearCredentialsButton.addEventListener('click', async () => {
+    try {
+        if (desktopBridge) {
+            await desktopBridge.clearCredential('cookie');
+            await desktopBridge.clearCredential('apiKey');
+        }
+        browserRobloxCookie = '';
+        discoveredCreators = null;
+        creatorDiscoveryLoaded = false;
+        creatorDiscoveryError = '';
+        credentialStatus = { hasRobloxCookie: false, hasOpenCloudApiKey: false };
+        renderActiveAccount();
+        renderCreatorOptions();
+        creatorDetectionStatus.textContent = 'Saved cookie removed. Save your own Roblox cookie to detect your account and groups.';
+        creatorDetectionStatus.dataset.state = '';
+        robloxCookieInput.value = '';
+        openCloudKeyInput.value = '';
+        accountStatus.textContent = desktopBridge ? 'Saved credentials removed from this device.' : 'The in-memory cookie was cleared.';
+        accountStatus.dataset.state = 'success';
+        if (desktopBridge) await refreshCredentialStatus();
+    } catch (error) {
+        accountStatus.textContent = `Could not remove credentials: ${error.message || 'unknown error'}.`;
+        accountStatus.dataset.state = 'error';
+    }
+});
+
+publishForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const file = publishFileInput.files[0];
+    if (!desktopBridge) {
+        publishStatus.textContent = 'Publishing is available only in the desktop app, where the API key stays in encrypted local storage.';
+        publishStatus.dataset.state = 'error';
+        return;
+    }
+    if (!file) {
+        publishFileError.textContent = 'Choose an asset file before publishing.';
+        publishFileError.dataset.state = 'error';
+        publishStatus.textContent = 'Choose an asset file to publish.';
+        publishStatus.dataset.state = 'error';
+        return;
+    }
+    if (file.size > MAX_PUBLISH_FILE_BYTES) {
+        updatePublishFile(file);
+        publishStatus.textContent = 'Choose a file no larger than 20 MB.';
+        publishStatus.dataset.state = 'error';
+        return;
+    }
+
+    publishSubmit.disabled = true;
+    publishStatus.textContent = 'Sending asset to Roblox Open Cloud…';
+    publishStatus.dataset.state = '';
+    selectView('logs');
+    logList.replaceChildren();
+    results.classList.add('visible');
+    logEvent(`Publishing ${file.name} as a new ${document.querySelector('#publish-asset-type').value} asset.`, 'success');
+    try {
+        const result = await desktopBridge.publishAsset({
+            assetType: document.querySelector('#publish-asset-type').value,
+            creatorType: document.querySelector('#publish-creator-type').value,
+            creatorId: document.querySelector('#publish-creator-id').value.trim(),
+            displayName: document.querySelector('#publish-display-name').value.trim(),
+            description: document.querySelector('#publish-description').value,
+            filename: file.name,
+            contentType: file.type || 'application/octet-stream',
+            bytes: await file.arrayBuffer(),
+        });
+        if (result.pending) {
+            publishStatus.textContent = `Roblox accepted the upload; processing is still pending. Operation: ${result.operationId}. Check the Creator Dashboard before retrying.`;
+            logEvent(`Roblox accepted the upload; operation ${result.operationId} is still processing.`, 'success');
+        } else {
+            publishStatus.textContent = `Published successfully. Asset ID: ${result.assetId}${result.moderationState ? ` · Moderation: ${result.moderationState}` : ''}.`;
+            logEvent(`Publish complete: asset ${result.assetId}${result.moderationState ? ` · ${result.moderationState}` : ''}.`, 'success');
+            publishForm.reset();
+            updatePublishFile(null);
+        }
+        publishStatus.dataset.state = 'success';
+    } catch (error) {
+        publishStatus.textContent = `Publish failed: ${error.message || 'unknown error'}.`;
+        publishStatus.dataset.state = 'error';
+        logEvent(publishStatus.textContent, 'error');
+    } finally {
+        publishSubmit.disabled = false;
+    }
+});
 
 if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
@@ -765,9 +1152,115 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
     }
 }
 
+async function downloadIndividualAssetBatch({
+    assetIds,
+    cookie,
+    placeIdHints,
+    operationController,
+    savedAssetIds,
+    onFile,
+    onProgress,
+    onError,
+}) {
+    let lastError;
+    let cacheStatus = 'not-applicable';
+
+    for (let attempt = 1; attempt <= DOWNLOAD_RESUME_ATTEMPTS; attempt += 1) {
+        if (operationController.signal.aborted) throw operationController.signal.reason;
+        const pendingAssetIds = assetIds.filter((assetId) => !savedAssetIds.has(assetId));
+        if (!pendingAssetIds.length) return cacheStatus;
+
+        let turnstileChallenge;
+        let requestController;
+        let requestTimeout;
+        let abortRequest;
+        try {
+            status.textContent = `Security check for batch ${pendingAssetIds[0]}…`;
+            turnstileChallenge = await requestTurnstileToken(operationController.signal);
+            if (operationController.signal.aborted) throw operationController.signal.reason;
+
+            requestController = new AbortController();
+            abortRequest = () => requestController.abort(operationController.signal.reason);
+            operationController.signal.addEventListener('abort', abortRequest, { once: true });
+            requestTimeout = window.setTimeout(() => {
+                requestController.abort(new DOMException(
+                    'The server took too long to prepare this batch.',
+                    'TimeoutError',
+                ));
+            }, DOWNLOAD_REQUEST_TIMEOUT_MS);
+
+            const response = await apiFetch('/api/download', {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    'x-roblox-cookie': cookie,
+                },
+                body: JSON.stringify({
+                    assetIds: pendingAssetIds,
+                    placeId: placeIdHints.length === 1 ? placeIdHints[0] : '',
+                    placeIdHints,
+                    turnstileToken: turnstileChallenge.token,
+                    responseFormat: 'individual',
+                }),
+                cache: 'no-store',
+                signal: requestController.signal,
+            });
+            if (!response.ok) {
+                const payload = await response.json().catch(() => null);
+                const error = new Error(payload?.error || `Download failed (HTTP ${response.status}).`);
+                error.statusCode = response.status;
+                throw error;
+            }
+            if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/x-3zane-assets') {
+                throw new Error('The server did not return the requested streamed asset files.');
+            }
+            cacheStatus = await readIndividualAssetStream(
+                response,
+                pendingAssetIds,
+                onFile,
+                onProgress,
+                onError,
+            );
+            return cacheStatus;
+        } catch (error) {
+            if (operationController.signal.aborted) throw operationController.signal.reason || error;
+            lastError = requestController?.signal.aborted
+                ? requestController.signal.reason || error
+                : error;
+            if (requestController && !requestController.signal.aborted) {
+                requestController.abort(lastError);
+            }
+            if (Number.isInteger(lastError?.statusCode) && lastError.statusCode < 500) {
+                lastError.resumeAttempts = attempt;
+                throw lastError;
+            }
+            if (attempt < DOWNLOAD_RESUME_ATTEMPTS) {
+                const remaining = assetIds.filter((assetId) => !savedAssetIds.has(assetId)).length;
+                logEvent(
+                    `Batch connection stopped; resuming ${remaining} unfinished asset(s) (resume ${attempt}/${DOWNLOAD_RESUME_ATTEMPTS - 1}).`,
+                    'error',
+                );
+            }
+        } finally {
+            if (requestTimeout) window.clearTimeout(requestTimeout);
+            if (abortRequest) operationController.signal.removeEventListener('abort', abortRequest);
+            turnstileChallenge?.cleanup();
+        }
+    }
+
+    if (lastError && typeof lastError === 'object') {
+        lastError.resumeAttempts = DOWNLOAD_RESUME_ATTEMPTS;
+    }
+    throw lastError || new Error('The download batch could not be resumed.');
+}
+
 function updateDownloadedAsset(assetId, filename, size) {
     const card = [...assetList.children].find((item) => item.dataset.assetId === assetId);
     if (!card) return;
+    card.dataset.state = 'downloaded';
+    const state = card.querySelector('.asset-state');
+    if (state) state.textContent = 'Downloaded';
+    card.querySelector('.asset-error')?.remove();
     const fields = [...card.querySelectorAll('.asset-meta > div')];
     const actualSize = fields.find((field) => field.querySelector('dt')?.textContent === 'Actual size');
     if (actualSize) actualSize.querySelector('dd').textContent = formatBytes(size);
@@ -785,17 +1278,19 @@ function updateFailedAsset(assetId, message, attempts) {
     card.dataset.state = 'failed';
     const state = card.querySelector('.asset-state');
     state.textContent = `Failed after ${attempts} attempts`;
-    const details = document.createElement('p');
-    details.className = 'asset-error';
+    let details = card.querySelector('.asset-error');
+    if (!details) {
+        details = document.createElement('p');
+        details.className = 'asset-error';
+        card.append(details);
+    }
     details.textContent = message;
-    card.append(details);
 }
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const assetIds = [...new Set(parseList(assetInput.value))];
     updateAssetIdCount();
-    const cookie = document.querySelector('#cookie').value.trim();
     const placeIdValues = document.querySelector('#place-id').value.trim();
     const placeIdParts = placeIdValues ? placeIdValues.split(/[\s,;]+/) : [];
     const placeIdHints = [...new Set(placeIdParts)];
@@ -815,12 +1310,25 @@ form.addEventListener('submit', async (event) => {
         results.classList.add('visible');
         return;
     }
+    let cookie;
+    try {
+        cookie = desktopBridge
+            ? (await desktopBridge.getRobloxCookie()).trim()
+            : browserRobloxCookie;
+    } catch (error) {
+        accountStatus.textContent = `Could not read the saved Roblox cookie: ${error.message || 'unknown error'}.`;
+        accountStatus.dataset.state = 'error';
+        selectView('accounts');
+        return;
+    }
     if (!cookie) {
-        status.textContent = 'Your Roblox cookie is required for the authorized download request.';
-        results.classList.add('visible');
+        accountStatus.textContent = 'Add your own Roblox cookie in Accounts before requesting a download.';
+        accountStatus.dataset.state = 'error';
+        selectView('accounts');
         return;
     }
 
+    selectView('logs');
     button.disabled = true;
     clearAfterCancel = false;
     activeOperationController = new AbortController();
@@ -881,6 +1389,107 @@ form.addEventListener('submit', async (event) => {
     let turnstileChallenge;
     let downloadTimeout;
     try {
+        if (assetIds.length > 1) {
+            const savedFiles = [];
+            const savedAssetIds = new Set();
+            const failedFiles = new Map();
+            let cacheStatus = 'not-applicable';
+
+            for (let start = 0; start < assetIds.length; start += DOWNLOAD_BATCH_SIZE) {
+                const batchAssetIds = assetIds.slice(start, start + DOWNLOAD_BATCH_SIZE);
+                const batchNumber = Math.floor(start / DOWNLOAD_BATCH_SIZE) + 1;
+                const retryableAssetIds = new Set();
+                let retryRound = 0;
+                if (operationController.signal.aborted) throw operationController.signal.reason;
+                status.textContent = `Preparing asset batch ${batchNumber}…`;
+                logEvent(`Starting batch ${batchNumber} of ${Math.ceil(assetIds.length / DOWNLOAD_BATCH_SIZE)} (${batchAssetIds.length} assets).`);
+                try {
+                    const downloadAssetBatch = (assetIdsForBatch) => downloadIndividualAssetBatch({
+                        assetIds: assetIdsForBatch,
+                        cookie,
+                        placeIdHints,
+                        operationController,
+                        savedAssetIds,
+                        onFile: async (file) => {
+                            status.textContent = `Saving file: ${file.filename}…`;
+                            const savedFile = await saveBlob(file.blob, file.filename);
+                            savedAssetIds.add(file.assetId);
+                            retryableAssetIds.delete(file.assetId);
+                            failedFiles.delete(file.assetId);
+                            savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
+                            updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
+                            logEvent(`Saved ${savedFiles.length}/${assetIds.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
+                        },
+                        onProgress: (_index, received, size) => {
+                            const progress = size ? received / size : 1;
+                            meter.classList.remove('indeterminate');
+                            meterFill.style.width = `${Math.min(100, ((savedAssetIds.size + progress) / assetIds.length) * 100)}%`;
+                            status.textContent = `Receiving assets… ${savedAssetIds.size} of ${assetIds.length} complete · ${formatBytes(received)} / ${formatBytes(size)}`;
+                        },
+                        onError: async (assetId, message, attempts) => {
+                            const totalAttempts = attempts + retryRound * 3;
+                            retryableAssetIds.add(assetId);
+                            failedFiles.set(assetId, { assetId, message, attempts: totalAttempts });
+                            updateFailedAsset(assetId, message, totalAttempts);
+                            logEvent(`Asset ${assetId} failed after ${totalAttempts} server attempts: ${message}`, 'error');
+                        },
+                    });
+                    const batchCacheStatus = await downloadAssetBatch(batchAssetIds);
+                    if (batchCacheStatus === 'saved') cacheStatus = 'saved';
+                    else if (batchCacheStatus === 'write-failed' && cacheStatus !== 'saved') cacheStatus = 'write-failed';
+
+                    for (retryRound = 1; retryRound <= ASSET_RETRY_ROUNDS; retryRound += 1) {
+                        const retryAssetIds = batchAssetIds.filter((assetId) => retryableAssetIds.has(assetId));
+                        if (!retryAssetIds.length) break;
+                        for (const assetId of retryAssetIds) retryableAssetIds.delete(assetId);
+                        logEvent(
+                            `Automatically retrying ${retryAssetIds.length} failed asset(s), retry ${retryRound}/${ASSET_RETRY_ROUNDS}.`,
+                            'error',
+                        );
+                        const retryCacheStatus = await downloadAssetBatch(retryAssetIds);
+                        if (retryCacheStatus === 'saved') cacheStatus = 'saved';
+                        else if (retryCacheStatus === 'write-failed' && cacheStatus !== 'saved') cacheStatus = 'write-failed';
+                    }
+                } catch (error) {
+                    if (operationController.signal.aborted) throw operationController.signal.reason || error;
+                    for (const assetId of batchAssetIds) {
+                        if (savedAssetIds.has(assetId) || failedFiles.has(assetId)) continue;
+                        const failure = {
+                            assetId,
+                            message: error instanceof Error ? error.message : 'The batch could not be resumed.',
+                            attempts: error?.resumeAttempts || DOWNLOAD_RESUME_ATTEMPTS,
+                        };
+                        failedFiles.set(assetId, failure);
+                        updateFailedAsset(failure.assetId, failure.message, failure.attempts);
+                    }
+                    logEvent(`Could not resume batch ${batchNumber}: ${error.message || 'download failed'}. Continuing with the next batch.`, 'error');
+                }
+            }
+
+            const failedAssetList = [...failedFiles.values()];
+            meter.classList.remove('indeterminate');
+            meterFill.style.width = `${(savedAssetIds.size / assetIds.length) * 100}%`;
+            const totalSize = savedFiles.reduce((total, file) => total + file.size, 0);
+            const destination = desktopBridge
+                ? downloadFolderPath
+                : savedFiles[0]?.location || downloadDirectory?.name || 'your Downloads folder';
+            status.textContent = failedAssetList.length
+                ? `Saved ${savedFiles.length} of ${assetIds.length} files to ${destination}; ${failedAssetList.length} still need attention.`
+                : `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
+            logEvent(
+                failedAssetList.length
+                    ? `Finished: ${savedFiles.length} saved, ${failedAssetList.length} still need attention.`
+                    : `All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`,
+                failedAssetList.length ? 'error' : 'success',
+            );
+            if (cacheStatus === 'saved') {
+                logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
+            } else if (cacheStatus === 'write-failed') {
+                logEvent('Downloads completed, but writing a Place ID hint to the shared cache failed.', 'error');
+            }
+            return;
+        }
+
         status.textContent = 'Complete the security check to continue…';
         logEvent('Requesting a one-time security verification token.');
         turnstileChallenge = await requestTurnstileToken(operationController.signal);
@@ -901,7 +1510,6 @@ form.addEventListener('submit', async (event) => {
                 placeId: placeIdHints.length === 1 ? placeIdHints[0] : '',
                 placeIdHints,
                 turnstileToken: turnstileChallenge.token,
-                ...(assetIds.length > 1 ? { responseFormat: 'individual' } : {}),
             }),
             cache: 'no-store',
             signal: operationController.signal,
@@ -913,73 +1521,19 @@ form.addEventListener('submit', async (event) => {
         }
         logEvent(`Server accepted the security check and returned HTTP ${response.status}.`, 'success');
 
-        let savedFiles;
-        if (assetIds.length > 1) {
-            if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/x-3zane-assets') {
-                throw new Error('The server did not return the requested streamed asset files.');
-            }
-            savedFiles = [];
-            const failedFiles = [];
-            const cacheStatus = await readIndividualAssetStream(
-                response,
-                assetIds,
-                async (file, index, total) => {
-                    status.textContent = `Saving file ${index + 1} of ${total}: ${file.filename}…`;
-                    const savedFile = await saveBlob(file.blob, file.filename);
-                    savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
-                    updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
-                    logEvent(`Saved ${index + 1}/${total}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
-                },
-                (index, received, size, total) => {
-                    const progress = size ? received / size : 1;
-                    meter.classList.remove('indeterminate');
-                    meterFill.style.width = `${Math.min(100, ((index + progress) / total) * 100)}%`;
-                    status.textContent = `Receiving file ${index + 1} of ${total}… ${formatBytes(received)} / ${formatBytes(size)}`;
-                },
-                async (assetId, message, attempts) => {
-                    failedFiles.push({ assetId, message, attempts });
-                    updateFailedAsset(assetId, message, attempts);
-                    logEvent(`Asset ${assetId} failed after ${attempts} attempts: ${message}`, 'error');
-                },
-            );
-            meter.classList.remove('indeterminate');
-            meterFill.style.width = '100%';
-            const totalSize = savedFiles.reduce((total, file) => total + file.size, 0);
-            const destination = desktopBridge
-                ? downloadFolderPath
-                : savedFiles[0]?.location || downloadDirectory?.name || 'your Downloads folder';
-            status.textContent = failedFiles.length && !savedFiles.length
-                ? `No files were saved; ${failedFiles.length} failed after retries.`
-                : failedFiles.length
-                    ? `Saved ${savedFiles.length} of ${assetIds.length} files to ${destination}; ${failedFiles.length} failed after retries.`
-                : `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
-            logEvent(
-                failedFiles.length
-                    ? `Finished: ${savedFiles.length} saved, ${failedFiles.length} failed after retries.`
-                    : `All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`,
-                failedFiles.length ? 'error' : 'success',
-            );
-            if (cacheStatus === 'saved') {
-                logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
-            } else if (cacheStatus === 'write-failed') {
-                logEvent('Downloads completed, but writing a Place ID hint to the shared cache failed.', 'error');
-            }
-        } else {
-            const contentLengthHeader = response.headers.get('content-length');
-            const contentLength = contentLengthHeader && /^\d+$/.test(contentLengthHeader)
-                ? Number(contentLengthHeader)
-                : null;
-            logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
-            const blob = await readResponseBlob(response, contentLength);
-            meter.classList.remove('indeterminate');
-            meterFill.style.width = '100%';
-            const filename = filenameFromDisposition(response.headers.get('content-disposition'));
-            const savedFile = await saveBlob(blob, filename);
-            savedFiles = [{ ...savedFile, assetId: assetIds[0], size: blob.size }];
-            updateDownloadedAsset(assetIds[0], savedFile.filename, blob.size);
-            status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
-            logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
-        }
+        const contentLengthHeader = response.headers.get('content-length');
+        const contentLength = contentLengthHeader && /^\d+$/.test(contentLengthHeader)
+            ? Number(contentLengthHeader)
+            : null;
+        logEvent(`Download endpoint returned HTTP ${response.status}; streaming response bytes.`);
+        const blob = await readResponseBlob(response, contentLength);
+        meter.classList.remove('indeterminate');
+        meterFill.style.width = '100%';
+        const filename = filenameFromDisposition(response.headers.get('content-disposition'));
+        const savedFile = await saveBlob(blob, filename);
+        updateDownloadedAsset(assetIds[0], savedFile.filename, blob.size);
+        status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
+        logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
         if (assetIds.length === 1 && response.headers.get('x-place-cache') === 'saved') {
             logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');
         } else if (assetIds.length === 1 && response.headers.get('x-place-cache') === 'write-failed') {

@@ -42,6 +42,84 @@ test('reads asset IDs followed by names and descriptions', () => {
     ]);
 });
 
+test('reads numbered lists of asset IDs followed by descriptions', () => {
+    assert.deepEqual(extractRobloxAssetIds(`
+        1. 85427648559465 - dj phut hon
+        71524249419499 - dj baile funk 10
+        74810971700392 - dj madu dan garam
+        108298274142964 - dj sound horeg prindavan
+        75732729256441 - dj india
+        127620210026197 - dj sayang culik aku dong
+        85857435480264 - dj khalayan tingkat tinggi
+        116255319981650 - DJ Jamilah Aisyah
+        104207837699519 - DJ Tabole bale
+        2. 77533933904801 - DJ Coba Coba
+        84272432192031 - DJ Mejikuhibinui
+        118390472006859 - DJ party shaker
+        90145710334449 - dj lu mampu ga bos
+        96077163288111 - dj jika tidak hari ini
+        16662832435 - dj pusing palak barbie
+        109025172796477 - dj galaxy
+        112443233864493 - dj wale babu
+        106291412410472 - dj kangen banget
+    `), [
+        '85427648559465',
+        '71524249419499',
+        '74810971700392',
+        '108298274142964',
+        '75732729256441',
+        '127620210026197',
+        '85857435480264',
+        '116255319981650',
+        '104207837699519',
+        '77533933904801',
+        '84272432192031',
+        '118390472006859',
+        '90145710334449',
+        '96077163288111',
+        '16662832435',
+        '109025172796477',
+        '112443233864493',
+        '106291412410472',
+    ]);
+});
+
+test('reads markdown-style name, pipe, and backtick ID rows', () => {
+    assert.deepEqual(extractRobloxAssetIds(`
+        Dozyy - Tdyy THE SYMPHONE | \`75020969108533\`
+        Dozyy - Dans ft Ara W Partyy | \`125617265218361\`
+        Dozyy - Kyy4SL I Kenangan |\`129487589946104\`
+        Dozyy - Kyy4SL I Flying High | \`115679065334956\`
+        Dozyy - UN BREAK MY HEART | \`132288457199367\`
+        Dozyy - BEAUTY AND BEAT | \`86817596647964\`
+        Dozyy - ADA DENGAN REMIX | \`107561825007967\`
+        Dozyy - BREAK REMIX | \`123625778831657 \`
+        Dozyy - Tdyy I Gemu Fa Mi Ree | \`113117101442529\`
+    `), [
+        '75020969108533',
+        '125617265218361',
+        '129487589946104',
+        '115679065334956',
+        '132288457199367',
+        '86817596647964',
+        '107561825007967',
+        '123625778831657',
+        '113117101442529',
+    ]);
+});
+
+test('reads IDs before descriptions with optional backticks', () => {
+    assert.deepEqual(extractRobloxAssetIds(`
+        75020969108533 - Dozyy - Tdyy THE SYMPHONE
+        \`125617265218361\` - Dozyy - Dans ft Ara W Partyy
+        rbxassetid://129487589946104 - Dozyy - Kyy4SL I Kenangan
+    `), [
+        '75020969108533',
+        '125617265218361',
+        '129487589946104',
+    ]);
+});
+
 test('reads named ID pairs and removes unrelated text', () => {
     assert.deepEqual(extractRobloxAssetIds('"Track name", 123456\nnot an asset'), ['123456']);
 });

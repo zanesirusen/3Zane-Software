@@ -68,9 +68,15 @@
                 continue;
             }
 
-            const idWithDescription = trimmed.match(/^\s*["']?(\d{1,20})["']?\s+-\s+.+$/);
+            const idWithDescription = trimmed.match(/^\s*(?:\d+\.\s+)?["'`]?(?:rbxassetid:\/\/)?(\d{1,20})["'`]?\s+-\s+.+$/i);
             if (idWithDescription) {
                 ids.push(idWithDescription[1]);
+                continue;
+            }
+
+            const descriptionWithPipeId = trimmed.match(/^\s*.+?\s+\|\s*["'`]?\s*(?:rbxassetid:\/\/)?(\d{1,20})\s*["'`]?\s*$/i);
+            if (descriptionWithPipeId) {
+                ids.push(descriptionWithPipeId[1]);
                 continue;
             }
 

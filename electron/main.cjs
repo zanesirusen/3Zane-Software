@@ -1,9 +1,11 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
+const { createCredentialStorage } = require('./credential-storage.cjs');
 const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
+const { discoverCreators, publishAsset, validatePublishRequest } = require('./open-cloud-assets.cjs');
 const { createUpdateManager } = require('./update-manager.cjs');
 
 const APP_URL = 'https://3zane.vercel.app/';
@@ -15,7 +17,18 @@ let dashboardReady;
 let downloadFolderPath = null;
 let startupTime;
 let updateManager;
+let credentialStorage;
 let splashStatus = { step: 0, message: 'Menyiapkan aplikasi…' };
+
+function getCredentialStorage() {
+    if (!credentialStorage) {
+        credentialStorage = createCredentialStorage({
+            filePath: path.join(app.getPath('userData'), 'credentials.enc.json'),
+            safeStorage,
+        });
+    }
+    return credentialStorage;
+}
 
 function isTrustedSender(event) {
     if (!mainWindow || event.sender.id !== mainWindow.webContents.id || !event.senderFrame) return false;
@@ -73,6 +86,53 @@ ipcMain.handle('save-download', async (event, filename, bytes) => {
     return saveFileWithoutOverwrite(downloadFolderPath, filename, bytes);
 });
 
+ipcMain.handle('get-credential-status', (event) => {
+    requireTrustedSender(event);
+    return getCredentialStorage().getStatus();
+});
+
+ipcMain.handle('get-roblox-cookie', (event) => {
+    requireTrustedSender(event);
+    return getCredentialStorage().getCredential('cookie');
+});
+
+ipcMain.handle('discover-roblox-creators', async (event) => {
+    requireTrustedSender(event);
+    const cookie = await getCredentialStorage().getCredential('cookie');
+    return discoverCreators({ cookie });
+});
+
+ipcMain.handle('save-credential', (event, field, value) => {
+    requireTrustedSender(event);
+    return getCredentialStorage().saveCredential(field, value);
+});
+
+ipcMain.handle('clear-credential', (event, field) => {
+    requireTrustedSender(event);
+    return getCredentialStorage().saveCredential(field, '');
+});
+
+ipcMain.handle('publish-asset', async (event, request) => {
+    requireTrustedSender(event);
+    validatePublishRequest(request);
+    const apiKey = await getCredentialStorage().getCredential('apiKey');
+    if (!apiKey) throw new Error('Save an Open Cloud API key in Accounts first.');
+
+    const confirmation = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'Confirm Roblox asset publish',
+        message: `Publish "${request.displayName}" to Roblox?`,
+        detail: `This uploads ${request.filename} as a ${request.assetType} for ${request.creatorType} ${request.creatorId}. Continue only if you own or are authorized to publish this file.`,
+        buttons: ['Cancel', 'Publish'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+    });
+    if (confirmation.response !== 1) throw new Error('Publishing was cancelled.');
+
+    return publishAsset({ apiKey, request });
+});
+
 function createWindow() {
     downloadFolderPath ||= app.getPath('downloads');
     mainWindow = new BrowserWindow({
@@ -85,8 +145,8 @@ function createWindow() {
         icon: path.join(__dirname, '3Zane.ico'),
         titleBarStyle: 'hidden',
         titleBarOverlay: {
-            color: '#050910',
-            symbolColor: '#dce3ed',
+            color: '#111720',
+            symbolColor: '#e7edf6',
             height: 36,
         },
         backgroundColor: '#050910',

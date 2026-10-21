@@ -716,7 +716,34 @@ test('streams requested multi-asset files separately without creating a ZIP', as
     assert.deepEqual(lines, [{ type: 'done', count: 2, cacheStatus: 'not-applicable' }]);
 });
 
-test('downloads up to six assets concurrently while preserving their input order', async () => {
+test('streams an individual-format request containing one asset', async () => {
+    const handler = createHandler({
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId }) => ({
+            statusCode: 200,
+            headers: { 'x-asset-filename': `${assetId}.bin` },
+            body: Buffer.from('asset-bytes'),
+        }),
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['12345'], responseFormat: 'individual' },
+    }), response);
+
+    const { files, lines } = parseIndividualAssetStream(response.body());
+    assert.equal(response.headers['content-type'].split(';')[0], 'application/x-3zane-assets');
+    assert.deepEqual(files.map(({ assetId, body }) => ({ assetId, body })), [
+        { assetId: '12345', body: 'asset-bytes' },
+    ]);
+    assert.deepEqual(lines, [{ type: 'done', count: 1, cacheStatus: 'not-applicable' }]);
+});
+
+test('streams completed assets immediately while limiting concurrent downloads', async () => {
     let activeDownloads = 0;
     let peakDownloads = 0;
     let recentHintsCalls = 0;
@@ -756,9 +783,10 @@ test('downloads up to six assets concurrently while preserving their input order
 
     const { files, lines } = parseIndividualAssetStream(response.body());
     assert.equal(response.statusCode, 200);
-    assert.equal(peakDownloads, 6);
+    assert.equal(peakDownloads, 3);
     assert.equal(recentHintsCalls, 1);
-    assert.deepEqual(files.map((file) => file.assetId), ['1', '2', '3', '4', '5', '6']);
+    assert.notEqual(files[0].assetId, '1');
+    assert.deepEqual(files.map((file) => file.assetId).sort(), ['1', '2', '3', '4', '5', '6']);
     assert.deepEqual(lines, [{ type: 'done', count: 6, cacheStatus: 'not-applicable' }]);
 });
 

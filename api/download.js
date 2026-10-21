@@ -13,6 +13,7 @@ const MAX_COOKIE_LENGTH = 4096;
 const MAX_CLIENT_PLACE_HINTS = 10;
 const MAX_CACHED_PLACE_HINTS_PER_REQUEST = 50;
 const ASSET_DOWNLOAD_CONCURRENCY = 6;
+const STREAM_ASSET_DOWNLOAD_CONCURRENCY = 3;
 const MAX_ASSET_DOWNLOAD_ATTEMPTS = 3;
 const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024;
@@ -210,29 +211,44 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
     async function* frames() {
         yield Buffer.from('3ZANE-ASSETS/2\n');
         let processed = 0;
-        for (let start = 0; start < assetIds.length; start += ASSET_DOWNLOAD_CONCURRENCY) {
-            const batchIds = assetIds.slice(start, start + ASSET_DOWNLOAD_CONCURRENCY);
-            const outcomes = await Promise.allSettled(batchIds.map((assetId) => downloadAsset(assetId)));
-            for (let index = 0; index < outcomes.length; index += 1) {
-                const outcome = outcomes[index];
-                if (outcome.status === 'rejected') {
-                    const error = outcome.reason instanceof Error ? outcome.reason : new Error(String(outcome.reason));
-                    logger.error('[vercel-spoofer] Streamed asset download failed:', error.message);
-                    const message = error instanceof DownloadResponseError
-                        ? typeof error.jsonPayload?.error === 'string'
-                            ? error.jsonPayload.error
-                            : `Roblox rejected an asset in this batch (HTTP ${error.statusCode}).`
-                        : 'An asset in this batch could not be downloaded.';
-                    yield Buffer.from(`${JSON.stringify({
-                        type: 'error',
-                        assetId: batchIds[index],
-                        attempts: error.attempts || MAX_ASSET_DOWNLOAD_ATTEMPTS,
-                        error: message,
-                    })}\n`);
-                    processed += 1;
-                    continue;
-                }
-                const asset = outcome.value;
+        let nextIndex = 0;
+        const activeDownloads = new Map();
+        const startDownload = (index) => {
+            const promise = Promise.resolve()
+                .then(() => downloadAsset(assetIds[index]))
+                .then(
+                    (asset) => ({ index, status: 'fulfilled', asset }),
+                    (error) => ({ index, status: 'rejected', error }),
+                );
+            activeDownloads.set(index, promise);
+        };
+
+        while (nextIndex < Math.min(STREAM_ASSET_DOWNLOAD_CONCURRENCY, assetIds.length)) {
+            startDownload(nextIndex);
+            nextIndex += 1;
+        }
+
+        while (activeDownloads.size) {
+            const completed = await Promise.race(activeDownloads.values());
+            activeDownloads.delete(completed.index);
+            if (completed.status === 'rejected') {
+                const error = completed.error instanceof Error
+                    ? completed.error
+                    : new Error(String(completed.error));
+                logger.error('[vercel-spoofer] Streamed asset download failed:', error.message);
+                const message = error instanceof DownloadResponseError
+                    ? typeof error.jsonPayload?.error === 'string'
+                        ? error.jsonPayload.error
+                        : `Roblox rejected an asset in this batch (HTTP ${error.statusCode}).`
+                    : 'An asset in this batch could not be downloaded.';
+                yield Buffer.from(`${JSON.stringify({
+                    type: 'error',
+                    assetId: assetIds[completed.index],
+                    attempts: error.attempts || MAX_ASSET_DOWNLOAD_ATTEMPTS,
+                    error: message,
+                })}\n`);
+            } else {
+                const asset = completed.asset;
                 yield Buffer.from(`${JSON.stringify({
                     type: 'file',
                     assetId: asset.assetId,
@@ -241,7 +257,12 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
                     size: asset.body.length,
                 })}\n`);
                 yield asset.body;
-                processed += 1;
+            }
+            processed += 1;
+
+            if (nextIndex < assetIds.length) {
+                startDownload(nextIndex);
+                nextIndex += 1;
             }
         }
         await onComplete();
@@ -478,7 +499,7 @@ function createDownloadHandler({
         };
         try {
             recentHints = await placeCache.getRecentPlaceHints();
-            if (body.responseFormat === 'individual' && assetIds.length > 1) {
+            if (body.responseFormat === 'individual') {
                 try {
                     return await streamIndividualAssets(
                         res,
