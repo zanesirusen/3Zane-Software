@@ -43,6 +43,13 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /class="sidebar-credit"[\s\S]*Profile\.png[\s\S]*Made by 3Zane/);
     assert.match(appHtml, /class="desktop-titlebar-drag"[\s\S]*class="desktop-titlebar-name">3Zane Asset Downloader/);
     assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*display: flex; align-items: center;[^}]*-webkit-app-region: drag/);
+    assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag, \.desktop-app \.desktop-titlebar-drag \* \{ -webkit-app-region: drag; \}/);
+    assert.match(appHtml, /body\.desktop-app \{ height: 100vh; min-height: 0; overflow: hidden; \}/);
+    assert.match(appHtml, /\.desktop-app main \{[^}]*inset: 36px 0 0;[^}]*overflow: hidden;/);
+    assert.match(appHtml, /\.desktop-app \.app-main \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain/);
+    assert.match(appHtml, /\.desktop-app \.app-sidebar \{ position: relative; top: auto; height: 100%; min-height: 0; overflow: hidden; \}/);
+    assert.match(appHtml, /id="publish-user-account" class="creator-account-summary" hidden/);
+    assert.match(appHtml, /appearance: none;[^}]*background-position: right 13px center/);
     assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*inset: 0 138px auto 0/);
     assert.match(appHtml, /\.desktop-app\.custom-window-controls-ready \.desktop-titlebar-drag \{ right: 0; \}/);
     assert.match(appHtml, /\.desktop-app:not\(\.custom-window-controls-ready\) \.desktop-window-controls \{ display: none; \}/);
@@ -76,6 +83,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="active-api-key-state"/);
     assert.match(appScript, /function renderActiveAccount\(\)/);
     assert.match(appScript, /DOWNLOAD \+ PUBLISH/);
+    assert.match(appScript, /if \(selectedType === 'user'\) \{[\s\S]*creatorIdInput\.hidden = true;[\s\S]*publishUserAccount\.textContent = `\$\{user\.displayName\} \(@\$\{user\.name\}\) · User ID: \$\{user\.id\}`/);
     for (const profileField of [
         'roblox-profile-name',
         'roblox-profile-username',
@@ -139,8 +147,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /body\.access-granted main \{ opacity: 1; visibility: visible; transition: opacity \.32s ease, visibility 0s; \}/);
     assert.match(appHtml, /background:\s*linear-gradient\(100deg, #cbd5e2 4%, #9aafc9 46%, #789bc2 70%, #b9c6d6 100%\)/);
     assert.match(appHtml, /linear-gradient\(145deg, #04070d, #080e18 55%, #05080e\)/);
-    assert.match(appHtml, /cursor:\s*default;\s*user-select:\s*none;\s*-webkit-app-region:\s*drag/);
-    assert.match(appHtml, /\.desktop-app main \{[^}]*padding: 42px 0 20px;/);
+    assert.match(appHtml, /cursor:\s*move;\s*user-select:\s*none;\s*-webkit-app-region:\s*drag/);
+    assert.match(appHtml, /\.desktop-app main \{[^}]*padding: 10px 0 12px;/);
     assert.match(appHtml, /Global activity across all users of the website and desktop app\./);
     assert.match(appHtml, /Total Assets Processed/);
     assert.match(appHtml, /Latest activity from all users\./);
@@ -154,7 +162,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(electronMain, /document\.body\.classList\.add\("startup-complete"\)/);
     assert.match(electronMain, /backgroundColor:\s*'#050910'/);
     assert.match(electronMain, /ipcMain\.handle\('window-control'/);
-    assert.match(electronMain, /titleBarStyle:\s*'hidden'/);
+    assert.match(electronMain, /frame:\s*false/);
     assert.match(electronMain, /createUpdateManager/);
     assert.match(electronMain, /downloadFolderPath \|\|= app\.getPath\('downloads'\)/);
     assert.match(electronMain, /return \{ path: downloadFolderPath \}/);

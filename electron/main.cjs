@@ -182,7 +182,7 @@ function createWindow() {
         show: false,
         title: '3Zane Asset Downloader',
         icon: path.join(__dirname, '3Zane.ico'),
-        titleBarStyle: 'hidden',
+        frame: false,
         backgroundColor: '#050910',
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),

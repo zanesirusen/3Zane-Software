@@ -34,6 +34,7 @@ const accountStatus = document.querySelector('#account-status');
 const clearCredentialsButton = document.querySelector('#clear-credentials');
 const creatorTypeInput = document.querySelector('#publish-creator-type');
 const creatorIdInput = document.querySelector('#publish-creator-id');
+const publishUserAccount = document.querySelector('#publish-user-account');
 const detectCreatorsButton = document.querySelector('#detect-creators');
 const creatorDetectionStatus = document.querySelector('#creator-detection-status');
 const robloxProfileName = document.querySelector('#roblox-profile-name');
@@ -323,6 +324,24 @@ function renderCreatorOptions() {
         ? discoveredCreators?.user ? [discoveredCreators.user] : []
         : discoveredCreators?.groups || [];
     creatorIdInput.replaceChildren();
+    if (selectedType === 'user') {
+        const user = discoveredCreators?.user;
+        creatorIdInput.hidden = true;
+        creatorIdInput.disabled = !user;
+        publishUserAccount.hidden = false;
+        if (!user) {
+            creatorIdInput.add(new Option('', ''));
+            publishUserAccount.textContent = 'Detect your Roblox account first';
+            return;
+        }
+        creatorIdInput.add(new Option(user.displayName || user.name, user.id));
+        creatorIdInput.value = user.id;
+        publishUserAccount.textContent = `${user.displayName} (@${user.name}) · User ID: ${user.id}`;
+        return;
+    }
+
+    creatorIdInput.hidden = false;
+    publishUserAccount.hidden = true;
     if (!creators.length) {
         const option = document.createElement('option');
         option.value = '';

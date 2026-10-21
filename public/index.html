@@ -21,13 +21,17 @@
             --accent-bright: #5793d1;
             --silver: #c8d3e1;
         }
+        .creator-account-summary { min-height: 44px; padding: 11px 12px; overflow: hidden; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #cbd8e8; text-overflow: ellipsis; white-space: nowrap; }
         * { box-sizing: border-box; }
         html { min-height: 100%; background: #050910; }
         body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: transparent; }
+        body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
-        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 138px auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: default; user-select: none; -webkit-app-region: drag; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 138px auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
         .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
+        .desktop-app .desktop-titlebar-drag, .desktop-app .desktop-titlebar-drag * { -webkit-app-region: drag; }
+        .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
         .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; -webkit-app-region: no-drag; }
@@ -81,8 +85,8 @@
         main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 34px 0 48px; }
         .desktop-app { font-size: clamp(12px, 1.1vw, 14px); }
         .desktop-app main, .desktop-app main * { -webkit-app-region: no-drag; }
-        .desktop-app main { width: min(100% - 24px, 1360px); padding: 42px 0 20px; }
-        .app-shell { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 20px; }
+        .desktop-app main { position: fixed; inset: 36px 0 0; width: min(100% - 24px, 1360px); height: calc(100vh - 36px); margin: 0 auto; padding: 10px 0 12px; overflow: hidden; }
+        .desktop-app .app-shell { height: 100%; grid-template-columns: 176px minmax(0, 1fr); align-items: stretch; gap: 14px; overflow: hidden; }
         .app-sidebar { position: sticky; top: 8px; display: flex; min-height: min(690px, calc(100vh - 28px)); flex-direction: column; padding: 14px 11px; border: 1px solid var(--line); border-radius: 16px; background: rgba(8,17,30,.94); box-shadow: 0 18px 50px rgba(0,0,0,.3), 0 0 35px rgba(36,124,255,.06); }
         .sidebar-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px 15px; border-bottom: 1px solid var(--line); }
         .sidebar-brand .brand-mark { width: 30px; height: 30px; }
@@ -104,6 +108,7 @@
         .discord-link:hover { border-color: rgba(117,141,198,.42); background: linear-gradient(100deg, rgba(74,91,145,.24), rgba(40,54,89,.14)); color: #d5dfec; box-shadow: 0 0 16px rgba(67,88,145,.15); }
         .discord-link svg { width: 17px; height: 17px; flex: none; fill: currentColor; }
         .app-main { min-width: 0; }
+        .creator-account-summary { min-height: 44px; padding: 11px 12px; overflow: hidden; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #cbd8e8; text-overflow: ellipsis; white-space: nowrap; }
         .app-view[hidden] { display: none; }
         .app-main > .app-view > header h1 { font-size: clamp(1.9rem, 4vw, 3.2rem); letter-spacing: -.06em; }
         .dashboard-cards, .account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-top: 18px; }
@@ -168,6 +173,8 @@
         .desktop-app .sidebar-nav { margin-top: 12px; }
         .desktop-app .sidebar-nav button { min-height: 36px; }
         .desktop-app .sidebar-caption { font-size: .6rem; }
+        .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 14px 0; }
+        .desktop-app .app-sidebar { position: relative; top: auto; height: 100%; min-height: 0; overflow: hidden; }
         .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
         .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
         .live-header h1 { margin-bottom: 8px; }
@@ -241,7 +248,7 @@
         input, textarea, select { width: 100%; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; outline: none; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #dce5f0; font: inherit; transition: border-color .22s, box-shadow .22s, background .22s; }
         input { min-height: 48px; padding: 0 14px; }
         textarea { min-height: 104px; padding: 12px 14px; resize: vertical; }
-        select { min-height: 44px; padding: 0 12px; color-scheme: dark; background-color: #0b1422; }
+        select { min-height: 44px; padding: 0 34px 0 12px; appearance: none; color-scheme: dark; background-color: #0b1422; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23aebed0' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; background-size: 12px 8px; }
         select option, select optgroup { background-color: #0b1422; color: #e5edf8; }
         select option:checked { background: #1d4169; color: #f4f8ff; }
         select:disabled { border-color: rgba(129,157,194,.1); background-color: #0a111c; color: #8b9ab0; opacity: 1; }
@@ -326,7 +333,7 @@
             .desktop-app .results .panel-inner { position: static; }
             .desktop-app h1 { white-space: normal; }
             .desktop-app .app-shell { grid-template-columns: 132px minmax(0, 1fr); gap: 10px; }
-            .desktop-app main { padding-top: 42px; }
+            .desktop-app main { padding: 10px 0 12px; }
             .desktop-app .sidebar-nav button { gap: 6px; padding-inline: 7px; font-size: .72rem; }
             .desktop-app .app-sidebar { padding-inline: 7px; }
             .desktop-app .sidebar-brand { gap: 6px; }
@@ -608,6 +615,7 @@
                             <select id="publish-creator-id" disabled>
                                 <option value="">Detect your Roblox account first</option>
                             </select>
+                            <div id="publish-user-account" class="creator-account-summary" hidden></div>
                         </div>
                     </div>
                 </div>
