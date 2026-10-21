@@ -109,11 +109,11 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /Original asset \$\{result\.originalAssetId\}/);
     assert.match(appScript, /published asset ID \$\{result\.assetId\}/);
     assert.match(appScript, /metadata\.description \|\| 'none'/);
-    assert.match(appHtml, /successful downloads can be republished as new assets after one native batch confirmation/i);
+    assert.match(appHtml, /successful downloads are automatically republished as new assets using your saved Open Cloud key/i);
     assert.match(appScript, /wrapper\.dataset\.field = 'description'/);
     assert.match(appHtml, /data-window-control="minimize"/);
     assert.match(electronMain, /ipcMain\.handle\('publish-downloaded-assets'/);
-    assert.match(electronMain, /Publish all/);
+    assert.doesNotMatch(electronMain, /Confirm automatic asset publishing|Publish all/);
     assert.match(electronPreload, /publishDownloadedAssets: \(request\) => ipcRenderer\.invoke\('publish-downloaded-assets', request\)/);
     assert.match(appHtml, /\.live-activity \{[^}]*linear-gradient\(145deg, rgba\(10,21,36/);
     assert.match(appHtml, /\.activity-row \{[^}]*rgba\(16,32,52/);

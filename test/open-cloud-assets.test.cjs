@@ -6,6 +6,7 @@ const {
     MAX_ASSET_BYTES,
     assetTypeForRobloxId,
     discoverCreators,
+    inferContentType,
     normalizeRobloxCookie,
     publishAsset,
     publishAssetBatch,
@@ -104,12 +105,20 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(assetTypeForRobloxId(999), '');
     });
 
+    test('infers useful audio MIME types when Roblox downloads use a generic content type', () => {
+        assert.equal(inferContentType('track.ogg', 'application/octet-stream'), 'audio/ogg');
+        assert.equal(inferContentType('track.mp3', ''), 'audio/mpeg');
+        assert.equal(inferContentType('image.png', 'image/png'), 'image/png');
+    });
+
     test('publishes downloaded assets sequentially and returns original IDs with new IDs', async () => {
         const reads = [];
+        const uploads = [];
         let operationNumber = 0;
-        const fetchImpl = async (url) => {
+        const fetchImpl = async (url, options) => {
             if (url.endsWith('/assets')) {
                 operationNumber += 1;
+                uploads.push(options.body.get('fileContent'));
                 return new Response(JSON.stringify({ path: `operations/op_${operationNumber}` }), { status: 200 });
             }
             const id = url.endsWith('op_1') ? '7001' : '7002';
@@ -150,6 +159,9 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         });
 
         assert.deepEqual(reads, ['first.ogg', 'second.png']);
+        assert.equal(uploads[0].size, 3);
+        assert.equal(uploads[0].type, 'audio/ogg');
+        assert.equal(uploads[1].size, 3);
         assert.deepEqual(results, [
             {
                 originalAssetId: '101',

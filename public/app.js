@@ -1398,8 +1398,8 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             return;
         }
 
-        logEvent(`Requesting one confirmation to publish ${assetsToPublish.length} downloaded asset(s) as new Roblox assets.`, 'success');
-        status.textContent = `Waiting for confirmation, then publishing ${assetsToPublish.length} downloaded asset(s) as new Roblox assets…`;
+        logEvent(`Automatically publishing ${assetsToPublish.length} downloaded asset(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
+        status.textContent = `Automatically publishing ${assetsToPublish.length} downloaded asset(s) as new Roblox assets…`;
         const results = await desktopBridge.publishDownloadedAssets({
             creatorType,
             creatorId,

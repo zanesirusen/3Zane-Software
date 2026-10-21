@@ -231,6 +231,21 @@ function assetTypeForRobloxId(assetTypeId) {
         : '';
 }
 
+function inferContentType(filename, contentType) {
+    if (contentType && contentType !== 'application/octet-stream') return contentType;
+    const extension = filename.toLowerCase().split('.').pop();
+    const knownTypes = {
+        ogg: 'audio/ogg',
+        mp3: 'audio/mpeg',
+        wav: 'audio/wav',
+        m4a: 'audio/mp4',
+        flac: 'audio/flac',
+        mp4: 'video/mp4',
+        webm: 'video/webm',
+    };
+    return knownTypes[extension] || contentType || 'application/octet-stream';
+}
+
 async function publishAssetBatch({
     apiKey,
     creatorType,
@@ -277,9 +292,7 @@ async function publishAssetBatch({
                 displayName: result.originalName || `Asset ${result.originalAssetId}`,
                 description: result.description,
                 filename: asset.filename,
-                contentType: typeof asset.contentType === 'string' && asset.contentType
-                    ? asset.contentType
-                    : 'application/octet-stream',
+                contentType: inferContentType(asset.filename, asset.contentType),
                 bytes,
             };
             const published = await publishAsset({
@@ -302,6 +315,7 @@ module.exports = {
     MAX_ASSET_BYTES,
     assetTypeForRobloxId,
     discoverCreators,
+    inferContentType,
     normalizeRobloxCookie,
     publishAsset,
     publishAssetBatch,

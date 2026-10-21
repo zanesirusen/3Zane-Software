@@ -173,31 +173,6 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
     const apiKey = await getCredentialStorage().getCredential('apiKey');
     if (!apiKey) throw new Error('Save an Open Cloud API key in Accounts first.');
 
-    const target = request.creatorType === 'group' ? 'group' : 'user';
-    const preview = request.assets
-        .slice(0, 8)
-        .map((asset) => {
-            const originalId = typeof asset?.originalAssetId === 'string' ? asset.originalAssetId : 'unknown ID';
-            const name = typeof asset?.originalName === 'string'
-                ? asset.originalName.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
-                : 'unnamed';
-            return `${originalId} · ${name}`;
-        })
-        .join('\n');
-    const remainingCount = Math.max(0, request.assets.length - 8);
-    const previewDetail = `${preview}${remainingCount ? `\n…and ${remainingCount} more` : ''}`;
-    const confirmation = await dialog.showMessageBox(mainWindow, {
-        type: 'warning',
-        title: 'Confirm automatic asset publishing',
-        message: `Publish ${request.assets.length} downloaded asset(s) as new Roblox assets?`,
-        detail: `Target: ${target} ${request.creatorId}.\n\n${previewDetail}\n\nEach upload uses the original name and description when available. This creates new assets and does not transfer ownership of the originals. Unsupported or ineligible files will be listed as skipped.`,
-        buttons: ['Cancel', 'Publish all'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-    });
-    if (confirmation.response !== 1) throw new Error('Automatic publishing was cancelled. Downloaded files remain saved.');
-
     return publishAssetBatch({
         apiKey,
         creatorType: request.creatorType,
