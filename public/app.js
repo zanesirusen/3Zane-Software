@@ -37,6 +37,16 @@ const clearCredentialsButton = document.querySelector('#clear-credentials');
 const creatorTypeInput = document.querySelector('#publish-creator-type');
 const creatorIdInput = document.querySelector('#publish-creator-id');
 const publishUserAccount = document.querySelector('#publish-user-account');
+const publishedAssetsNav = document.querySelector('#published-assets-nav');
+const publishedAssetsList = document.querySelector('#published-assets-list');
+const librarySearchInput = document.querySelector('#library-search');
+const libraryTypeFilter = document.querySelector('#library-type-filter');
+const libraryFolderFilter = document.querySelector('#library-folder-filter');
+const libraryTagFilter = document.querySelector('#library-tag-filter');
+const libraryCount = document.querySelector('#library-count');
+const librarySelectionCount = document.querySelector('#library-selection-count');
+const libraryStatus = document.querySelector('#library-status');
+const libraryTemplate = document.querySelector('#library-template');
 const detectCreatorsButton = document.querySelector('#detect-creators');
 const creatorDetectionStatus = document.querySelector('#creator-detection-status');
 const robloxProfileName = document.querySelector('#roblox-profile-name');
@@ -62,11 +72,14 @@ const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
 const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function'
     && typeof desktopBridge?.getDownloadedAssets === 'function';
+const desktopPublishedLibraryAvailable = ['getPublishedAssets', 'updatePublishedAsset', 'removePublishedAssets']
+    .every((method) => typeof desktopBridge?.[method] === 'function');
 const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
 const appViews = {
     dashboard: document.querySelector('#dashboard-view'),
     'direct-id': document.querySelector('#direct-id-view'),
+    'published-assets': document.querySelector('#published-assets-view'),
     logs: document.querySelector('#logs-view'),
     access: document.querySelector('#access-view'),
     accounts: document.querySelector('#accounts-view'),
@@ -94,6 +107,8 @@ let discoveredCreators = null;
 let creatorDiscoveryLoaded = false;
 let creatorDiscoveryError = '';
 let credentialStatus = { hasRobloxCookie: false, hasOpenCloudApiKey: false };
+let publishedAssets = [];
+const selectedPublishedAssetIds = new Set();
 let accessToken = localStorage.getItem('3zane-access-token') || '';
 if (!accessToken) {
     accessToken = sessionStorage.getItem('3zane-access-token') || '';
@@ -104,6 +119,7 @@ if (!accessToken) {
 }
 
 if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
+publishedAssetsNav.hidden = !desktopPublishedLibraryAvailable;
 autoPublishSetting.hidden = !desktopBridge;
 autoPublishCheckbox.checked = localStorage.getItem('3zane-auto-publish-enabled') !== 'false';
 autoPublishCheckbox.addEventListener('change', () => {
@@ -323,7 +339,316 @@ function selectView(selectedView) {
         view.hidden = viewName !== selectedView;
     }
     if (selectedView === 'live-status') void refreshLiveStatus();
+    if (selectedView === 'published-assets') void refreshPublishedAssets();
 }
+
+function setLibraryStatus(message, isError = false) {
+    libraryStatus.textContent = message;
+    libraryStatus.dataset.state = isError ? 'error' : 'ready';
+}
+
+function filteredPublishedAssets() {
+    const query = librarySearchInput.value.trim().toLocaleLowerCase();
+    const selectedType = libraryTypeFilter.value;
+    const selectedFolder = libraryFolderFilter.value;
+    const selectedTag = libraryTagFilter.value.trim().toLocaleLowerCase();
+    return publishedAssets.filter((asset) => {
+        if (selectedType && asset.assetType !== selectedType) return false;
+        if (selectedFolder && (asset.folder || '') !== selectedFolder) return false;
+        if (selectedTag && !(asset.tags || []).some((tag) => tag.toLocaleLowerCase().includes(selectedTag))) return false;
+        if (!query) return true;
+        const searchable = [
+            asset.assetId,
+            asset.name,
+            asset.assetType,
+            asset.creatorName,
+            asset.creatorId,
+            asset.originalAssetId,
+            asset.originalName,
+            asset.folder,
+            ...(asset.tags || []),
+        ].join(' ').toLocaleLowerCase();
+        return searchable.includes(query);
+    });
+}
+
+function refreshLibraryFolderFilter() {
+    const currentValue = libraryFolderFilter.value;
+    const folders = [...new Set(publishedAssets.map((asset) => asset.folder).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right));
+    libraryFolderFilter.replaceChildren(new Option('All folders', ''));
+    for (const folder of folders) libraryFolderFilter.add(new Option(folder, folder));
+    if (folders.includes(currentValue)) libraryFolderFilter.value = currentValue;
+}
+
+function renderPublishedAssets() {
+    const visibleAssets = filteredPublishedAssets();
+    const normalizedNames = new Map();
+    for (const asset of publishedAssets) {
+        const key = asset.name.trim().toLocaleLowerCase();
+        normalizedNames.set(key, (normalizedNames.get(key) || 0) + 1);
+    }
+    libraryCount.textContent = `${visibleAssets.length} shown · ${publishedAssets.length} published`;
+    librarySelectionCount.textContent = `${selectedPublishedAssetIds.size} selected`;
+    publishedAssetsList.replaceChildren();
+    if (!visibleAssets.length) {
+        const empty = document.createElement('p');
+        empty.className = 'library-empty';
+        empty.textContent = publishedAssets.length
+            ? 'No published assets match these filters.'
+            : 'No confirmed publishes yet. Successfully published assets will appear here.';
+        publishedAssetsList.append(empty);
+        return;
+    }
+
+    for (const asset of visibleAssets) {
+        const entry = document.createElement('article');
+        entry.className = 'library-entry';
+        entry.dataset.assetId = asset.assetId;
+        const top = document.createElement('div');
+        top.className = 'library-entry-top';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.dataset.librarySelect = '';
+        checkbox.checked = selectedPublishedAssetIds.has(asset.assetId);
+        checkbox.setAttribute('aria-label', `Select ${asset.name} (${asset.assetId})`);
+        const details = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'library-entry-name';
+        title.textContent = asset.name;
+        const meta = document.createElement('div');
+        meta.className = 'library-entry-meta';
+        const created = Number.isFinite(Date.parse(asset.createdAt))
+            ? new Date(asset.createdAt).toLocaleString()
+            : 'Date unavailable';
+        meta.textContent = `${asset.assetType} · ID ${asset.assetId} · ${asset.creatorName || `${asset.creatorType} ${asset.creatorId}`} · ${created}`
+            + (asset.originalAssetId ? ` · source ${asset.originalName || asset.originalAssetId} (${asset.originalAssetId})` : '');
+        details.append(title, meta);
+        const state = document.createElement('span');
+        const duplicateCount = normalizedNames.get(asset.name.trim().toLocaleLowerCase()) || 0;
+        state.className = 'library-entry-state';
+        state.textContent = duplicateCount > 1 ? `Duplicate name ×${duplicateCount}` : (asset.moderationState || 'Published');
+        if (duplicateCount > 1) state.dataset.state = 'duplicate';
+        top.append(checkbox, details, state);
+
+        const fields = document.createElement('div');
+        fields.className = 'library-entry-fields';
+        const folder = document.createElement('input');
+        folder.type = 'text';
+        folder.maxLength = 80;
+        folder.dataset.libraryFolder = '';
+        folder.value = asset.folder || '';
+        folder.placeholder = 'Folder';
+        folder.setAttribute('aria-label', `Folder for ${asset.name}`);
+        const tags = document.createElement('input');
+        tags.type = 'text';
+        tags.maxLength = 820;
+        tags.dataset.libraryTags = '';
+        tags.value = (asset.tags || []).join(', ');
+        tags.placeholder = 'Tags, separated by commas';
+        tags.setAttribute('aria-label', `Tags for ${asset.name}`);
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'button-secondary';
+        save.dataset.librarySave = '';
+        save.textContent = 'Save organization';
+        fields.append(folder, tags, save);
+        entry.append(top, fields);
+        publishedAssetsList.append(entry);
+    }
+}
+
+async function refreshPublishedAssets() {
+    if (!desktopPublishedLibraryAvailable) {
+        setLibraryStatus('Published asset library is available in the latest desktop app.', true);
+        return;
+    }
+    try {
+        const result = await desktopBridge.getPublishedAssets();
+        if (!Array.isArray(result) || result.some((asset) => !asset
+            || typeof asset.assetId !== 'string' || !/^\d{1,20}$/.test(asset.assetId)
+            || typeof asset.name !== 'string' || typeof asset.assetType !== 'string'
+            || !Array.isArray(asset.tags))) {
+            throw new Error('The published asset library returned an invalid response.');
+        }
+        publishedAssets = result;
+        const availableIds = new Set(publishedAssets.map((asset) => asset.assetId));
+        for (const assetId of selectedPublishedAssetIds) {
+            if (!availableIds.has(assetId)) selectedPublishedAssetIds.delete(assetId);
+        }
+        refreshLibraryFolderFilter();
+        renderPublishedAssets();
+        setLibraryStatus(publishedAssets.length
+            ? `Loaded ${publishedAssets.length} locally saved published asset(s).`
+            : 'Published assets will be recorded here after Roblox confirms a new asset ID.');
+    } catch (error) {
+        setLibraryStatus(`Could not load published assets: ${error.message || 'unknown error'}.`, true);
+    }
+}
+
+function selectedOrFilteredPublishedAssets() {
+    return selectedPublishedAssetIds.size
+        ? publishedAssets.filter((asset) => selectedPublishedAssetIds.has(asset.assetId))
+        : filteredPublishedAssets();
+}
+
+function escapeLuaString(value) {
+    const escaped = Array.from(String(value), (character) => {
+        if (character === '\\') return '\\\\';
+        if (character === '"') return '\\"';
+        const codePoint = character.codePointAt(0);
+        if (codePoint < 32 || codePoint === 127) return `\\${String(codePoint).padStart(3, '0')}`;
+        return character;
+    }).join('');
+    return `"${escaped}"`;
+}
+
+function exportPublishedText(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function csvField(value) {
+    const rawText = String(value ?? '');
+    const text = /^[\t\r ]*[=+\-@]/.test(rawText) ? `'${rawText}` : rawText;
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+async function copyPublishedValues(values) {
+    if (!values.length) {
+        setLibraryStatus('No assets match the current selection or filters.', true);
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(values.join('\n'));
+        setLibraryStatus(`Copied ${values.length} asset ID(s) to the clipboard.`);
+    } catch (error) {
+        setLibraryStatus(`Could not copy to clipboard: ${error.message || 'clipboard access denied'}.`, true);
+    }
+}
+
+function exportPublishedCsv(assets) {
+    const headers = ['assetId', 'name', 'assetType', 'creatorType', 'creatorId', 'creatorName', 'originalAssetId', 'originalName', 'createdAt', 'moderationState', 'folder', 'tags'];
+    const rows = assets.map((asset) => [
+        asset.assetId, asset.name, asset.assetType, asset.creatorType, asset.creatorId, asset.creatorName,
+        asset.originalAssetId, asset.originalName, asset.createdAt, asset.moderationState, asset.folder,
+        (asset.tags || []).join('|'),
+    ]);
+    exportPublishedText('3zane-published-assets.csv', `\ufeff${[headers, ...rows].map((row) => row.map(csvField).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8');
+}
+
+function exportPublishedLuau(assets) {
+    const rows = assets.map((asset) => `    { name = ${escapeLuaString(asset.name)}, id = ${escapeLuaString(`rbxassetid://${asset.assetId}`)}, type = ${escapeLuaString(asset.assetType)}, originalId = ${escapeLuaString(asset.originalAssetId || '')} },`);
+    exportPublishedText('3zane-published-assets.luau', `return {\n${rows.join('\n')}\n}\n`, 'text/plain;charset=utf-8');
+}
+
+function exportPublishedCustom(assets) {
+    const template = libraryTemplate.value;
+    if (!template.trim() || template.length > 500) {
+        setLibraryStatus('Custom template must contain 1–500 characters.', true);
+        return;
+    }
+    const placeholders = [...template.matchAll(/\{([^{}]+)\}/g)].map(([, name]) => name);
+    const allowed = new Set(['id', 'uri', 'name', 'type', 'originalId']);
+    const unsupported = placeholders.find((name) => !allowed.has(name));
+    if (unsupported) {
+        setLibraryStatus(`Unknown custom template placeholder: {${unsupported}}.`, true);
+        return;
+    }
+    const lines = assets.map((asset) => template.replace(/\{(id|uri|name|type|originalId)\}/g, (_match, placeholder) => {
+        if (placeholder === 'id') return asset.assetId;
+        if (placeholder === 'uri') return escapeLuaString(`rbxassetid://${asset.assetId}`);
+        if (placeholder === 'name') return escapeLuaString(asset.name);
+        if (placeholder === 'type') return escapeLuaString(asset.assetType);
+        return asset.originalAssetId || 'nil';
+    }));
+    exportPublishedText('3zane-published-assets-custom.txt', `${lines.join('\n')}\n`, 'text/plain;charset=utf-8');
+}
+
+for (const input of [librarySearchInput, libraryTypeFilter, libraryFolderFilter, libraryTagFilter]) {
+    input.addEventListener(input instanceof HTMLInputElement ? 'input' : 'change', renderPublishedAssets);
+}
+
+publishedAssetsList.addEventListener('change', (event) => {
+    const checkbox = event.target.closest('[data-library-select]');
+    if (!checkbox) return;
+    const assetId = checkbox.closest('[data-asset-id]')?.dataset.assetId;
+    if (!assetId) return;
+    if (checkbox.checked) selectedPublishedAssetIds.add(assetId);
+    else selectedPublishedAssetIds.delete(assetId);
+    librarySelectionCount.textContent = `${selectedPublishedAssetIds.size} selected`;
+});
+
+publishedAssetsList.addEventListener('click', async (event) => {
+    const saveButton = event.target.closest('[data-library-save]');
+    if (!saveButton) return;
+    const entry = saveButton.closest('[data-asset-id]');
+    if (!entry) return;
+    const assetId = entry.dataset.assetId;
+    const folder = entry.querySelector('[data-library-folder]').value.trim();
+    const tags = entry.querySelector('[data-library-tags]').value.split(',').map((tag) => tag.trim()).filter(Boolean);
+    saveButton.disabled = true;
+    try {
+        await desktopBridge.updatePublishedAsset(assetId, { folder, tags });
+        const asset = publishedAssets.find((item) => item.assetId === assetId);
+        if (asset) {
+            asset.folder = folder;
+            asset.tags = [...new Set(tags)];
+        }
+        refreshLibraryFolderFilter();
+        renderPublishedAssets();
+        setLibraryStatus(`Saved folder and tags for ${assetId}.`);
+    } catch (error) {
+        setLibraryStatus(`Could not save asset organization: ${error.message || 'unknown error'}.`, true);
+    }
+});
+
+document.querySelector('#library-select-visible').addEventListener('click', () => {
+    for (const asset of filteredPublishedAssets()) selectedPublishedAssetIds.add(asset.assetId);
+    renderPublishedAssets();
+});
+document.querySelector('#library-clear-selection').addEventListener('click', () => {
+    selectedPublishedAssetIds.clear();
+    renderPublishedAssets();
+});
+document.querySelector('#library-copy-ids').addEventListener('click', () => {
+    void copyPublishedValues(selectedOrFilteredPublishedAssets().map((asset) => asset.assetId));
+});
+document.querySelector('#library-copy-uris').addEventListener('click', () => {
+    void copyPublishedValues(selectedOrFilteredPublishedAssets().map((asset) => `rbxassetid://${asset.assetId}`));
+});
+document.querySelector('#library-export-csv').addEventListener('click', () => exportPublishedCsv(selectedOrFilteredPublishedAssets()));
+document.querySelector('#library-export-txt').addEventListener('click', () => {
+    const assets = selectedOrFilteredPublishedAssets();
+    const ids = assets.map((asset) => asset.assetId);
+    exportPublishedText('3zane-published-assets.txt', `${ids.join('\n')}${ids.length ? '\n' : ''}`, 'text/plain;charset=utf-8');
+});
+document.querySelector('#library-export-luau').addEventListener('click', () => exportPublishedLuau(selectedOrFilteredPublishedAssets()));
+document.querySelector('#library-export-custom').addEventListener('click', () => exportPublishedCustom(selectedOrFilteredPublishedAssets()));
+document.querySelector('#library-remove-records').addEventListener('click', async () => {
+    const assetIds = [...selectedPublishedAssetIds];
+    if (!assetIds.length) {
+        setLibraryStatus('Select the library records to remove first.', true);
+        return;
+    }
+    if (!window.confirm(`Remove ${assetIds.length} record(s) from this local library? Roblox assets will not be deleted.`)) return;
+    try {
+        publishedAssets = await desktopBridge.removePublishedAssets(assetIds);
+        selectedPublishedAssetIds.clear();
+        refreshLibraryFolderFilter();
+        renderPublishedAssets();
+        setLibraryStatus(`Removed ${assetIds.length} record(s) from the local library. Roblox assets were not deleted.`);
+    } catch (error) {
+        setLibraryStatus(`Could not remove library records: ${error.message || 'unknown error'}.`, true);
+    }
+});
 
 function renderCreatorOptions() {
     const selectedType = creatorTypeInput.value;
@@ -1347,12 +1672,15 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             logEvent('Automatic republishing skipped: detect your Roblox account and select a user or group in Accounts first. Downloaded files remain saved.', 'error');
             return;
         }
+        const selectedCreator = validCreators.find((creator) => creator.id === creatorId);
+        const creatorName = selectedCreator?.name || selectedCreator?.displayName || '';
 
         logEvent(`Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
         status.textContent = `Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets…`;
         const results = await desktopBridge.publishDownloadedAssets({
             creatorType,
             creatorId,
+            creatorName,
             assets: assetsToPublish,
         });
         for (const result of results) {
@@ -1362,6 +1690,8 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
                 logEvent(`Auto-publish skipped for ${originalLabel}${descriptionLabel}: ${result.skippedReason}`, 'error');
             } else if (result.error) {
                 logEvent(`Auto-publish failed for ${originalLabel}${descriptionLabel}: ${result.error}`, 'error');
+            } else if (result.libraryError) {
+                logEvent(`${originalLabel}${descriptionLabel}; published asset ID ${result.assetId}, but the local Published library could not save it: ${result.libraryError}`, 'error');
             } else if (result.pending) {
                 logEvent(`${originalLabel}${descriptionLabel}; Roblox is still processing the publish operation ${result.operationId}.`, 'success');
             } else {
@@ -1372,6 +1702,9 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const skipped = results.filter((result) => result.skipped).length;
         const failed = results.filter((result) => !result.skipped && result.error).length;
         status.textContent += ` Auto-publish: ${succeeded} submitted, ${skipped} skipped by Roblox format limits, ${failed} failed. See Logs for details and new asset IDs.`;
+        if (results.some((result) => result.assetId && !result.pending && !result.error && !result.libraryError)) {
+            await refreshPublishedAssets();
+        }
     } catch (error) {
         status.textContent = `Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`;
         logEvent(`Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`, 'error');

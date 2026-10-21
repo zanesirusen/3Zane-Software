@@ -346,6 +346,8 @@ async function publishAssetBatch({
                 contentType,
                 bytes,
             };
+            result.publishedName = request.displayName;
+            result.assetType = assetType;
             const published = await publishAsset({
                 apiKey,
                 request,

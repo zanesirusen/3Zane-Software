@@ -226,6 +226,8 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 pending: false,
                 operationId: 'op_1',
                 error: '',
+                publishedName: 'first',
+                assetType: 'Audio',
                 moderationState: 'MODERATION_STATE_REVIEWING',
             },
             {
@@ -236,6 +238,8 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 pending: false,
                 operationId: 'op_2',
                 error: '',
+                publishedName: 'second',
+                assetType: 'Decal',
                 moderationState: 'MODERATION_STATE_REVIEWING',
             },
         ]);
@@ -289,6 +293,8 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
             pending: false,
             operationId: 'animation_303',
             error: '',
+            publishedName: 'animation',
+            assetType: 'Animation',
             moderationState: 'MODERATION_STATE_REVIEWING',
         });
     });

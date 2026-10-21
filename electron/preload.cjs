@@ -14,4 +14,7 @@ contextBridge.exposeInMainWorld('zaneDesktop', Object.freeze({
     saveCredential: (field, value) => ipcRenderer.invoke('save-credential', field, value),
     clearCredential: (field) => ipcRenderer.invoke('clear-credential', field),
     publishDownloadedAssets: (request) => ipcRenderer.invoke('publish-downloaded-assets', request),
+    getPublishedAssets: () => ipcRenderer.invoke('get-published-assets'),
+    updatePublishedAsset: (assetId, updates) => ipcRenderer.invoke('update-published-asset', assetId, updates),
+    removePublishedAssets: (assetIds) => ipcRenderer.invoke('remove-published-assets', assetIds),
 }));

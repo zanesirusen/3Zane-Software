@@ -71,9 +71,18 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="api-status"[^>]*data-state="checking"/);
     assert.match(appHtml, /id="api-status-text">Checking API…/);
     assert.match(appHtml, /id="live-status-view"/);
-    for (const viewName of ['dashboard', 'direct-id', 'logs', 'access', 'accounts', 'live-status']) {
+    for (const viewName of ['dashboard', 'direct-id', 'published-assets', 'logs', 'access', 'accounts', 'live-status']) {
         assert.match(appHtml, new RegExp(`data-view="${viewName}"`));
     }
+    assert.match(appHtml, /id="library-export-csv"/);
+    assert.match(appHtml, /id="library-export-txt"/);
+    assert.match(appHtml, /id="library-export-luau"/);
+    assert.match(appHtml, /id="library-export-custom"/);
+    assert.match(appScript, /function escapeLuaString\(value\)/);
+    assert.match(appScript, /function exportPublishedCsv\(assets\)/);
+    assert.match(appScript, /Duplicate name/);
+    assert.match(electronMain, /recordPublishedAssets\(getPublishedAssetLibraryPath\(\)/);
+    assert.match(electronPreload, /getPublishedAssets: \(\) => ipcRenderer\.invoke\('get-published-assets'\)/);
     assert.match(appHtml, /aria-label="Active Roblox account"/);
     assert.match(appHtml, /id="active-account-name"/);
     assert.match(appHtml, /id="active-account-username"/);

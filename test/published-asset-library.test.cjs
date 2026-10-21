@@ -1,0 +1,81 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { test } = require('node:test');
+const {
+    listPublishedAssets,
+    recordPublishedAssets,
+    removePublishedAssets,
+    updatePublishedAsset,
+} = require('../electron/published-asset-library.cjs');
+
+async function createLibrary(t) {
+    const folder = await mkdtemp(path.join(os.tmpdir(), '3zane-published-library-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    return path.join(folder, 'state', 'published-assets.json');
+}
+
+function publishedAsset(assetId, overrides = {}) {
+    return {
+        assetId,
+        name: `Asset ${assetId}`,
+        assetType: 'Animation',
+        creatorType: 'group',
+        creatorId: '7788',
+        creatorName: 'Example Group',
+        originalAssetId: '12345',
+        originalName: 'Source animation',
+        createdAt: '2026-10-21T12:00:00.000Z',
+        operationId: `operation_${assetId}`,
+        moderationState: 'MODERATION_STATE_REVIEWING',
+        ...overrides,
+    };
+}
+
+test('records confirmed publishes, preserves organization, and sorts newest first', async (t) => {
+    const filePath = await createLibrary(t);
+    await recordPublishedAssets(filePath, [publishedAsset('701')]);
+    await updatePublishedAsset(filePath, '701', { folder: 'Animations', tags: ['drink', 'coffee'] });
+    await recordPublishedAssets(filePath, [
+        publishedAsset('702', { createdAt: '2026-10-22T12:00:00.000Z' }),
+        publishedAsset('701', { name: 'Renamed by Roblox' }),
+    ]);
+
+    const assets = await listPublishedAssets(filePath);
+    assert.deepEqual(assets.map((asset) => asset.assetId), ['702', '701']);
+    assert.equal(assets[1].name, 'Renamed by Roblox');
+    assert.equal(assets[1].folder, 'Animations');
+    assert.deepEqual(assets[1].tags, ['drink', 'coffee']);
+});
+
+test('serializes concurrent writes and removes only selected local records', async (t) => {
+    const filePath = await createLibrary(t);
+    await Promise.all([
+        recordPublishedAssets(filePath, [publishedAsset('801')]),
+        recordPublishedAssets(filePath, [publishedAsset('802')]),
+        recordPublishedAssets(filePath, [publishedAsset('803')]),
+    ]);
+    const remaining = await removePublishedAssets(filePath, ['802']);
+    assert.deepEqual(remaining.map((asset) => asset.assetId).sort(), ['801', '803']);
+    assert.equal(JSON.parse(await readFile(filePath, 'utf8')).assets.length, 2);
+});
+
+test('rejects invalid records and library organization updates', async (t) => {
+    const filePath = await createLibrary(t);
+    await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('bad')]), /asset ID is invalid/i);
+    await recordPublishedAssets(filePath, [publishedAsset('901')]);
+    await assert.rejects(updatePublishedAsset(filePath, '901', { folder: 'x'.repeat(81), tags: [] }), /folder is invalid/i);
+    await assert.rejects(updatePublishedAsset(filePath, '901', { folder: '', tags: ['x'.repeat(41)] }), /tag is invalid/i);
+    await assert.rejects(updatePublishedAsset(filePath, '999', { folder: '', tags: [] }), /not found/i);
+});
+
+test('does not overwrite a malformed library file', async (t) => {
+    const filePath = await createLibrary(t);
+    await mkdir(path.dirname(filePath), { recursive: true });
+    await writeFile(filePath, '{broken');
+    await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('1001')]), /library is invalid/i);
+    assert.equal(await readFile(filePath, 'utf8'), '{broken');
+});

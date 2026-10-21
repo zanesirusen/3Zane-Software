@@ -95,6 +95,7 @@
         .sidebar-brand-name span { display: block; margin-top: 3px; color: var(--muted); font-size: .64rem; font-weight: 500; }
         .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; }
         .sidebar-nav button { display: flex; min-height: 40px; align-items: center; gap: 9px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #aeb0b8; font: inherit; font-size: .8rem; font-weight: 620; text-align: left; transition: background .18s, color .18s, border-color .18s; }
+        .sidebar-nav button[hidden] { display: none; }
         .sidebar-nav button:hover { transform: none; box-shadow: none; background: rgba(255,255,255,.06); color: #fff; }
         .sidebar-nav button[aria-current="page"] { border-color: rgba(80,166,255,.28); background: linear-gradient(100deg, rgba(26,92,169,.28), rgba(90,176,255,.07)); color: #edf6ff; box-shadow: inset 2px 0 var(--accent-bright); }
         .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
@@ -303,6 +304,31 @@
         .asset-meta dt { color: #777a82; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
         .asset-meta dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #c8c9ce; font-size: .78rem; }
         .asset-meta [data-field="description"] { grid-column: 1 / -1; }
+        .library-panel { margin-top: 18px; }
+        .library-toolbar, .library-export, .library-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+        .library-toolbar > input, .library-toolbar > select { flex: 1 1 160px; min-width: 130px; min-height: 40px; }
+        .library-toolbar button, .library-export button { min-height: 38px; padding: 0 12px; font-size: .74rem; }
+        .library-summary { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0; color: var(--muted); font-size: .74rem; }
+        .library-list { display: grid; gap: 10px; }
+        .library-entry { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,37,62,.34); }
+        .library-entry-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 11px; }
+        .library-entry-top input[type="checkbox"] { width: 17px; min-height: 17px; height: 17px; margin: 3px 0 0; accent-color: #69aaff; }
+        .library-entry-name { overflow-wrap: anywhere; font-weight: 720; }
+        .library-entry-meta { margin-top: 4px; color: var(--muted); font-size: .7rem; overflow-wrap: anywhere; }
+        .library-entry-state { align-self: start; padding: 3px 8px; border: 1px solid rgba(129,157,194,.2); border-radius: 99px; color: #b9c9dd; font-size: .62rem; white-space: nowrap; }
+        .library-entry-state[data-state="duplicate"] { border-color: rgba(240,190,99,.4); color: #f0c66d; }
+        .library-entry-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 9px; margin: 12px 0 0 28px; }
+        .library-entry-fields input { min-width: 0; min-height: 36px; padding: 0 10px; font-size: .72rem; }
+        .library-entry-fields button { min-height: 36px; padding: 0 10px; font-size: .68rem; }
+        .library-export { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--line); }
+        .library-template { width: 100%; min-height: 72px; margin-top: 10px; font: .72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .library-empty { padding: 24px 12px; border: 1px dashed rgba(129,157,194,.2); border-radius: 12px; color: var(--muted); font-size: .8rem; text-align: center; }
+        .library-status { min-height: 1.4em; margin: 10px 0 0; color: #aebed0; font-size: .73rem; overflow-wrap: anywhere; }
+        .library-status[data-state="error"] { color: #efaaaa; }
+        @media (max-width: 700px) {
+            .library-entry-fields { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
+            .library-entry-state { white-space: normal; }
+        }
         .meter { display: none; height: 4px; margin-top: 16px; overflow: hidden; border-radius: 5px; background: rgba(255,255,255,.09); }
         .meter.visible { display: block; }
         .meter-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#315f9a,#6e94bf,#c2d0e0); box-shadow: 0 0 12px rgba(62,112,172,.42); transition: width .15s ease; }
@@ -412,6 +438,7 @@
         <nav class="sidebar-nav" aria-label="Dashboard tabs">
             <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
             <button type="button" data-view="direct-id"><span class="nav-icon" aria-hidden="true">#</span>Direct ID</button>
+            <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Published</button>
             <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Logs</button>
             <button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">◇</span>Access</button>
             <button type="button" data-view="accounts"><span class="nav-icon" aria-hidden="true">◎</span>Accounts</button>
@@ -524,6 +551,49 @@
         </section>
     </div>
     <footer>Set up your Roblox cookie in Accounts before downloading. Browser mode keeps a pasted cookie only in memory for this tab.</footer>
+    </section>
+    <section id="published-assets-view" class="app-view" hidden aria-labelledby="published-assets-heading">
+        <header>
+            <div class="eyebrow">3Zane · Asset library</div>
+            <h1 id="published-assets-heading"><span class="title-shine">Published Assets</span></h1>
+            <p class="intro">Search, organize, copy, and export assets that Roblox successfully published for your account or group.</p>
+        </header>
+        <section class="panel library-panel" aria-label="Published asset library">
+            <div class="panel-inner">
+                <div class="library-toolbar">
+                    <input id="library-search" type="search" autocomplete="off" aria-label="Search published assets" placeholder="Search name, asset ID, source ID, creator, tags…">
+                    <select id="library-type-filter" aria-label="Filter by asset type">
+                        <option value="">All asset types</option>
+                        <option>Audio</option><option>Animation</option><option>Decal</option><option>Image</option>
+                        <option>Mesh</option><option>Model</option><option>Video</option>
+                    </select>
+                    <select id="library-folder-filter" aria-label="Filter by folder"><option value="">All folders</option></select>
+                    <input id="library-tag-filter" type="search" autocomplete="off" aria-label="Filter by tag" placeholder="Filter tag">
+                </div>
+                <div class="library-summary">
+                    <span id="library-count" aria-live="polite">Loading published assets…</span>
+                    <span id="library-selection-count" aria-live="polite">0 selected</span>
+                </div>
+                <div class="library-toolbar">
+                    <button id="library-select-visible" type="button" class="button-secondary">Select filtered</button>
+                    <button id="library-clear-selection" type="button" class="button-secondary">Clear selection</button>
+                    <button id="library-copy-ids" type="button" class="button-secondary">Copy IDs</button>
+                    <button id="library-copy-uris" type="button" class="button-secondary">Copy rbxassetid://</button>
+                    <button id="library-remove-records" type="button" class="button-secondary">Remove from library</button>
+                </div>
+                <div class="library-export" aria-label="Export formats">
+                    <button id="library-export-csv" type="button" class="button-secondary">Export CSV</button>
+                    <button id="library-export-txt" type="button" class="button-secondary">Export TXT</button>
+                    <button id="library-export-luau" type="button" class="button-secondary">Export Luau</button>
+                    <button id="library-export-custom" type="button" class="button-secondary">Export custom format</button>
+                </div>
+                <label for="library-template">Custom template <span class="field-note">Placeholders: {id}, {uri}, {name}, {type}, {originalId}. Text values are escaped as Lua strings.</span></label>
+                <textarea id="library-template" class="library-template" spellcheck="false">["{name}"] = {uri},</textarea>
+                <p id="library-status" class="library-status" role="status" aria-live="polite"></p>
+                <div id="published-assets-list" class="library-list"></div>
+            </div>
+        </section>
+        <footer>Only assets with a confirmed Roblox asset ID appear here. Removing a record only removes it from this local library; it does not delete the Roblox asset.</footer>
     </section>
     <section id="logs-view" class="app-view" hidden aria-labelledby="logs-heading">
         <header>

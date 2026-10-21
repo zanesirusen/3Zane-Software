@@ -16,6 +16,12 @@ const {
     discoverCreators,
     publishAssetBatch,
 } = require('./open-cloud-assets.cjs');
+const {
+    listPublishedAssets,
+    recordPublishedAssets,
+    removePublishedAssets,
+    updatePublishedAsset,
+} = require('./published-asset-library.cjs');
 const { createUpdateManager } = require('./update-manager.cjs');
 
 const APP_URL = 'https://3zane.vercel.app/';
@@ -38,6 +44,10 @@ function getCredentialStorage() {
         });
     }
     return credentialStorage;
+}
+
+function getPublishedAssetLibraryPath() {
+    return path.join(app.getPath('userData'), 'published-assets.json');
 }
 
 function isTrustedSender(event) {
@@ -172,7 +182,7 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
     const apiKey = await getCredentialStorage().getCredential('apiKey');
     if (!apiKey) throw new Error('Save an Open Cloud API key in Accounts first.');
 
-    return publishAssetBatch({
+    const results = await publishAssetBatch({
         apiKey,
         creatorType: request.creatorType,
         creatorId: request.creatorId,
@@ -192,6 +202,46 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
             }
         },
     });
+    const published = results.filter((result) => !result.error && !result.skipped && !result.pending && result.assetId);
+    if (published.length) {
+        try {
+            await recordPublishedAssets(getPublishedAssetLibraryPath(), published.map((result) => ({
+                assetId: result.assetId,
+                name: result.publishedName,
+                assetType: result.assetType,
+                creatorType: request.creatorType,
+                creatorId: request.creatorId,
+                creatorName: typeof request.creatorName === 'string' ? request.creatorName : '',
+                originalAssetId: result.originalAssetId,
+                originalName: result.originalName,
+                createdAt: new Date().toISOString(),
+                operationId: result.operationId,
+                moderationState: result.moderationState || '',
+            })));
+        } catch (error) {
+            for (const result of published) {
+                result.libraryError = error instanceof Error
+                    ? `Published successfully but could not save to the local library: ${error.message}`
+                    : 'Published successfully but could not save to the local library.';
+            }
+        }
+    }
+    return results;
+});
+
+ipcMain.handle('get-published-assets', (event) => {
+    requireTrustedSender(event);
+    return listPublishedAssets(getPublishedAssetLibraryPath());
+});
+
+ipcMain.handle('update-published-asset', (event, assetId, updates) => {
+    requireTrustedSender(event);
+    return updatePublishedAsset(getPublishedAssetLibraryPath(), assetId, updates);
+});
+
+ipcMain.handle('remove-published-assets', (event, assetIds) => {
+    requireTrustedSender(event);
+    return removePublishedAssets(getPublishedAssetLibraryPath(), assetIds);
 });
 
 function createWindow() {

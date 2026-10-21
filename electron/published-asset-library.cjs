@@ -1,0 +1,179 @@
+'use strict';
+
+const { mkdir, readFile, rename, unlink, writeFile } = require('node:fs/promises');
+const { randomUUID } = require('node:crypto');
+const path = require('node:path');
+
+const ASSET_TYPES = new Set(['Audio', 'Model', 'Decal', 'Image', 'Mesh', 'Animation', 'Video']);
+let mutationQueue = Promise.resolve();
+
+function cleanText(value, label, maxLength, { required = false } = {}) {
+    if (typeof value !== 'string' || value.length > maxLength || (required && !value.trim())
+        || /[\u0000-\u001f\u007f]/.test(value)) {
+        throw new Error(`${label} is invalid.`);
+    }
+    return value.trim();
+}
+
+function validateAsset(asset) {
+    if (!asset || typeof asset !== 'object' || !/^\d{1,20}$/.test(asset.assetId || '')) {
+        throw new Error('The published asset ID is invalid.');
+    }
+    if (!ASSET_TYPES.has(asset.assetType)) throw new Error('The published asset type is invalid.');
+    if (!['user', 'group'].includes(asset.creatorType) || !/^[1-9]\d{0,19}$/.test(asset.creatorId || '')) {
+        throw new Error('The published asset creator is invalid.');
+    }
+    if (typeof asset.createdAt !== 'string' || !Number.isFinite(Date.parse(asset.createdAt))) {
+        throw new Error('The published asset date is invalid.');
+    }
+    return {
+        assetId: asset.assetId,
+        name: cleanText(asset.name, 'Asset name', 100, { required: true }),
+        assetType: asset.assetType,
+        creatorType: asset.creatorType,
+        creatorId: asset.creatorId,
+        creatorName: cleanText(asset.creatorName || '', 'Creator name', 100),
+        originalAssetId: /^\d{1,20}$/.test(asset.originalAssetId || '') ? asset.originalAssetId : '',
+        originalName: cleanText(asset.originalName || '', 'Original asset name', 100),
+        createdAt: asset.createdAt,
+        operationId: cleanText(asset.operationId || '', 'Operation ID', 100),
+        moderationState: cleanText(asset.moderationState || '', 'Moderation state', 100),
+    };
+}
+
+async function readLibrary(filePath) {
+    let contents;
+    try {
+        contents = await readFile(filePath, 'utf8');
+    } catch (error) {
+        if (error.code === 'ENOENT') return { version: 1, assets: [] };
+        throw error;
+    }
+    let library;
+    try {
+        library = JSON.parse(contents);
+    } catch {
+        throw new Error('The published asset library is invalid; it was not changed.');
+    }
+    if (library?.version !== 1 || !Array.isArray(library.assets)) {
+        throw new Error('The published asset library has an unsupported format; it was not changed.');
+    }
+    const seenAssetIds = new Set();
+    library.assets = library.assets.map((storedAsset) => {
+        const asset = validateAsset(storedAsset);
+        if (seenAssetIds.has(asset.assetId)) throw new Error('The published asset library contains duplicate IDs; it was not changed.');
+        seenAssetIds.add(asset.assetId);
+        const folder = storedAsset.folder === undefined ? '' : cleanText(storedAsset.folder, 'Folder', 80);
+        const storedTags = storedAsset.tags === undefined ? [] : storedAsset.tags;
+        if (!Array.isArray(storedTags) || storedTags.length > 20) {
+            throw new Error('The published asset library contains invalid tags; it was not changed.');
+        }
+        const seenTags = new Set();
+        const tags = storedTags.map((tag) => cleanText(tag, 'Tag', 40, { required: true }))
+            .filter((tag) => {
+                const normalized = tag.toLocaleLowerCase();
+                if (seenTags.has(normalized)) return false;
+                seenTags.add(normalized);
+                return true;
+            });
+        return { ...asset, folder, tags };
+    });
+    return library;
+}
+
+async function writeLibrary(filePath, library) {
+    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
+    try {
+        await mkdir(path.dirname(filePath), { recursive: true });
+        await writeFile(temporaryPath, JSON.stringify(library, null, 2), { flag: 'wx' });
+        await rename(temporaryPath, filePath);
+    } catch (error) {
+        await unlink(temporaryPath).catch((cleanupError) => {
+            if (cleanupError.code !== 'ENOENT') console.error('Could not remove a temporary asset library:', cleanupError);
+        });
+        throw error;
+    }
+}
+
+function serializeMutation(mutation) {
+    const next = mutationQueue.then(mutation, mutation);
+    mutationQueue = next.catch(() => {});
+    return next;
+}
+
+async function listPublishedAssets(filePath) {
+    await mutationQueue;
+    const library = await readLibrary(filePath);
+    return library.assets;
+}
+
+async function recordPublishedAssets(filePath, records) {
+    if (!Array.isArray(records) || records.length > 1000) throw new Error('The published asset list is invalid.');
+    return serializeMutation(async () => {
+        const library = await readLibrary(filePath);
+        const byId = new Map(library.assets.map((asset) => [asset.assetId, asset]));
+        for (const record of records) {
+            const asset = validateAsset(record);
+            const existing = byId.get(asset.assetId);
+            byId.set(asset.assetId, {
+                ...existing,
+                ...asset,
+                folder: existing?.folder || '',
+                tags: Array.isArray(existing?.tags) ? existing.tags : [],
+            });
+        }
+        library.assets = [...byId.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+        await writeLibrary(filePath, library);
+        return library.assets;
+    });
+}
+
+async function updatePublishedAsset(filePath, assetId, updates) {
+    if (typeof assetId !== 'string' || !/^\d{1,20}$/.test(assetId)
+        || !updates || typeof updates !== 'object') {
+        throw new Error('The library update request is invalid.');
+    }
+    const folder = cleanText(updates.folder, 'Folder', 80);
+    if (!Array.isArray(updates.tags) || updates.tags.length > 20) throw new Error('Use no more than 20 tags.');
+    const seenTags = new Set();
+    const tags = updates.tags.map((tag) => cleanText(tag, 'Tag', 40, { required: true }))
+        .filter((tag) => {
+            const normalized = tag.toLocaleLowerCase();
+            if (seenTags.has(normalized)) return false;
+            seenTags.add(normalized);
+            return true;
+        });
+    if (tags.length > 20) throw new Error('Use no more than 20 unique tags.');
+
+    return serializeMutation(async () => {
+        const library = await readLibrary(filePath);
+        const asset = library.assets.find((entry) => entry.assetId === assetId);
+        if (!asset) throw new Error('The published asset was not found in the library.');
+        asset.folder = folder;
+        asset.tags = tags;
+        await writeLibrary(filePath, library);
+        return asset;
+    });
+}
+
+async function removePublishedAssets(filePath, assetIds) {
+    if (!Array.isArray(assetIds) || assetIds.length > 1000
+        || assetIds.some((assetId) => typeof assetId !== 'string' || !/^\d{1,20}$/.test(assetId))) {
+        throw new Error('The selected published asset IDs are invalid.');
+    }
+    const selected = new Set(assetIds);
+    return serializeMutation(async () => {
+        const library = await readLibrary(filePath);
+        const originalLength = library.assets.length;
+        library.assets = library.assets.filter((asset) => !selected.has(asset.assetId));
+        if (library.assets.length !== originalLength) await writeLibrary(filePath, library);
+        return library.assets;
+    });
+}
+
+module.exports = {
+    listPublishedAssets,
+    recordPublishedAssets,
+    removePublishedAssets,
+    updatePublishedAsset,
+};
