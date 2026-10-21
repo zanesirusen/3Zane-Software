@@ -6,6 +6,7 @@ const {
     MAX_ASSET_BYTES,
     assetTypeForDownloadedFile,
     assetTypeForRobloxId,
+    displayNameForDownloadedAsset,
     discoverCreators,
     inferContentType,
     normalizeRobloxCookie,
@@ -134,6 +135,14 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(assetTypeForDownloadedFile('mesh.fbx', 4), 'Mesh');
     });
 
+    test('uses a clean filename as the publish name and truncates long names at word boundaries', () => {
+        assert.equal(displayNameForDownloadedAsset('JOYCE - CUSTOM MIX (Hardstyle).ogg', '12345'), 'JOYCE - CUSTOM MIX (Hardstyle)');
+        assert.equal(displayNameForDownloadedAsset('12345.ogg', '12345'), '12345');
+        assert.equal(displayNameForDownloadedAsset(`${'word '.repeat(12)}tail.mp3`, '12345'), 'word word word word word word word word word…');
+        assert.equal(displayNameForDownloadedAsset(`${'a'.repeat(55)}.ogg`, '12345'), `${'a'.repeat(49)}…`);
+        assert.equal(Array.from(displayNameForDownloadedAsset(`${'🎵'.repeat(60)}.ogg`, '12345')).length, 50);
+    });
+
     test('infers useful audio MIME types when Roblox downloads use a generic content type', () => {
         assert.equal(inferContentType('track.ogg', 'application/octet-stream'), 'audio/ogg');
         assert.equal(inferContentType('track.mp3', ''), 'audio/mpeg');
@@ -200,11 +209,11 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(uploads[0].file.size, 3);
         assert.equal(uploads[0].file.type, 'audio/ogg');
         assert.equal(uploads[0].request.assetType, 'Audio');
-        assert.equal(uploads[0].request.displayName, 'first.ogg');
+        assert.equal(uploads[0].request.displayName, 'first');
         assert.equal(uploads[0].request.description, 'Reuploadt by 3Zane');
         assert.equal(uploads[1].file.size, 3);
         assert.equal(uploads[1].request.assetType, 'Decal');
-        assert.equal(uploads[1].request.displayName, 'second.png');
+        assert.equal(uploads[1].request.displayName, 'second');
         assert.equal(uploads[1].request.description, 'Reuploadt by 3Zane');
         assert.deepEqual(results, [
             {

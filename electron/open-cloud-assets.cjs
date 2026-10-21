@@ -256,6 +256,19 @@ function assetTypeForDownloadedFile(filename, assetTypeId) {
     return assetTypeForRobloxId(assetTypeId);
 }
 
+function displayNameForDownloadedAsset(filename, originalAssetId) {
+    const extensionIndex = filename.lastIndexOf('.');
+    const filenameStem = (extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename).trim();
+    const name = filenameStem || originalAssetId;
+    const characters = Array.from(name);
+    if (characters.length <= 50) return name;
+
+    const prefix = characters.slice(0, 49).join('');
+    const wordBoundary = prefix.lastIndexOf(' ');
+    const truncated = wordBoundary >= 30 ? prefix.slice(0, wordBoundary).trimEnd() : prefix.trimEnd();
+    return `${truncated}…`;
+}
+
 function inferContentType(filename, contentType) {
     if (contentType && contentType !== 'application/octet-stream') return contentType;
     const extension = filename.toLowerCase().split('.').pop();
@@ -329,7 +342,7 @@ async function publishAssetBatch({
                 assetType,
                 creatorType,
                 creatorId,
-                displayName: asset.filename.slice(0, 100),
+                displayName: displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
                 description: REUPLOAD_DESCRIPTION,
                 filename: asset.filename,
                 contentType: inferContentType(asset.filename, asset.contentType),
@@ -355,6 +368,7 @@ module.exports = {
     MAX_ASSET_BYTES,
     assetTypeForDownloadedFile,
     assetTypeForRobloxId,
+    displayNameForDownloadedAsset,
     discoverCreators,
     inferContentType,
     normalizeRobloxCookie,
