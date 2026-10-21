@@ -96,6 +96,7 @@ const LIVE_STATUS_TIMEOUT_MS = 5_000;
 const MAX_PUBLISH_FILE_BYTES = 20_000_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
+const importedAssetNames = new Map();
 let turnstileScriptPromise;
 let activeOperationController = null;
 let clearAfterCancel = false;
@@ -549,6 +550,11 @@ function exportPublishedLuau(assets) {
     exportPublishedText('3zane-published-assets.luau', `return {\n${rows.join('\n')}\n}\n`, 'text/plain;charset=utf-8');
 }
 
+function exportPublishedNamedTxt(assets) {
+    const rows = assets.map((asset) => `{ ${escapeLuaString(asset.name)}, ${asset.assetId} },`);
+    exportPublishedText('3zane-published-assets-names.txt', `${rows.join('\n')}${rows.length ? '\n' : ''}`, 'text/plain;charset=utf-8');
+}
+
 function exportPublishedCustom(assets) {
     const template = libraryTemplate.value;
     if (!template.trim() || template.length > 500) {
@@ -630,6 +636,7 @@ document.querySelector('#library-export-txt').addEventListener('click', () => {
     const ids = assets.map((asset) => asset.assetId);
     exportPublishedText('3zane-published-assets.txt', `${ids.join('\n')}${ids.length ? '\n' : ''}`, 'text/plain;charset=utf-8');
 });
+document.querySelector('#library-export-named-txt').addEventListener('click', () => exportPublishedNamedTxt(selectedOrFilteredPublishedAssets()));
 document.querySelector('#library-export-luau').addEventListener('click', () => exportPublishedLuau(selectedOrFilteredPublishedAssets()));
 document.querySelector('#library-export-custom').addEventListener('click', () => exportPublishedCustom(selectedOrFilteredPublishedAssets()));
 document.querySelector('#library-remove-records').addEventListener('click', async () => {
@@ -1062,6 +1069,7 @@ clearAllButton.addEventListener('click', () => {
         ? 'Files will be saved to the default Downloads folder or the folder you choose.'
         : '';
     assetFileInput.value = '';
+    importedAssetNames.clear();
     updateAssetIdCount();
 });
 
@@ -1172,6 +1180,29 @@ function parseList(value) {
     return assetIdParser.extractRobloxAssetIds(value);
 }
 
+function requestedAssetNames() {
+    const names = new Map(importedAssetNames);
+    for (const entry of assetIdParser.extractRobloxAssetEntries(assetInput.value)) {
+        if (entry.name) names.set(entry.assetId, entry.name);
+    }
+    return names;
+}
+
+function filenameForAsset(assetId, originalFilename, namesById) {
+    const requestedName = namesById.get(assetId);
+    if (!requestedName) return originalFilename;
+    const extensionIndex = originalFilename.lastIndexOf('.');
+    const extension = extensionIndex > 0 ? originalFilename.slice(extensionIndex) : '';
+    let base = requestedName
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+        .replace(/[. ]+$/g, '')
+        .trim();
+    if (!base) base = `Asset ${assetId}`;
+    base = Array.from(base).slice(0, Math.max(1, 240 - extension.length)).join('');
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(base)) base = `_${base}`;
+    return `${base}${extension}`;
+}
+
 function updateAssetIdCount() {
     const rawIds = parseList(assetInput.value);
     const uniqueCount = new Set(rawIds).size;
@@ -1180,7 +1211,13 @@ function updateAssetIdCount() {
     assetIdCount.dataset.overLimit = String(uniqueCount > MAX_ASSET_IDS);
 }
 
-assetInput.addEventListener('input', updateAssetIdCount);
+assetInput.addEventListener('input', () => {
+    const remainingIds = new Set(parseList(assetInput.value));
+    for (const assetId of importedAssetNames.keys()) {
+        if (!remainingIds.has(assetId)) importedAssetNames.delete(assetId);
+    }
+    updateAssetIdCount();
+});
 updateAssetIdCount();
 
 assetFileInput.addEventListener('change', async () => {
@@ -1200,9 +1237,16 @@ assetFileInput.addEventListener('change', async () => {
             importedContents.push(contents);
         }
         const importedText = importedContents.join('\n');
-        const importedIds = parseList(importedText);
+        const importedEntries = assetIdParser.extractRobloxAssetEntries(importedText);
+        const importedIds = importedEntries.map((entry) => entry.assetId);
         if (!importedIds.length) {
             throw new Error('No recognizable Roblox asset ID was found. Use a numeric ID, Roblox asset URL, or a named asset field such as AssetId or SoundId.');
+        }
+        for (const entry of assetIdParser.extractRobloxAssetEntries(assetInput.value)) {
+            if (entry.name) importedAssetNames.set(entry.assetId, entry.name);
+        }
+        for (const entry of importedEntries) {
+            if (entry.name) importedAssetNames.set(entry.assetId, entry.name);
         }
         const combined = [...new Set([...parseList(assetInput.value), ...importedIds])];
         if (combined.length > MAX_ASSET_IDS) {
@@ -1624,6 +1668,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
     }
 
     try {
+        const customNamesById = requestedAssetNames();
         const savedAssets = await desktopBridge.getDownloadedAssets(inspectedAssets.map((asset) => asset.assetId));
         const filesById = new Map(savedAssets.map((file) => [file.assetId, file]));
         for (const file of downloadedAssets) filesById.set(file.assetId, file);
@@ -1643,6 +1688,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             assetsToPublish.push({
                 originalAssetId: assetId,
                 originalName: metadata.name || '',
+                publishName: customNamesById.get(assetId) || '',
                 description: metadata.description || '',
                 assetTypeId: metadata.assetTypeId,
                 filename: file.filename,
@@ -1728,6 +1774,7 @@ form.addEventListener('submit', async (event) => {
         results.classList.add('visible');
         return;
     }
+    const namesById = requestedAssetNames();
     if (desktopBridge && !downloadFolderPath) {
         status.textContent = 'Choose a download folder to show its full path and save the file there.';
         folderStatus.textContent = 'Choose a destination folder before starting the download.';
@@ -1836,8 +1883,9 @@ form.addEventListener('submit', async (event) => {
                         operationController,
                         savedAssetIds,
                         onFile: async (file) => {
-                            status.textContent = `Saving file: ${file.filename}…`;
-                            const savedFile = await saveBlob(file.blob, file.filename, file.assetId);
+                            const filename = filenameForAsset(file.assetId, file.filename, namesById);
+                            status.textContent = `Saving file: ${filename}…`;
+                            const savedFile = await saveBlob(file.blob, filename, file.assetId);
                             savedAssetIds.add(file.assetId);
                             retryableAssetIds.delete(file.assetId);
                             failedFiles.delete(file.assetId);
@@ -1961,7 +2009,7 @@ form.addEventListener('submit', async (event) => {
         const blob = await readResponseBlob(response, contentLength);
         meter.classList.remove('indeterminate');
         meterFill.style.width = '100%';
-        const filename = filenameFromDisposition(response.headers.get('content-disposition'));
+        const filename = filenameForAsset(assetIds[0], filenameFromDisposition(response.headers.get('content-disposition')), namesById);
         const savedFile = await saveBlob(blob, filename, assetIds[0]);
         downloadedAssets.push({
             assetId: assetIds[0],

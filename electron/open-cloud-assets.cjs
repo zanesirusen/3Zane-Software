@@ -340,7 +340,9 @@ async function publishAssetBatch({
                 assetType,
                 creatorType,
                 creatorId,
-                displayName: displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
+                displayName: typeof asset.publishName === 'string' && asset.publishName.trim()
+                    ? asset.publishName.trim()
+                    : displayNameForDownloadedAsset(asset.filename, result.originalAssetId),
                 description: REUPLOAD_DESCRIPTION,
                 filename: asset.filename,
                 contentType,

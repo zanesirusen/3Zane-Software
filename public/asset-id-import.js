@@ -101,6 +101,55 @@
         return [...new Set(ids)];
     }
 
+    function unquoteName(value) {
+        const trimmed = value.trim();
+        if (trimmed.startsWith('"')) {
+            try {
+                return JSON.parse(trimmed);
+            } catch {
+                return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+            }
+        }
+        if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+            return trimmed.slice(1, -1).replace(/\\(['\\])/g, '$1');
+        }
+        return trimmed;
+    }
+
+    function extractNamedAssetEntries(source) {
+        const namesById = new Map();
+        const quotedValue = String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')`;
+        const tableExpression = new RegExp(
+            String.raw`\{\s*${quotedValue}\s*,\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?\s*\}`,
+            'gi',
+        );
+        for (const match of source.matchAll(tableExpression)) {
+            const name = unquoteName(match[1]);
+            if (name) namesById.set(match[2], name);
+        }
+
+        const objectExpression = /\{([^{}]*)\}/g;
+        for (const match of source.matchAll(objectExpression)) {
+            const fields = match[1];
+            const nameMatch = fields.match(/\b["']?(?:name|title|songName)["']?\s*[:=]\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/i);
+            const idMatch = fields.match(/\b["']?(?:assetId|asset_id|soundId|animationId|id)["']?\s*[:=]\s*["']?(?:rbxassetid:\/\/)?(\d{1,20})["']?/i);
+            if (nameMatch && idMatch) {
+                const name = unquoteName(nameMatch[1]);
+                if (name) namesById.set(idMatch[1], name);
+            }
+        }
+        return namesById;
+    }
+
+    function extractRobloxAssetEntries(source) {
+        if (typeof source !== 'string' || !source.trim()) return [];
+        const namesById = extractNamedAssetEntries(source);
+        return extractRobloxAssetIds(source).map((assetId) => ({
+            assetId,
+            name: namesById.get(assetId),
+        }));
+    }
+
     function extractRobloxAssetIds(source) {
         if (typeof source !== 'string' || !source.trim()) return [];
 
@@ -133,8 +182,8 @@
     }
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { extractRobloxAssetIds };
+        module.exports = { extractRobloxAssetEntries, extractRobloxAssetIds };
     } else {
-        globalScope.zaneAssetIdImport = Object.freeze({ extractRobloxAssetIds });
+        globalScope.zaneAssetIdImport = Object.freeze({ extractRobloxAssetEntries, extractRobloxAssetIds });
     }
 }(typeof window === 'undefined' ? globalThis : window));

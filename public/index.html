@@ -518,7 +518,7 @@
                     <h2 id="form-heading">Prepare a download</h2>
                 </div>
                 <form id="download-form">
-                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines</span></label>
+                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines. Named rows such as { "Track Speed 040", 123456 } use the track name for the downloaded file and published asset.</span></label>
                     <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
                     <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 IDs</span>
                     <input id="asset-file-input" class="asset-file-input" type="file" accept="*/*" multiple>
@@ -584,6 +584,7 @@
                 <div class="library-export" aria-label="Export formats">
                     <button id="library-export-csv" type="button" class="button-secondary">Export CSV</button>
                     <button id="library-export-txt" type="button" class="button-secondary">Export TXT</button>
+                    <button id="library-export-named-txt" type="button" class="button-secondary">Export TXT (names + IDs)</button>
                     <button id="library-export-luau" type="button" class="button-secondary">Export Luau</button>
                     <button id="library-export-custom" type="button" class="button-secondary">Export custom format</button>
                 </div>

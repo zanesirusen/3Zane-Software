@@ -185,6 +185,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 {
                     originalAssetId: '101',
                     originalName: 'First upload',
+                    publishName: 'Gunz - Lawan Arus Speed 040',
                     description: 'First original description',
                     assetTypeId: 3,
                     filename: 'first.ogg',
@@ -211,7 +212,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(uploads[0].file.size, 3);
         assert.equal(uploads[0].file.type, 'audio/ogg');
         assert.equal(uploads[0].request.assetType, 'Audio');
-        assert.equal(uploads[0].request.displayName, 'first');
+        assert.equal(uploads[0].request.displayName, 'Gunz - Lawan Arus Speed 040');
         assert.equal(uploads[0].request.description, 'Reuploadt by 3Zane');
         assert.equal(uploads[1].file.size, 3);
         assert.equal(uploads[1].request.assetType, 'Decal');
@@ -226,7 +227,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
                 pending: false,
                 operationId: 'op_1',
                 error: '',
-                publishedName: 'first',
+                publishedName: 'Gunz - Lawan Arus Speed 040',
                 assetType: 'Audio',
                 moderationState: 'MODERATION_STATE_REVIEWING',
             },

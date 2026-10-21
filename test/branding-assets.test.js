@@ -27,6 +27,7 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
 test('desktop app loads the same hosted dashboard and global live-status UI', () => {
     const appHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
     const appScript = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+    const assetIdImport = fs.readFileSync(path.join(root, 'public', 'asset-id-import.js'), 'utf8');
     const electronMain = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
     const electronPreload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
     const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -36,6 +37,12 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.doesNotMatch(appHtml, /Bisa untuk banyak asset; pisahkan beberapa Place ID dengan koma/);
     assert.doesNotMatch(appHtml, /Files will be saved to your browser's configured Downloads folder/);
     assert.match(appHtml, /placeholder="Paste asset IDs, links, or Lua\/Luau text here"/);
+    assert.match(appHtml, /Named rows such as \{ "Track Speed 040", 123456 \} use the track name/);
+    assert.match(assetIdImport, /extractRobloxAssetEntries/);
+    assert.match(appScript, /filenameForAsset/);
+    assert.match(appScript, /publishName: customNamesById\.get\(assetId\)/);
+    assert.match(appHtml, /id="library-export-named-txt"/);
+    assert.match(appScript, /function exportPublishedNamedTxt/);
     assert.match(appHtml, /\.actions \{ display: flex; flex-wrap: wrap/);
     assert.match(appHtml, /\.action-hint \{ flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; \}/);
     assert.match(appHtml, /Complete security check to continue\./);

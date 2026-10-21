@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { extractRobloxAssetIds } = require('../public/asset-id-import.js');
+const { extractRobloxAssetEntries, extractRobloxAssetIds } = require('../public/asset-id-import.js');
 
 test('reads asset IDs from plain text and asset URLs', () => {
     assert.deepEqual(extractRobloxAssetIds('123456\nrbxassetid://789012'), ['123456', '789012']);
@@ -130,6 +130,28 @@ test('reads IDs from named Luau list entries', () => {
         { "Pooh Shiesty - Back In Blood Speed 040", 91167363218420 },
         { "Kodak Black - Super Gremlin Speed 040", 125894605382918 },
     `), ['107996315624826', '91167363218420', '125894605382918']);
+});
+
+test('preserves names from named Luau list entries', () => {
+    assert.deepEqual(extractRobloxAssetEntries(`
+        { "Gunz - Lawan Arus Speed 040", 107996315624826 },
+        { "Pooh Shiesty - Back In Blood Speed 040", 91167363218420 },
+        { "Kodak Black - Super Gremlin Speed 040", 125894605382918 },
+    `), [
+        { assetId: '107996315624826', name: 'Gunz - Lawan Arus Speed 040' },
+        { assetId: '91167363218420', name: 'Pooh Shiesty - Back In Blood Speed 040' },
+        { assetId: '125894605382918', name: 'Kodak Black - Super Gremlin Speed 040' },
+    ]);
+});
+
+test('preserves names from JSON asset records and handles escaped quotes', () => {
+    assert.deepEqual(extractRobloxAssetEntries(`[
+        {"name":"Track \\"Remix\\"","assetId":"116728184345202"},
+        {"title":"Another track","soundId":"rbxassetid://987654321"}
+    ]`), [
+        { assetId: '116728184345202', name: 'Track "Remix"' },
+        { assetId: '987654321', name: 'Another track' },
+    ]);
 });
 
 test('uses SoundId and ignores sibling ImageId and PlaybackSpeed fields', () => {
