@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
     MAX_ASSET_BYTES,
+    assetTypeForDownloadedFile,
     assetTypeForRobloxId,
     discoverCreators,
     inferContentType,
@@ -29,9 +30,21 @@ function validRequest(overrides = {}) {
 
 test('publishes a new asset through official Open Cloud and polls its operation', async () => {
     const calls = [];
+    let uploadedBytes;
     const fetchImpl = async (url, options) => {
+        const firstRequest = calls.length === 0;
         calls.push({ url, options });
-        if (calls.length === 1) {
+        if (firstRequest) {
+            const wireRequest = new Request(url, options);
+            const multipart = await wireRequest.formData();
+            const requestPart = multipart.get('request');
+            const filePart = multipart.get('fileContent');
+            Object.assign(calls[0], {
+                requestPart,
+                filePart,
+                contentType: wireRequest.headers.get('content-type'),
+            });
+            uploadedBytes = new Uint8Array(await filePart.arrayBuffer());
             return new Response(JSON.stringify({ path: 'operations/op_123' }), { status: 200 });
         }
         return new Response(JSON.stringify({
@@ -55,10 +68,14 @@ test('publishes a new asset through official Open Cloud and polls its operation'
     assert.equal(calls[0].url, 'https://apis.roblox.com/assets/v1/assets');
     assert.equal(calls[0].options.method, 'POST');
     assert.equal(calls[0].options.headers['x-api-key'], 'test-api-key');
-    const metadata = JSON.parse(await calls[0].options.body.get('request').text());
+    const metadata = JSON.parse(await calls[0].requestPart.text());
     assert.equal(metadata.assetType, 'Model');
     assert.deepEqual(metadata.creationContext.creator, { groupId: '12345' });
-    assert.equal(calls[0].options.body.get('fileContent').name, 'example.fbx');
+    assert.equal(calls[0].filePart.name, 'example.fbx');
+    assert.equal(calls[0].filePart.type, 'model/fbx');
+    assert.equal(calls[0].filePart.size, 3);
+    assert.deepEqual([...uploadedBytes], [1, 2, 3]);
+    assert.match(calls[0].contentType, /^multipart\/form-data;/i);
     assert.equal(calls[1].url, 'https://apis.roblox.com/assets/v1/operations/op_123');
     assert.equal(calls[1].options.headers['x-api-key'], 'test-api-key');
 });
@@ -105,10 +122,23 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(assetTypeForRobloxId(999), '');
     });
 
+    test('chooses publish type from downloaded file format and metadata where formats overlap', () => {
+        assert.equal(assetTypeForDownloadedFile('voice.ogg', 10), 'Audio');
+        assert.equal(assetTypeForDownloadedFile('voice.mp3', 3), 'Audio');
+        assert.equal(assetTypeForDownloadedFile('icon.png', 1), 'Image');
+        assert.equal(assetTypeForDownloadedFile('decal.jpg', 13), 'Decal');
+        assert.equal(assetTypeForDownloadedFile('character.rbxm', 10), 'Model');
+        assert.equal(assetTypeForDownloadedFile('animation.rbxm', 24), 'Animation');
+        assert.equal(assetTypeForDownloadedFile('take.fbx', 24), 'Animation');
+        assert.equal(assetTypeForDownloadedFile('mesh.fbx', 4), 'Mesh');
+    });
+
     test('infers useful audio MIME types when Roblox downloads use a generic content type', () => {
         assert.equal(inferContentType('track.ogg', 'application/octet-stream'), 'audio/ogg');
         assert.equal(inferContentType('track.mp3', ''), 'audio/mpeg');
         assert.equal(inferContentType('image.png', 'image/png'), 'image/png');
+        assert.equal(inferContentType('image.jpg', 'application/octet-stream'), 'image/jpeg');
+        assert.equal(inferContentType('model.fbx', 'application/octet-stream'), 'model/fbx');
     });
 
     test('publishes downloaded assets sequentially and returns original IDs with new IDs', async () => {
@@ -118,7 +148,12 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         const fetchImpl = async (url, options) => {
             if (url.endsWith('/assets')) {
                 operationNumber += 1;
-                uploads.push(options.body.get('fileContent'));
+                const wireRequest = new Request(url, options);
+                const multipart = await wireRequest.formData();
+                uploads.push({
+                    file: multipart.get('fileContent'),
+                    request: JSON.parse(await multipart.get('request').text()),
+                });
                 return new Response(JSON.stringify({ path: `operations/op_${operationNumber}` }), { status: 200 });
             }
             const id = url.endsWith('op_1') ? '7001' : '7002';
@@ -159,9 +194,11 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         });
 
         assert.deepEqual(reads, ['first.ogg', 'second.png']);
-        assert.equal(uploads[0].size, 3);
-        assert.equal(uploads[0].type, 'audio/ogg');
-        assert.equal(uploads[1].size, 3);
+        assert.equal(uploads[0].file.size, 3);
+        assert.equal(uploads[0].file.type, 'audio/ogg');
+        assert.equal(uploads[0].request.assetType, 'Audio');
+        assert.equal(uploads[1].file.size, 3);
+        assert.equal(uploads[1].request.assetType, 'Decal');
         assert.deepEqual(results, [
             {
                 originalAssetId: '101',

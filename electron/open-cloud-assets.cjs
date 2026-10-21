@@ -189,7 +189,12 @@ async function publishAsset({ apiKey, request, fetchImpl = globalThis.fetch, pol
         description: request.description,
         creationContext,
     })], { type: 'application/json' }));
-    form.set('fileContent', new Blob([request.bytes], { type: request.contentType }), request.filename);
+    const fileBytes = new Uint8Array(request.bytes);
+    const fileContent = new Blob([fileBytes], { type: request.contentType });
+    if (!fileContent.size || fileContent.size !== fileBytes.byteLength) {
+        throw new Error('The downloaded file content is empty or incomplete; the asset was not uploaded.');
+    }
+    form.set('fileContent', fileContent, request.filename);
 
     const headers = { 'x-api-key': apiKey };
     const publishResponse = await fetchImpl(`${API_ORIGIN}/assets/v1/assets`, {
@@ -231,17 +236,45 @@ function assetTypeForRobloxId(assetTypeId) {
         : '';
 }
 
+function assetTypeForDownloadedFile(filename, assetTypeId) {
+    const extension = filename.toLowerCase().split('.').pop();
+    if (['ogg', 'mp3', 'wav', 'm4a', 'flac', 'aac'].includes(extension)) return 'Audio';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic'].includes(extension)) {
+        return assetTypeId === 13 ? 'Decal' : 'Image';
+    }
+    if (['rbxm', 'rbxmx'].includes(extension)) {
+        return assetTypeId === 24 ? 'Animation' : 'Model';
+    }
+    if (extension === 'fbx') {
+        if (assetTypeId === 24) return 'Animation';
+        if (assetTypeId === 4 || assetTypeId === 40) return 'Mesh';
+        return 'Model';
+    }
+    if (extension === 'mesh') return 'Mesh';
+    if (['mp4', 'webm', 'mov'].includes(extension)) return 'Video';
+    return assetTypeForRobloxId(assetTypeId);
+}
+
 function inferContentType(filename, contentType) {
     if (contentType && contentType !== 'application/octet-stream') return contentType;
     const extension = filename.toLowerCase().split('.').pop();
     const knownTypes = {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        gif: 'image/gif',
+        webp: 'image/webp',
+        bmp: 'image/bmp',
         ogg: 'audio/ogg',
         mp3: 'audio/mpeg',
         wav: 'audio/wav',
         m4a: 'audio/mp4',
         flac: 'audio/flac',
+        aac: 'audio/aac',
+        fbx: 'model/fbx',
         mp4: 'video/mp4',
         webm: 'video/webm',
+        mov: 'video/quicktime',
     };
     return knownTypes[extension] || contentType || 'application/octet-stream';
 }
@@ -279,11 +312,11 @@ async function publishAssetBatch({
         };
         try {
             if (!/^\d{1,20}$/.test(result.originalAssetId)) throw new Error('Original Roblox asset ID is invalid.');
-            const assetType = assetTypeForRobloxId(asset.assetTypeId);
-            if (!assetType) throw new Error(`Roblox asset type ${asset.assetTypeId ?? 'unknown'} is not supported for automatic publishing.`);
             if (typeof asset.filename !== 'string' || !asset.filename.trim()) {
                 throw new Error('The downloaded filename is missing.');
             }
+            const assetType = assetTypeForDownloadedFile(asset.filename, asset.assetTypeId);
+            if (!assetType) throw new Error(`Roblox asset type ${asset.assetTypeId ?? 'unknown'} is not supported for automatic publishing.`);
             const bytes = await readAsset(asset.filename);
             const request = {
                 assetType,
@@ -313,6 +346,7 @@ async function publishAssetBatch({
 
 module.exports = {
     MAX_ASSET_BYTES,
+    assetTypeForDownloadedFile,
     assetTypeForRobloxId,
     discoverCreators,
     inferContentType,
