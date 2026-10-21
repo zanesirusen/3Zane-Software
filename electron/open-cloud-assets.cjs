@@ -4,6 +4,16 @@ const ASSET_TYPES = new Set(['Audio', 'Model', 'Decal', 'Image', 'Mesh', 'Animat
 const MAX_ASSET_BYTES = 20_000_000;
 const API_ORIGIN = 'https://apis.roblox.com';
 const ROBLOX_COOKIE_PATTERN = /^\.ROBLOSECURITY\s*=/i;
+const PUBLISHABLE_ASSET_TYPES = Object.freeze({
+    1: 'Image',
+    3: 'Audio',
+    4: 'Mesh',
+    10: 'Model',
+    13: 'Decal',
+    24: 'Animation',
+    40: 'Mesh',
+    62: 'Video',
+});
 
 function normalizeRobloxCookie(rawCookie) {
     if (typeof rawCookie !== 'string' || !rawCookie.trim() || /[\r\n]/.test(rawCookie)) {
@@ -214,10 +224,86 @@ async function publishAsset({ apiKey, request, fetchImpl = globalThis.fetch, pol
     return { assetId: '', operationId, pending: true };
 }
 
+function assetTypeForRobloxId(assetTypeId) {
+    if (!Number.isSafeInteger(assetTypeId)) return '';
+    return Object.hasOwn(PUBLISHABLE_ASSET_TYPES, assetTypeId)
+        ? PUBLISHABLE_ASSET_TYPES[assetTypeId]
+        : '';
+}
+
+async function publishAssetBatch({
+    apiKey,
+    creatorType,
+    creatorId,
+    assets,
+    readAsset,
+    fetchImpl = globalThis.fetch,
+    pollIntervalMs = 1000,
+    maxPolls = 60,
+}) {
+    if (typeof apiKey !== 'string' || !apiKey.trim()) throw new Error('Save an Open Cloud API key in Accounts first.');
+    if (!['user', 'group'].includes(creatorType)
+        || typeof creatorId !== 'string' || !/^[1-9]\d{0,19}$/.test(creatorId)) {
+        throw new Error('Choose a valid Roblox user or group before publishing.');
+    }
+    if (!Array.isArray(assets) || assets.length < 1 || assets.length > 1000) {
+        throw new Error('The auto-publish request must contain 1–1,000 downloaded assets.');
+    }
+    if (typeof readAsset !== 'function') throw new Error('Downloaded asset files are unavailable for publishing.');
+
+    const results = [];
+    for (const asset of assets) {
+        const result = {
+            originalAssetId: typeof asset?.originalAssetId === 'string' ? asset.originalAssetId : '',
+            originalName: typeof asset?.originalName === 'string' ? asset.originalName : '',
+            description: typeof asset?.description === 'string' ? asset.description : '',
+            assetId: '',
+            pending: false,
+            operationId: '',
+            error: '',
+        };
+        try {
+            if (!/^\d{1,20}$/.test(result.originalAssetId)) throw new Error('Original Roblox asset ID is invalid.');
+            const assetType = assetTypeForRobloxId(asset.assetTypeId);
+            if (!assetType) throw new Error(`Roblox asset type ${asset.assetTypeId ?? 'unknown'} is not supported for automatic publishing.`);
+            if (typeof asset.filename !== 'string' || !asset.filename.trim()) {
+                throw new Error('The downloaded filename is missing.');
+            }
+            const bytes = await readAsset(asset.filename);
+            const request = {
+                assetType,
+                creatorType,
+                creatorId,
+                displayName: result.originalName || `Asset ${result.originalAssetId}`,
+                description: result.description,
+                filename: asset.filename,
+                contentType: typeof asset.contentType === 'string' && asset.contentType
+                    ? asset.contentType
+                    : 'application/octet-stream',
+                bytes,
+            };
+            const published = await publishAsset({
+                apiKey,
+                request,
+                fetchImpl,
+                pollIntervalMs,
+                maxPolls,
+            });
+            Object.assign(result, published);
+        } catch (error) {
+            result.error = error instanceof Error ? error.message : 'Asset publishing failed.';
+        }
+        results.push(result);
+    }
+    return results;
+}
+
 module.exports = {
     MAX_ASSET_BYTES,
+    assetTypeForRobloxId,
     discoverCreators,
     normalizeRobloxCookie,
     publishAsset,
+    publishAssetBatch,
     validatePublishRequest,
 };

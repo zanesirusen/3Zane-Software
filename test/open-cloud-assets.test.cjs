@@ -4,9 +4,11 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
     MAX_ASSET_BYTES,
+    assetTypeForRobloxId,
     discoverCreators,
     normalizeRobloxCookie,
     publishAsset,
+    publishAssetBatch,
     validatePublishRequest,
 } = require('../electron/open-cloud-assets.cjs');
 
@@ -94,6 +96,121 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         }),
     }), /Permission denied for this creator/);
 });
+
+    test('maps original Roblox asset types to supported Open Cloud asset types', () => {
+        assert.equal(assetTypeForRobloxId(3), 'Audio');
+        assert.equal(assetTypeForRobloxId(10), 'Model');
+        assert.equal(assetTypeForRobloxId(13), 'Decal');
+        assert.equal(assetTypeForRobloxId(999), '');
+    });
+
+    test('publishes downloaded assets sequentially and returns original IDs with new IDs', async () => {
+        const reads = [];
+        let operationNumber = 0;
+        const fetchImpl = async (url) => {
+            if (url.endsWith('/assets')) {
+                operationNumber += 1;
+                return new Response(JSON.stringify({ path: `operations/op_${operationNumber}` }), { status: 200 });
+            }
+            const id = url.endsWith('op_1') ? '7001' : '7002';
+            return new Response(JSON.stringify({
+                done: true,
+                response: { path: `assets/${id}`, moderationState: 'MODERATION_STATE_REVIEWING' },
+            }), { status: 200 });
+        };
+
+        const results = await publishAssetBatch({
+            apiKey: 'test-api-key',
+            creatorType: 'group',
+            creatorId: '12345',
+            assets: [
+                {
+                    originalAssetId: '101',
+                    originalName: 'First upload',
+                    description: 'First original description',
+                    assetTypeId: 3,
+                    filename: 'first.ogg',
+                    contentType: 'application/octet-stream',
+                },
+                {
+                    originalAssetId: '202',
+                    originalName: 'Second upload',
+                    description: 'Second original description',
+                    assetTypeId: 13,
+                    filename: 'second.png',
+                    contentType: 'image/png',
+                },
+            ],
+            readAsset: async (filename) => {
+                reads.push(filename);
+                return new Uint8Array([1, 2, 3]).buffer;
+            },
+            fetchImpl,
+            pollIntervalMs: 0,
+        });
+
+        assert.deepEqual(reads, ['first.ogg', 'second.png']);
+        assert.deepEqual(results, [
+            {
+                originalAssetId: '101',
+                originalName: 'First upload',
+                description: 'First original description',
+                assetId: '7001',
+                pending: false,
+                operationId: 'op_1',
+                error: '',
+                moderationState: 'MODERATION_STATE_REVIEWING',
+            },
+            {
+                originalAssetId: '202',
+                originalName: 'Second upload',
+                description: 'Second original description',
+                assetId: '7002',
+                pending: false,
+                operationId: 'op_2',
+                error: '',
+                moderationState: 'MODERATION_STATE_REVIEWING',
+            },
+        ]);
+    });
+
+    test('continues an automatic publish batch and reports unsupported types and Roblox denials', async () => {
+        const readFilenames = [];
+        const result = await publishAssetBatch({
+            apiKey: 'test-api-key',
+            creatorType: 'user',
+            creatorId: '1234',
+            assets: [
+                {
+                    originalAssetId: '111',
+                    originalName: 'Unsupported type',
+                    description: 'Original description',
+                    assetTypeId: 999,
+                    filename: 'unsupported.bin',
+                },
+                {
+                    originalAssetId: '222',
+                    originalName: 'Denied upload',
+                    description: 'Original description',
+                    assetTypeId: 3,
+                    filename: 'denied.ogg',
+                },
+            ],
+            readAsset: async (filename) => {
+                readFilenames.push(filename);
+                return new Uint8Array([1]).buffer;
+            },
+            fetchImpl: async () => new Response(JSON.stringify({
+                message: 'Permission denied for this creator.',
+            }), { status: 403 }),
+        });
+
+        assert.deepEqual(readFilenames, ['denied.ogg']);
+        assert.match(result[0].error, /asset type 999 is not supported/i);
+        assert.match(result[1].error, /Permission denied for this creator/);
+        assert.equal(result[0].originalAssetId, '111');
+        assert.equal(result[1].originalAssetId, '222');
+    });
 
     test('detects the signed-in user and group memberships using only the saved Roblox cookie', async () => {
         const calls = [];

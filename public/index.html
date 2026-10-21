@@ -26,7 +26,17 @@
         body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: transparent; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
-        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 138px auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; pointer-events: auto; -webkit-app-region: drag; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 138px auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: default; user-select: none; -webkit-app-region: drag; }
+        .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
+        .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
+        .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; -webkit-app-region: no-drag; }
+        .desktop-window-control { display: grid; width: 44px; min-height: 0; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: #dce5f0; font: 15px/1 "Segoe UI", sans-serif; cursor: default; -webkit-app-region: no-drag; }
+        .desktop-window-control:hover { border-color: transparent; background: rgba(185,204,229,.14); box-shadow: none; }
+        .desktop-window-control:active { background: rgba(185,204,229,.22); }
+        .desktop-window-control-close:hover { background: #c42b1c; color: #fff; }
+        .desktop-window-control-close:active { background: #a52116; }
+        .desktop-window-control:focus-visible { outline: 1px solid #9cc8f5; outline-offset: -3px; }
         body:not(.app-ready) main, body:not(.app-ready) #particle-field { visibility: hidden; }
         body:not(.access-granted) main { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .32s ease, visibility 0s linear .32s; }
         body:not(.access-granted) #particle-field { visibility: hidden; }
@@ -233,7 +243,10 @@
         input, textarea, select { width: 100%; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; outline: none; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #dce5f0; font: inherit; transition: border-color .22s, box-shadow .22s, background .22s; }
         input { min-height: 48px; padding: 0 14px; }
         textarea { min-height: 104px; padding: 12px 14px; resize: vertical; }
-        select { min-height: 44px; padding: 0 12px; }
+        select { min-height: 44px; padding: 0 12px; color-scheme: dark; background-color: #0b1422; }
+        select option, select optgroup { background-color: #0b1422; color: #e5edf8; }
+        select option:checked { background: #1d4169; color: #f4f8ff; }
+        select:disabled { border-color: rgba(129,157,194,.1); background-color: #0a111c; color: #8b9ab0; opacity: 1; }
         #asset-ids { min-height: 168px; padding: 16px; border-color: rgba(87,138,204,.24); background: radial-gradient(ellipse at 100% 0%, rgba(33,77,129,.13), transparent 48%), linear-gradient(145deg, rgba(4,8,15,.98), rgba(8,15,25,.96)); font-size: 1rem; line-height: 1.7; }
         #asset-ids:hover { border-color: rgba(100,149,207,.38); }
         .desktop-app #asset-ids { min-height: 148px; }
@@ -278,6 +291,7 @@
         .asset-meta div { min-width: 0; }
         .asset-meta dt { color: #777a82; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
         .asset-meta dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #c8c9ce; font-size: .78rem; }
+        .asset-meta [data-field="description"] { grid-column: 1 / -1; }
         .meter { display: none; height: 4px; margin-top: 16px; overflow: hidden; border-radius: 5px; background: rgba(255,255,255,.09); }
         .meter.visible { display: block; }
         .meter-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#315f9a,#6e94bf,#c2d0e0); box-shadow: 0 0 12px rgba(62,112,172,.42); transition: width .15s ease; }
@@ -350,7 +364,14 @@
     <script src="/app.js" defer></script>
 </head>
 <body>
-<div class="desktop-titlebar-drag" aria-hidden="true">3Zane Asset Downloader</div>
+<div class="desktop-titlebar-drag">
+    <span class="desktop-titlebar-name">3Zane Asset Downloader</span>
+    <div class="desktop-window-controls" role="group" aria-label="Window controls">
+        <button class="desktop-window-control" type="button" data-window-control="minimize" aria-label="Minimize window" title="Minimize">−</button>
+        <button class="desktop-window-control" type="button" data-window-control="toggle-maximize" aria-label="Maximize window" title="Maximize">□</button>
+        <button class="desktop-window-control desktop-window-control-close" type="button" data-window-control="close" aria-label="Close window" title="Close">×</button>
+    </div>
+</div>
 <div id="startup-screen" class="startup-screen" role="status" aria-live="polite">
     <div class="startup-content">
         <img class="startup-logo" src="3Zane.png" alt="3Zane">
@@ -451,6 +472,7 @@
         <p class="intro">Inspect asset metadata and download files using a Roblox session you are authorized to use.</p>
     </header>
     <p class="notice"><span class="notice-icon">i</span><span>Roblox checks access using your own session cookie. Desktop stores it encrypted on this device and sends it to the existing download service only when you request a download. The server does not store the cookie or downloaded files.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>On desktop, successful downloads can be republished as new assets after one native batch confirmation. Save your Open Cloud key and choose a user or group in Accounts first. Roblox checks publish permission; failed or unsupported assets are reported in Logs.</span></p>
     <div class="workspace">
         <section class="panel" aria-labelledby="form-heading">
             <div class="panel-inner">
@@ -609,7 +631,7 @@
                     </div>
                 </form>
                 <p id="publish-status" class="account-status publish-result" role="status" aria-live="polite"></p>
-                <p class="creator-permission-note">User and group IDs come from the saved cookie session—not from the API key. Open Cloud permissions cannot be read from a key in advance; Roblox confirms them when you publish. Use a key authorized for this creator.</p>
+                <p class="creator-permission-note">Group choices show memberships from your saved Roblox cookie; Roblox does not expose each role's asset-publish permission or the saved API key's group access here. The API key must have Assets Create permission and access to the selected creator. Roblox confirms access when you publish.</p>
                 <p class="credential-note">Roblox validates file type, moderation, monthly limits, API key scopes, and creator permissions. Review Roblox's asset rules before publishing.</p>
             </section>
             <p class="desktop-only-note wide" id="desktop-credential-note">Secure credential storage and Open Cloud publishing are available only in the desktop app. Browser mode does not save credentials.</p>

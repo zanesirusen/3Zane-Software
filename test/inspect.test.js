@@ -60,6 +60,7 @@ test('returns actual Roblox metadata without accepting or requiring a cookie', a
             seenIds.push(assetId);
             return {
                 name: 'Real Audio',
+                description: 'Original asset description',
                 assetTypeId: 3,
                 creator: { id: '42', targetId: '42', type: 'User', name: 'Creator' },
             };
@@ -83,6 +84,7 @@ test('returns actual Roblox metadata without accepting or requiring a cookie', a
             assetId: '12345',
             metadata: {
                 name: 'Real Audio',
+                description: 'Original asset description',
                 assetTypeId: 3,
                 creator: { id: '42', targetId: '42', type: 'User', name: 'Creator' },
             },

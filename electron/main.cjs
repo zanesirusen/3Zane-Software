@@ -3,9 +3,16 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
+const { open } = require('node:fs/promises');
 const { createCredentialStorage } = require('./credential-storage.cjs');
-const { saveFileWithoutOverwrite } = require('./file-storage.cjs');
-const { discoverCreators, publishAsset, validatePublishRequest } = require('./open-cloud-assets.cjs');
+const { saveFileWithoutOverwrite, validateFilename } = require('./file-storage.cjs');
+const {
+    MAX_ASSET_BYTES,
+    discoverCreators,
+    publishAsset,
+    publishAssetBatch,
+    validatePublishRequest,
+} = require('./open-cloud-assets.cjs');
 const { createUpdateManager } = require('./update-manager.cjs');
 
 const APP_URL = 'https://3zane.vercel.app/';
@@ -86,6 +93,25 @@ ipcMain.handle('save-download', async (event, filename, bytes) => {
     return saveFileWithoutOverwrite(downloadFolderPath, filename, bytes);
 });
 
+ipcMain.handle('window-control', (event, action) => {
+    requireTrustedSender(event);
+    if (!mainWindow || mainWindow.isDestroyed()) throw new Error('The application window is unavailable.');
+    if (action === 'minimize') {
+        mainWindow.minimize();
+        return false;
+    }
+    if (action === 'toggle-maximize') {
+        if (mainWindow.isMaximized()) mainWindow.unmaximize();
+        else mainWindow.maximize();
+        return mainWindow.isMaximized();
+    }
+    if (action === 'close') {
+        mainWindow.close();
+        return false;
+    }
+    throw new Error('Unknown window control action.');
+});
+
 ipcMain.handle('get-credential-status', (event) => {
     requireTrustedSender(event);
     return getCredentialStorage().getStatus();
@@ -133,6 +159,67 @@ ipcMain.handle('publish-asset', async (event, request) => {
     return publishAsset({ apiKey, request });
 });
 
+ipcMain.handle('publish-downloaded-assets', async (event, request) => {
+    requireTrustedSender(event);
+    if (!request || !Array.isArray(request.assets)
+        || request.assets.length < 1 || request.assets.length > 1000) {
+        throw new Error('Choose at least one downloaded asset to publish.');
+    }
+    if (!['user', 'group'].includes(request.creatorType)
+        || typeof request.creatorId !== 'string' || !/^[1-9]\d{0,19}$/.test(request.creatorId)) {
+        throw new Error('Choose a valid Roblox user or group before publishing.');
+    }
+    if (!downloadFolderPath) throw new Error('The downloaded asset folder is unavailable.');
+    const apiKey = await getCredentialStorage().getCredential('apiKey');
+    if (!apiKey) throw new Error('Save an Open Cloud API key in Accounts first.');
+
+    const target = request.creatorType === 'group' ? 'group' : 'user';
+    const preview = request.assets
+        .slice(0, 8)
+        .map((asset) => {
+            const originalId = typeof asset?.originalAssetId === 'string' ? asset.originalAssetId : 'unknown ID';
+            const name = typeof asset?.originalName === 'string'
+                ? asset.originalName.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
+                : 'unnamed';
+            return `${originalId} · ${name}`;
+        })
+        .join('\n');
+    const remainingCount = Math.max(0, request.assets.length - 8);
+    const previewDetail = `${preview}${remainingCount ? `\n…and ${remainingCount} more` : ''}`;
+    const confirmation = await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'Confirm automatic asset publishing',
+        message: `Publish ${request.assets.length} downloaded asset(s) as new Roblox assets?`,
+        detail: `Target: ${target} ${request.creatorId}.\n\n${previewDetail}\n\nEach upload uses the original name and description when available. This creates new assets and does not transfer ownership of the originals. Unsupported or ineligible files will be listed as skipped.`,
+        buttons: ['Cancel', 'Publish all'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+    });
+    if (confirmation.response !== 1) throw new Error('Automatic publishing was cancelled. Downloaded files remain saved.');
+
+    return publishAssetBatch({
+        apiKey,
+        creatorType: request.creatorType,
+        creatorId: request.creatorId,
+        assets: request.assets,
+        readAsset: async (filename) => {
+            const safeFilename = validateFilename(filename);
+            const fileHandle = await open(path.join(downloadFolderPath, safeFilename), 'r');
+            try {
+                const fileStats = await fileHandle.stat();
+                if (!fileStats.isFile() || fileStats.size < 1 || fileStats.size > MAX_ASSET_BYTES) {
+                    throw new Error('The downloaded asset must be a non-empty file no larger than 20 MB.');
+                }
+                const bytes = await fileHandle.readFile();
+                return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+            } finally {
+                await fileHandle.close();
+            }
+        },
+    });
+});
+
 function createWindow() {
     downloadFolderPath ||= app.getPath('downloads');
     mainWindow = new BrowserWindow({
@@ -144,11 +231,6 @@ function createWindow() {
         title: '3Zane Asset Downloader',
         icon: path.join(__dirname, '3Zane.ico'),
         titleBarStyle: 'hidden',
-        titleBarOverlay: {
-            color: '#111720',
-            symbolColor: '#e7edf6',
-            height: 36,
-        },
         backgroundColor: '#050910',
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),

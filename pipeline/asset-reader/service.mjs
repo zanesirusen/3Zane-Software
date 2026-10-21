@@ -580,6 +580,7 @@ async function fetchAssetDetails(assetId, signal) {
       if (data && typeof data === "object") {
         const metadata = {
           name: safeFilename(data.Name || "") || null,
+          description: typeof data.Description === "string" ? data.Description : "",
           assetTypeId: Number.isInteger(data.AssetTypeId) ? data.AssetTypeId : null,
           creator: data.Creator && typeof data.Creator === "object"
             ? {

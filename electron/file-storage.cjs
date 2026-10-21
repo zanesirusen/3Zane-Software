@@ -58,4 +58,4 @@ async function saveFileWithoutOverwrite(folderPath, filename, bytes) {
     throw new Error('Could not find an unused filename in the selected folder.');
 }
 
-module.exports = { saveFileWithoutOverwrite };
+module.exports = { saveFileWithoutOverwrite, validateFilename };

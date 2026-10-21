@@ -147,6 +147,7 @@ test('serverless reader completes metadata before requesting authorized asset by
         if (String(url).includes('/v2/assets/987654321/details')) {
             return new Response(JSON.stringify({
                 Name: 'test-audio',
+                Description: 'Original audio description',
                 AssetTypeId: 3,
                 Creator: { Id: 7, CreatorTargetId: 7, CreatorType: 'User', Name: 'creator' },
             }), { headers: { 'content-type': 'application/json' } });
@@ -159,6 +160,9 @@ test('serverless reader completes metadata before requesting authorized asset by
 
     try {
         const metadata = await reader.getAssetMetadataForServerless('987654321');
+        assert.equal(metadata.name, 'test-audio');
+        assert.equal(metadata.description, 'Original audio description');
+        assert.equal(metadata.assetTypeId, 3);
         assert.deepEqual(metadata.creator, {
             id: '7',
             targetId: '7',

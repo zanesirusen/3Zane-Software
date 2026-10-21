@@ -56,9 +56,11 @@ const activeAccountApiKeyState = document.querySelector('#active-api-key-state')
 const activeAccountModeState = document.querySelector('#active-mode-state');
 const activeAccountStatus = document.querySelector('#active-account-status');
 const desktopBridge = window.zaneDesktop;
+const windowControlButtons = [...document.querySelectorAll('[data-window-control]')];
 const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators', 'saveCredential', 'clearCredential', 'publishAsset'];
 const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
+const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function';
 const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Software/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
 const appViews = {
@@ -101,7 +103,26 @@ if (!accessToken) {
 }
 
 if (desktopBridge) document.body.classList.add('desktop-app', 'app-ready');
+if (typeof desktopBridge?.windowControl === 'function') {
+    document.body.classList.add('custom-window-controls-ready');
+}
 if (accessToken) document.body.classList.add('access-granted');
+for (const control of windowControlButtons) {
+    control.addEventListener('click', async () => {
+        if (typeof desktopBridge?.windowControl !== 'function') return;
+        try {
+            const action = control.dataset.windowControl;
+            const isMaximized = await desktopBridge.windowControl(action);
+            if (action === 'toggle-maximize') {
+                control.setAttribute('aria-label', isMaximized ? 'Restore window' : 'Maximize window');
+                control.title = isMaximized ? 'Restore' : 'Maximize';
+                control.textContent = isMaximized ? '❐' : '□';
+            }
+        } catch (error) {
+            logEvent(`Window control failed: ${error.message || 'unknown error'}.`, 'error');
+        }
+    });
+}
 document.querySelector('#desktop-credential-note').hidden = Boolean(desktopBridge);
 if (!desktopBridge) {
     openCloudKeyInput.disabled = true;
@@ -940,7 +961,7 @@ assetFileInput.addEventListener('change', async () => {
 function typeName(assetTypeId, extension) {
     const names = {
         1: 'Image', 3: 'Audio', 4: 'Mesh', 9: 'Place', 10: 'Model',
-        13: 'Image', 24: 'Animation', 40: 'Mesh', 62: 'Video',
+        13: 'Decal', 24: 'Animation', 40: 'Mesh', 62: 'Video',
     };
     return names[assetTypeId] || (extension !== 'bin' ? extension.toUpperCase() : 'Roblox asset');
 }
@@ -1011,11 +1032,13 @@ function renderAssets(assets) {
             ['Creator ID', metadata?.creator?.targetId || metadata?.creator?.id || 'Unknown'],
             ['File type', metadata ? typeName(metadata.assetTypeId, extensionFor(metadata.assetTypeId)) : 'Unknown'],
             ['Filename preview', metadata?.name ? `${metadata.name}.${extensionFor(metadata.assetTypeId)}` : 'Unknown'],
+            ['Description', metadata?.description || 'No description provided'],
             ['Estimated size', 'Not provided by Roblox metadata'],
             ['Actual size', 'Available after transfer'],
         ];
         for (const [label, value] of fields) {
             const wrapper = document.createElement('div');
+            if (label === 'Description') wrapper.dataset.field = 'description';
             const term = document.createElement('dt');
             term.textContent = label;
             const description = document.createElement('dd');
@@ -1325,6 +1348,83 @@ function updateFailedAsset(assetId, message, attempts) {
     details.textContent = message;
 }
 
+async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, signal) {
+    if (!downloadedAssets.length || signal?.aborted) return;
+    if (!desktopBridge) {
+        logEvent('Automatic republishing is available only in the desktop app. Downloaded files remain saved.', 'error');
+        return;
+    }
+    if (!desktopAutoPublishAvailable) {
+        logEvent(`Automatic republishing needs a newer desktop app. Install the latest version from ${desktopUpdateUrl}. Downloaded files remain saved.`, 'error');
+        return;
+    }
+
+    const metadataById = new Map(inspectedAssets.map((asset) => [asset.assetId, asset.metadata]));
+    const assetsToPublish = [];
+    for (const file of downloadedAssets) {
+        const metadata = metadataById.get(file.assetId);
+        if (!metadata) {
+            logEvent(`Auto-publish skipped for original asset ${file.assetId}: Roblox metadata is unavailable.`, 'error');
+            continue;
+        }
+        if (file.size > MAX_PUBLISH_FILE_BYTES) {
+            logEvent(`Auto-publish skipped for original asset ${file.assetId} (${metadata.name || 'unnamed'}): file exceeds Roblox's 20 MB limit.`, 'error');
+            continue;
+        }
+        assetsToPublish.push({
+            originalAssetId: file.assetId,
+            originalName: metadata.name || '',
+            description: metadata.description || '',
+            assetTypeId: metadata.assetTypeId,
+            filename: file.filename,
+            contentType: file.contentType || 'application/octet-stream',
+        });
+    }
+    if (!assetsToPublish.length) return;
+
+    try {
+        const credentials = await desktopBridge.getCredentialStatus();
+        if (!credentials.hasOpenCloudApiKey) {
+            logEvent('Automatic republishing skipped: save an Open Cloud API key in Accounts. Downloaded files remain saved.', 'error');
+            return;
+        }
+        const creatorType = creatorTypeInput.value;
+        const creatorId = creatorIdInput.value.trim();
+        const validCreators = creatorType === 'user'
+            ? discoveredCreators?.user ? [discoveredCreators.user] : []
+            : discoveredCreators?.groups || [];
+        if (!validCreators.some((creator) => creator.id === creatorId)) {
+            logEvent('Automatic republishing skipped: detect your Roblox account and select a user or group in Accounts first. Downloaded files remain saved.', 'error');
+            return;
+        }
+
+        logEvent(`Requesting one confirmation to publish ${assetsToPublish.length} downloaded asset(s) as new Roblox assets.`, 'success');
+        status.textContent = `Waiting for confirmation, then publishing ${assetsToPublish.length} downloaded asset(s) as new Roblox assets…`;
+        const results = await desktopBridge.publishDownloadedAssets({
+            creatorType,
+            creatorId,
+            assets: assetsToPublish,
+        });
+        for (const result of results) {
+            const originalLabel = `Original asset ${result.originalAssetId}${result.originalName ? ` (“${result.originalName}”)` : ''}`;
+            const descriptionLabel = result.description ? `; description: ${result.description}` : '; description: none';
+            if (result.error) {
+                logEvent(`Auto-publish failed for ${originalLabel}${descriptionLabel}: ${result.error}`, 'error');
+            } else if (result.pending) {
+                logEvent(`${originalLabel}${descriptionLabel}; Roblox is still processing the publish operation ${result.operationId}.`, 'success');
+            } else {
+                logEvent(`${originalLabel}${descriptionLabel}; published asset ID ${result.assetId}${result.moderationState ? `; moderation: ${result.moderationState}` : ''}.`, 'success');
+            }
+        }
+        const succeeded = results.filter((result) => !result.error).length;
+        const failed = results.length - succeeded;
+        status.textContent += ` Auto-publish: ${succeeded} submitted, ${failed} failed. See Logs for original descriptions and new asset IDs.`;
+    } catch (error) {
+        status.textContent = `Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`;
+        logEvent(`Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`, 'error');
+    }
+}
+
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const assetIds = [...new Set(parseList(assetInput.value))];
@@ -1383,6 +1483,7 @@ form.addEventListener('submit', async (event) => {
     logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
 
     let inspectedAssets = assetIds.map((assetId) => ({ assetId, metadata: null }));
+    const downloadedAssets = [];
     try {
         const inspectResponse = await apiFetch('/api/inspect', {
             method: 'POST',
@@ -1402,7 +1503,7 @@ form.addEventListener('submit', async (event) => {
         for (const asset of inspectedAssets) {
             if (asset.metadata) {
                 const creator = asset.metadata.creator;
-                logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
+                logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; description: ${asset.metadata.description || 'none'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
             } else {
                 logEvent(`Asset ${asset.assetId}: Roblox metadata did not confirm this ID; name, creator, and type are unknown. Roblox will make the final decision during download.`, 'error');
             }
@@ -1455,6 +1556,12 @@ form.addEventListener('submit', async (event) => {
                             retryableAssetIds.delete(file.assetId);
                             failedFiles.delete(file.assetId);
                             savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
+                            downloadedAssets.push({
+                                assetId: file.assetId,
+                                filename: savedFile.filename,
+                                contentType: file.contentType,
+                                size: file.blob.size,
+                            });
                             updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
                             logEvent(`Saved ${savedFiles.length}/${assetIds.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
                         },
@@ -1525,6 +1632,7 @@ form.addEventListener('submit', async (event) => {
             } else if (cacheStatus === 'write-failed') {
                 logEvent('Downloads completed, but writing a Place ID hint to the shared cache failed.', 'error');
             }
+            await publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, operationController.signal);
             return;
         }
 
@@ -1569,6 +1677,12 @@ form.addEventListener('submit', async (event) => {
         meterFill.style.width = '100%';
         const filename = filenameFromDisposition(response.headers.get('content-disposition'));
         const savedFile = await saveBlob(blob, filename);
+        downloadedAssets.push({
+            assetId: assetIds[0],
+            filename: savedFile.filename,
+            contentType: blob.type || 'application/octet-stream',
+            size: blob.size,
+        });
         updateDownloadedAsset(assetIds[0], savedFile.filename, blob.size);
         status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
         logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
@@ -1577,6 +1691,7 @@ form.addEventListener('submit', async (event) => {
         } else if (assetIds.length === 1 && response.headers.get('x-place-cache') === 'write-failed') {
             logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
         }
+        await publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, operationController.signal);
     } catch (error) {
         if (!clearAfterCancel) {
             const reason = operationController.signal.reason;
