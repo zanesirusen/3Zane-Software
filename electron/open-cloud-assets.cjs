@@ -273,6 +273,8 @@ function inferContentType(filename, contentType) {
         flac: 'audio/flac',
         aac: 'audio/aac',
         fbx: 'model/fbx',
+        rbxm: 'application/x-roblox-model',
+        rbxmx: 'application/x-roblox-model',
         mp4: 'video/mp4',
         webm: 'video/webm',
         mov: 'video/quicktime',

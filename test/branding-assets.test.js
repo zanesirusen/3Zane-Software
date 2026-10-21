@@ -97,7 +97,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="publish-creator-type"/);
     assert.match(appHtml, /select \{[^}]*color-scheme:\s*dark;[^}]*background-color:\s*#0b1422;/);
     assert.match(appHtml, /select option, select optgroup \{[^}]*background-color:\s*#0b1422;[^}]*color:\s*#e5edf8;/);
-    assert.match(appHtml, /Roblox checks its permissions when each asset is published/i);
+    assert.match(appHtml, /<strong>Assets<\/strong> under Access Permissions/);
+    assert.match(appHtml, /<strong>Read<\/strong> and <strong>Write<\/strong> operations/);
     assert.doesNotMatch(appHtml, /The API key must have Assets Create permission and access to the selected creator/);
     assert.match(appScript, /getCredentialStatus/);
     assert.match(appScript, /discoverRobloxCreators/);
