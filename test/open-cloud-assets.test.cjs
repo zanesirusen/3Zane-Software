@@ -129,7 +129,8 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(assetTypeForDownloadedFile('voice.mp3', 3), 'Audio');
         assert.equal(assetTypeForDownloadedFile('icon.png', 1), 'Image');
         assert.equal(assetTypeForDownloadedFile('decal.jpg', 13), 'Decal');
-        assert.equal(assetTypeForDownloadedFile('character.rbxm', 10), 'Model');
+        assert.equal(assetTypeForDownloadedFile('character.rbxm', 10), 'Animation');
+        assert.equal(assetTypeForDownloadedFile('character.rbxmx', 10), 'Animation');
         assert.equal(assetTypeForDownloadedFile('animation.rbxm', 24), 'Animation');
         assert.equal(assetTypeForDownloadedFile('take.fbx', 24), 'Animation');
         assert.equal(assetTypeForDownloadedFile('mesh.fbx', 4), 'Mesh');

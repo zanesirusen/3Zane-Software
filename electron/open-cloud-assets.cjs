@@ -243,9 +243,7 @@ function assetTypeForDownloadedFile(filename, assetTypeId) {
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic'].includes(extension)) {
         return assetTypeId === 13 ? 'Decal' : 'Image';
     }
-    if (['rbxm', 'rbxmx'].includes(extension)) {
-        return assetTypeId === 24 ? 'Animation' : 'Model';
-    }
+    if (['rbxm', 'rbxmx'].includes(extension)) return 'Animation';
     if (extension === 'fbx') {
         if (assetTypeId === 24) return 'Animation';
         if (assetTypeId === 4 || assetTypeId === 40) return 'Mesh';
