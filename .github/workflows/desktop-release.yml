@@ -29,20 +29,46 @@ jobs:
       - name: Set unique update version
         run: npm version "0.1.$env:GITHUB_RUN_NUMBER" --no-git-tag-version
       - run: npm run desktop:package
-      - name: Create shareable ZIP
-        run: Compress-Archive -Path 'dist-desktop/3Zane Asset Downloader.exe', 'desktop-release/README.txt' -DestinationPath 'dist-desktop/3Zane Asset Downloader.zip' -CompressionLevel Optimal
       - uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
           repository: zanesirusen/3Zane-Asset-Downloader-Release
           tag_name: desktop-latest
           name: Latest Windows desktop app
-          body: Install the setup file once. Installed copies check this GitHub release for automatic updates; the portable ZIP remains available for users who do not want to install the app.
+          body: Install the setup file once to enable automatic updates. The portable downloader EXE is also available for manual use.
           files: |
             dist-desktop/3Zane Asset Downloader.exe
-            dist-desktop/3Zane Asset Downloader.zip
             dist-desktop/3Zane-Asset-Downloader-Setup.exe
             dist-desktop/latest.yml
-            dist-desktop/*.blockmap
+            dist-desktop/3Zane-Asset-Downloader-Setup.exe.blockmap
           overwrite_files: true
           fail_on_unmatched_files: true
+      - name: Remove unneeded release assets
+        env:
+          DESKTOP_RELEASE_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{
+            Authorization = "Bearer $env:DESKTOP_RELEASE_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+            'User-Agent' = '3Zane-Desktop-Release-Cleanup'
+          }
+          $release = Invoke-RestMethod `
+            -Uri 'https://api.github.com/repos/zanesirusen/3Zane-Asset-Downloader-Release/releases/tags/desktop-latest' `
+            -Headers $headers
+          $keep = @(
+            '3Zane-Asset-Downloader-Setup.exe',
+            '3Zane Asset Downloader.exe',
+            'latest.yml',
+            '3Zane-Asset-Downloader-Setup.exe.blockmap'
+          )
+          foreach ($asset in $release.assets) {
+            if ($asset.name -notin $keep) {
+              Invoke-RestMethod `
+                -Method Delete `
+                -Uri "https://api.github.com/repos/zanesirusen/3Zane-Asset-Downloader-Release/releases/assets/$($asset.id)" `
+                -Headers $headers
+              Write-Host "Removed obsolete release asset: $($asset.name)"
+            }
+          }

@@ -621,7 +621,11 @@ function exportPublishedPreset(assets, presetName) {
     try {
         const content = assetExport.formatPublishedAssetPreset(assets, presetName);
         exportPublishedText(`3zane-published-assets-${presetName}.luau`, content, 'text/plain;charset=utf-8');
-        setLibraryStatus(`Exported ${assets.length} asset(s) using the ${libraryExportPreset.selectedOptions[0].textContent} preset.`);
+        const exportedCount = presetName === 'collections'
+            ? assets.filter((asset) => asset.collectionName || asset.playbackSpeed !== undefined).length
+            : assets.length;
+        const omittedCount = assets.length - exportedCount;
+        setLibraryStatus(`Exported ${exportedCount} asset(s) using the ${libraryExportPreset.selectedOptions[0].textContent} preset.${omittedCount ? ` Omitted ${omittedCount} asset(s) without collection or PlaybackSpeed metadata.` : ''}`);
     } catch (error) {
         setLibraryStatus(`Could not format the selected export preset: ${error.message || 'invalid export data'}.`, true);
         return;
@@ -924,7 +928,7 @@ document.querySelector('#library-export-txt').addEventListener('click', () => {
 document.querySelector('#library-export-named-txt').addEventListener('click', () => exportPublishedNamedTxt(selectedOrFilteredPublishedAssets()));
 document.querySelector('#library-export-luau').addEventListener('click', () => exportPublishedLuau(selectedOrFilteredPublishedAssets()));
 document.querySelector('#library-export-custom').addEventListener('click', () => exportPublishedCustom(selectedOrFilteredPublishedAssets()));
-libraryExportPreset.value = ['dances', 'sounds', 'keyed'].includes(localStorage.getItem('3zane-export-preset'))
+libraryExportPreset.value = ['dances', 'sounds', 'keyed', 'collections'].includes(localStorage.getItem('3zane-export-preset'))
     ? localStorage.getItem('3zane-export-preset')
     : 'dances';
 libraryExportPreset.addEventListener('change', () => {
@@ -1477,20 +1481,24 @@ function parseList(value) {
 function requestedAssetNames() {
     const names = new Map(importedAssetNames);
     for (const entry of assetIdParser.extractRobloxAssetEntries(assetInput.value)) {
-        if (entry.name) names.set(entry.assetId, entry);
+        if (entry.name || entry.playbackSpeed !== undefined || entry.collectionName) names.set(entry.assetId, entry);
     }
     return names;
 }
 
-function filenameForAsset(assetId, originalFilename, namesById) {
-    const requestedName = namesById.get(assetId)?.name;
-    if (!requestedName) return originalFilename;
+function filenameForAsset(assetId, originalFilename, namesById, metadataName = '') {
+    const request = namesById.get(assetId);
+    const requestedName = request?.name;
     const extensionIndex = originalFilename.lastIndexOf('.');
     const extension = extensionIndex > 0 ? originalFilename.slice(extensionIndex) : '';
-    let base = requestedName
+    let base = (requestedName || metadataName || originalFilename.slice(0, extensionIndex > 0 ? extensionIndex : undefined))
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
         .replace(/[. ]+$/g, '')
         .trim();
+    if (!requestedName && request?.playbackSpeed !== undefined
+        && !assetIdParser.splitPlaybackSpeedFromName(base).playbackSpeed) {
+        base = assetIdParser.appendPlaybackSpeedSuffix(base, request.playbackSpeed);
+    }
     if (!base) base = `Asset ${assetId}`;
     base = Array.from(base).slice(0, Math.max(1, 240 - extension.length)).join('');
     if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(base)) base = `_${base}`;
@@ -1537,10 +1545,10 @@ assetFileInput.addEventListener('change', async () => {
             throw new Error('No recognizable Roblox asset ID was found. Use a numeric ID, Roblox asset URL, or a named asset field such as AssetId or SoundId.');
         }
         for (const entry of assetIdParser.extractRobloxAssetEntries(assetInput.value)) {
-            if (entry.name) importedAssetNames.set(entry.assetId, entry);
+            if (entry.name || entry.playbackSpeed !== undefined || entry.collectionName) importedAssetNames.set(entry.assetId, entry);
         }
         for (const entry of importedEntries) {
-            if (entry.name) importedAssetNames.set(entry.assetId, entry);
+            if (entry.name || entry.playbackSpeed !== undefined || entry.collectionName) importedAssetNames.set(entry.assetId, entry);
         }
         const combined = [...new Set([...parseList(assetInput.value), ...importedIds])];
         if (combined.length > MAX_ASSET_IDS) {
@@ -1973,6 +1981,9 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const assetsToPublish = [];
         for (const [assetId, file] of filesById) {
             const metadata = metadataById.get(assetId);
+            const requested = customNamesById.get(assetId);
+            const filenameStem = file.filename.replace(/\.[^.]+$/, '');
+            const filenameMetadata = assetIdParser.splitPlaybackSpeedFromName(filenameStem);
             if (!metadata) {
                 updateLogQueueAsset(assetId, { status: 'skipped', message: 'Roblox metadata is unavailable; the file was not published.' });
                 logEvent(`Auto-publish skipped for original asset ${assetId}: Roblox metadata is unavailable.`, 'error');
@@ -1986,8 +1997,15 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             assetsToPublish.push({
                 originalAssetId: assetId,
                 originalName: metadata.name || '',
-                publishName: customNamesById.get(assetId)?.publishName || '',
-                playbackSpeed: customNamesById.get(assetId)?.playbackSpeed,
+                publishName: requested?.publishName || filenameMetadata.publishName || '',
+                playbackSpeed: requested?.playbackSpeed ?? filenameMetadata.playbackSpeed,
+                collectionName: requested?.collectionName || '',
+                collectionImageId: requested?.collectionImageId || '',
+                collectionTrackImageId: requested?.collectionTrackImageId || '',
+                collectionTrackName: requested?.collectionTrackName || '',
+                collectionTrackKey: requested?.collectionTrackKey || '',
+                collectionPartIndex: requested?.collectionPartIndex,
+                collectionPartCount: requested?.collectionPartCount,
                 description: metadata.description || '',
                 assetTypeId: metadata.assetTypeId,
                 filename: file.filename,
@@ -2209,7 +2227,12 @@ form.addEventListener('submit', async (event) => {
                         operationController,
                         savedAssetIds,
                         onFile: async (file) => {
-                            const filename = filenameForAsset(file.assetId, file.filename, namesById);
+                            const filename = filenameForAsset(
+                                file.assetId,
+                                file.filename,
+                                namesById,
+                                inspectedAssets.find((asset) => asset.assetId === file.assetId)?.metadata?.name || '',
+                            );
                             status.textContent = `Saving file: ${filename}…`;
                             const savedFile = await saveBlob(file.blob, filename, file.assetId);
                             savedAssetIds.add(file.assetId);
@@ -2350,7 +2373,12 @@ form.addEventListener('submit', async (event) => {
         const blob = await readResponseBlob(response, contentLength);
         meter.classList.remove('indeterminate');
         meterFill.style.width = '100%';
-        const filename = filenameForAsset(assetIds[0], filenameFromDisposition(response.headers.get('content-disposition')), namesById);
+        const filename = filenameForAsset(
+            assetIds[0],
+            filenameFromDisposition(response.headers.get('content-disposition')),
+            namesById,
+            inspectedAssets[0]?.metadata?.name || '',
+        );
         const savedFile = await saveBlob(blob, filename, assetIds[0]);
         downloadedAssets.push({
             assetId: assetIds[0],

@@ -41,6 +41,25 @@ function validateAsset(asset) {
             seenTags.add(normalized);
             return true;
         });
+    const collectionPartIndex = asset.collectionPartIndex;
+    const collectionPartCount = asset.collectionPartCount;
+    const collectionImageId = asset.collectionImageId || '';
+    const collectionTrackImageId = asset.collectionTrackImageId || '';
+    if ((collectionPartIndex !== undefined
+            && (!Number.isSafeInteger(collectionPartIndex) || collectionPartIndex < 1 || collectionPartIndex > 1000))
+        || (collectionPartCount !== undefined
+            && (!Number.isSafeInteger(collectionPartCount) || collectionPartCount < 1 || collectionPartCount > 1000))
+        || (collectionPartIndex !== undefined && collectionPartCount !== undefined
+            && collectionPartIndex > collectionPartCount)) {
+        throw new Error('The collection part information is invalid.');
+    }
+    if (collectionImageId && (typeof collectionImageId !== 'string' || !/^\d{1,20}$/.test(collectionImageId))) {
+        throw new Error('The collection image ID is invalid.');
+    }
+    if (collectionTrackImageId
+        && (typeof collectionTrackImageId !== 'string' || !/^\d{1,20}$/.test(collectionTrackImageId))) {
+        throw new Error('The collection track image ID is invalid.');
+    }
     return {
         assetId: asset.assetId,
         name: cleanText(asset.name, 'Asset name', 100, { required: true }),
@@ -51,6 +70,13 @@ function validateAsset(asset) {
         originalAssetId: /^\d{1,20}$/.test(asset.originalAssetId || '') ? asset.originalAssetId : '',
         originalName: cleanText(asset.originalName || '', 'Original asset name', 100),
         playbackSpeed: asset.playbackSpeed,
+        collectionName: cleanText(asset.collectionName || '', 'Collection name', 80),
+        collectionImageId,
+        collectionTrackImageId,
+        collectionTrackName: cleanText(asset.collectionTrackName || '', 'Collection track name', 100),
+        collectionTrackKey: cleanText(asset.collectionTrackKey || '', 'Collection track key', 120),
+        collectionPartIndex,
+        collectionPartCount,
         folder,
         tags,
         createdAt: asset.createdAt,

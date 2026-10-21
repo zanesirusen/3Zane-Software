@@ -214,6 +214,9 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
     const published = results.filter((result) => !result.error && !result.skipped && !result.pending && result.assetId);
     if (published.length) {
         try {
+            const requestedAssetsById = new Map(request.assets
+                .filter((asset) => asset && typeof asset.originalAssetId === 'string')
+                .map((asset) => [asset.originalAssetId, asset]));
             await recordPublishedAssets(getPublishedAssetLibraryPath(), published.map((result) => ({
                 ...suggestPublishedOrganization(result.assetType, result.publishedName, result.playbackSpeed),
                 assetId: result.assetId,
@@ -225,6 +228,14 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
                 originalAssetId: result.originalAssetId,
                 originalName: result.originalName,
                 playbackSpeed: result.playbackSpeed,
+                collectionName: requestedAssetsById.get(result.originalAssetId)?.collectionName || '',
+                collectionImageId: requestedAssetsById.get(result.originalAssetId)?.collectionImageId || '',
+                collectionTrackImageId: requestedAssetsById.get(result.originalAssetId)?.collectionTrackImageId || '',
+                collectionTrackName: requestedAssetsById.get(result.originalAssetId)?.collectionTrackName
+                    || result.publishedName,
+                collectionTrackKey: requestedAssetsById.get(result.originalAssetId)?.collectionTrackKey || '',
+                collectionPartIndex: requestedAssetsById.get(result.originalAssetId)?.collectionPartIndex,
+                collectionPartCount: requestedAssetsById.get(result.originalAssetId)?.collectionPartCount,
                 createdAt: new Date().toISOString(),
                 operationId: result.operationId,
                 moderationState: result.moderationState || '',

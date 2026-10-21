@@ -2,7 +2,12 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { extractRobloxAssetEntries, extractRobloxAssetIds } = require('../public/asset-id-import.js');
+const {
+    appendPlaybackSpeedSuffix,
+    extractRobloxAssetEntries,
+    extractRobloxAssetIds,
+    splitPlaybackSpeedFromName,
+} = require('../public/asset-id-import.js');
 
 test('reads asset IDs from plain text and asset URLs', () => {
     assert.deepEqual(extractRobloxAssetIds('123456\nrbxassetid://789012'), ['123456', '789012']);
@@ -168,6 +173,124 @@ test('imports named Luau rows with an optional third-column status value', () =>
         '108974657956144',
         '96570701665653',
     ]);
+});
+
+test('imports playlist collections, follows only SoundIds, and applies track metadata to every part', () => {
+    const playlist = `
+        local M = {}
+        M.Collections = {
+            {
+                name = "Playlist 1",
+                image = "rbxassetid://105553763321064", -- playlist cover
+                tracks = {
+                    {
+                        SongName = "Epic 20 Minute Mix",
+                        SoundIds = {
+                            "rbxassetid://111111111111", -- Part 1
+                            "rbxassetid://222222222222", -- Part 2
+                        },
+                        ImageId = "rbxassetid://105553763321064",
+                        PlaybackSpeed = 0.47,
+                    },
+                }
+            },
+            {
+                name = "Playlist 3",
+                image = "rbxassetid://105553763321064",
+                tracks = {
+                    {
+                        SongName = "FUNK PRISCURO",
+                        SoundId = "rbxassetid://86226885334711",
+                        ImageId = "rbxassetid://105553763321064",
+                        PlaybackSpeed = 1.0,
+                    },
+                    {
+                        SoundId = "rbxassetid://98051458579547",
+                        ImageId = "rbxassetid://105553763321064",
+                        PlaybackSpeed = 0.8,
+                    },
+                }
+            },
+        }
+        return M
+    `;
+
+    assert.deepEqual(extractRobloxAssetIds(playlist), [
+        '111111111111',
+        '222222222222',
+        '86226885334711',
+        '98051458579547',
+    ]);
+    assert.deepEqual(extractRobloxAssetEntries(playlist), [
+        {
+            assetId: '111111111111',
+            name: 'Epic 20 Minute Mix [PlaybackSpeed 0.47] Part 1',
+            publishName: 'Epic 20 Minute Mix',
+            playbackSpeed: 0.47,
+            collectionName: 'Playlist 1',
+            collectionImageId: '105553763321064',
+            collectionTrackImageId: '105553763321064',
+            collectionTrackName: 'Epic 20 Minute Mix',
+            collectionTrackKey: '1:1',
+            collectionPartIndex: 1,
+            collectionPartCount: 2,
+        },
+        {
+            assetId: '222222222222',
+            name: 'Epic 20 Minute Mix [PlaybackSpeed 0.47] Part 2',
+            publishName: 'Epic 20 Minute Mix',
+            playbackSpeed: 0.47,
+            collectionName: 'Playlist 1',
+            collectionImageId: '105553763321064',
+            collectionTrackImageId: '105553763321064',
+            collectionTrackName: 'Epic 20 Minute Mix',
+            collectionTrackKey: '1:1',
+            collectionPartIndex: 2,
+            collectionPartCount: 2,
+        },
+        {
+            assetId: '86226885334711',
+            name: 'FUNK PRISCURO [PlaybackSpeed 1.0]',
+            publishName: 'FUNK PRISCURO',
+            playbackSpeed: 1,
+            collectionName: 'Playlist 3',
+            collectionImageId: '105553763321064',
+            collectionTrackImageId: '105553763321064',
+            collectionTrackName: 'FUNK PRISCURO',
+            collectionTrackKey: '2:1',
+            collectionPartIndex: 1,
+            collectionPartCount: 1,
+        },
+        {
+            assetId: '98051458579547',
+            name: undefined,
+            publishName: undefined,
+            playbackSpeed: 0.8,
+            collectionName: 'Playlist 3',
+            collectionImageId: '105553763321064',
+            collectionTrackImageId: '105553763321064',
+            collectionTrackName: '',
+            collectionTrackKey: '2:2',
+            collectionPartIndex: 1,
+            collectionPartCount: 1,
+        },
+    ]);
+});
+
+test('uses PlaybackSpeed filename suffixes for download and strips them for publishing', () => {
+    assert.equal(appendPlaybackSpeedSuffix('Original Roblox title.ogg', 0.47), 'Original Roblox title [PlaybackSpeed 0.47].ogg');
+    assert.equal(appendPlaybackSpeedSuffix('FUNK PRISCURO.ogg', 1), 'FUNK PRISCURO [PlaybackSpeed 1.0].ogg');
+    assert.equal(appendPlaybackSpeedSuffix('Track [PlaybackSpeed 0.47].ogg', 0.47), 'Track [PlaybackSpeed 0.47].ogg');
+    assert.deepEqual(splitPlaybackSpeedFromName('FUNK PRISCURO [PlaybackSpeed 1.0] Part 2'), {
+        publishName: 'FUNK PRISCURO',
+        playbackSpeed: 1,
+    });
+});
+
+test('preserves long numeric sound IDs in Luau collections without rounding', () => {
+    const source = 'local M = {}; M.Collections = {{ name = "Large IDs", tracks = {{ SoundId = 12345678901234567890, PlaybackSpeed = 1.0 }} }}';
+    assert.deepEqual(extractRobloxAssetIds(source), ['12345678901234567890']);
+    assert.equal(extractRobloxAssetEntries(source)[0].playbackSpeed, 1);
 });
 
 test('preserves names from JSON asset records and handles escaped quotes', () => {

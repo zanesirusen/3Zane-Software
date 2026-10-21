@@ -54,6 +54,31 @@ test('records confirmed publishes, preserves organization, and sorts newest firs
     assert.deepEqual(assets[1].tags, ['drink', 'coffee']);
 });
 
+test('preserves playlist collection metadata for the Collections export preset', async (t) => {
+    const filePath = await createLibrary(t);
+    await recordPublishedAssets(filePath, [publishedAsset('7501', {
+        assetType: 'Audio',
+        playbackSpeed: 0.47,
+        collectionName: 'Playlist 1',
+        collectionImageId: '105553763321064',
+        collectionTrackImageId: '105553763321064',
+        collectionTrackName: 'Epic 20 Minute Mix',
+        collectionTrackKey: '1:1',
+        collectionPartIndex: 2,
+        collectionPartCount: 5,
+    })]);
+
+    const [asset] = await listPublishedAssets(filePath);
+    assert.equal(asset.collectionName, 'Playlist 1');
+    assert.equal(asset.collectionImageId, '105553763321064');
+    assert.equal(asset.collectionTrackImageId, '105553763321064');
+    assert.equal(asset.collectionTrackName, 'Epic 20 Minute Mix');
+    assert.equal(asset.collectionTrackKey, '1:1');
+    assert.equal(asset.collectionPartIndex, 2);
+    assert.equal(asset.collectionPartCount, 5);
+    assert.equal(asset.playbackSpeed, 0.47);
+});
+
 test('serializes concurrent writes and removes only selected local records', async (t) => {
     const filePath = await createLibrary(t);
     await Promise.all([
@@ -84,6 +109,8 @@ test('rejects invalid records and library organization updates', async (t) => {
     const filePath = await createLibrary(t);
     await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('bad')]), /asset ID is invalid/i);
     await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('902', { playbackSpeed: '0.4' })]), /playback speed is invalid/i);
+    await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('903', { collectionImageId: 'invalid' })]), /collection image ID is invalid/i);
+    await assert.rejects(recordPublishedAssets(filePath, [publishedAsset('904', { collectionPartIndex: 3, collectionPartCount: 2 })]), /collection part information is invalid/i);
     await recordPublishedAssets(filePath, [publishedAsset('901')]);
     await assert.rejects(updatePublishedAsset(filePath, '901', { folder: 'x'.repeat(81), tags: [] }), /folder is invalid/i);
     await assert.rejects(updatePublishedAsset(filePath, '901', { folder: '', tags: ['x'.repeat(41)] }), /tag is invalid/i);

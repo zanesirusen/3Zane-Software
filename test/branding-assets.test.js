@@ -38,11 +38,11 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.doesNotMatch(appHtml, /Bisa untuk banyak asset; pisahkan beberapa Place ID dengan koma/);
     assert.doesNotMatch(appHtml, /Files will be saved to your browser's configured Downloads folder/);
     assert.match(appHtml, /placeholder="Paste asset IDs, links, or Lua\/Luau text here"/);
-    assert.match(appHtml, /For names ending in Speed 040, the downloaded file keeps that suffix/);
+    assert.match(appHtml, /Luau M\.Collections playlists read SoundId\/SoundIds only/);
     assert.match(assetIdImport, /extractRobloxAssetEntries/);
     assert.match(assetIdImport, /splitPlaybackSpeedFromName/);
     assert.match(appScript, /filenameForAsset/);
-    assert.match(appScript, /publishName: customNamesById\.get\(assetId\)/);
+    assert.match(appScript, /publishName: requested\?\.publishName/);
     assert.match(appScript, /asset\.playbackSpeed/);
     assert.match(appHtml, /playbackSpeed is a number or nil/);
     assert.doesNotMatch(appHtml, /asset-preview|Review imported assets|Check metadata &amp; continue/);
@@ -65,6 +65,9 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(electronPreload, /onPublishAssetProgress: \(callback\)/);
     assert.match(electronMain, /onResult: \(result\) => \{[\s\S]*send\('publish-asset-progress', result\)/);
     assert.match(appHtml, /id="library-export-preset-button"/);
+    assert.match(appHtml, /option value="collections">Full Collections module/);
+    assert.match(appHtml, /rebuilds the original playlist format with the new published SoundIds/);
+    assert.match(appHtml, /No file is saved automatically/);
     assert.doesNotMatch(appScript, /BATCH_HISTORY_KEY|function retryFailedBatch|saveBatchHistory/);
     assert.match(appScript, /async function inspectAssetMetadata\(assetIds, signal\)/);
     assert.match(appScript, /inspectedAssets = await inspectAssetMetadata\(assetIds, operationController\.signal\)/);
@@ -173,6 +176,10 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(releaseWorkflow, /repository: zanesirusen\/3Zane-Asset-Downloader-Release/);
     assert.match(releaseWorkflow, /permissions:\s+contents: read/);
     assert.match(releaseWorkflow, /dist-desktop\/latest\.yml/);
+    assert.match(releaseWorkflow, /dist-desktop\/3Zane Asset Downloader\.exe/);
+    assert.match(releaseWorkflow, /dist-desktop\/3Zane-Asset-Downloader-Setup\.exe\.blockmap/);
+    assert.match(releaseWorkflow, /Remove unneeded release assets/);
+    assert.doesNotMatch(releaseWorkflow, /Create shareable ZIP|Downloader\.zip|dist-desktop\/\*\.blockmap/);
     assert.doesNotMatch(appScript, /Cookie account: .*Found .*group\(s\).*Open Cloud key's permissions are separate/);
     assert.match(appScript, /publishDownloadedAssetsAfterDownload/);
     assert.match(appScript, /Auto-publish skipped for \$\{originalLabel\}/);

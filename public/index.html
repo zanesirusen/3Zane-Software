@@ -547,7 +547,7 @@
                     <h2 id="form-heading">Prepare a download</h2>
                 </div>
                 <form id="download-form">
-                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines. For names ending in Speed 040, the downloaded file keeps that suffix; the published asset name omits it and exports include PlaybackSpeed = 0.4.</span></label>
+                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs; separate with commas or new lines. Luau M.Collections playlists read SoundId/SoundIds only (ImageId is ignored) and retain SongName, playlist images, and PlaybackSpeed. Download names include [PlaybackSpeed 0.47]; publishing removes that suffix and exports keep PlaybackSpeed.</span></label>
                     <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
                     <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 IDs</span>
                     <input id="asset-file-input" class="asset-file-input" type="file" accept="*/*" multiple>
@@ -640,9 +640,11 @@
                         <option value="dances">Dances table</option>
                         <option value="sounds">Sounds with PlaybackSpeed</option>
                         <option value="keyed">Name-to-ID table</option>
+                        <option value="collections">Full Collections module (imported playlists / PlaybackSpeed assets)</option>
                     </select>
                     <button id="library-export-preset-button" type="button" class="button-secondary">Export preset</button>
                 </div>
+                <p class="field-note">For imported M.Collections playlists, use Full Collections module here after auto-publishing. It rebuilds the original playlist format with the new published SoundIds; unsuccessful publishes are left out. No file is saved automatically.</p>
                 <p class="library-status">Published assets are organized automatically by type; Audio speed tags are added when detected. You can edit folders and tags below.</p>
                 <label for="library-template">Custom template <span class="field-note">Placeholders: {id}, {uri}, {name}, {type}, {originalId}, {playbackSpeed}. Text values are escaped as Lua strings; playbackSpeed is a number or nil.</span></label>
                 <textarea id="library-template" class="library-template" spellcheck="false">["{name}"] = {uri},</textarea>

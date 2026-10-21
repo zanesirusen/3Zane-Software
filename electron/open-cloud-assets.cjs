@@ -257,7 +257,10 @@ function assetTypeForDownloadedFile(filename, assetTypeId) {
 function displayNameForDownloadedAsset(filename, originalAssetId) {
     const extensionIndex = filename.lastIndexOf('.');
     const filenameStem = (extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename).trim();
-    const name = filenameStem || originalAssetId;
+    const name = (filenameStem || originalAssetId)
+        .replace(/\s+\[PlaybackSpeed\s+\d+(?:\.\d+)?\](?:\s+Part\s+\d+)?\s*$/i, '')
+        .replace(/\s+Speed\s+\d{3}(?:\s+Part\s+\d+)?\s*$/i, '')
+        .trim() || originalAssetId;
     const characters = Array.from(name);
     if (characters.length <= 50) return name;
 

@@ -139,6 +139,9 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
 
     test('uses a clean filename as the publish name and truncates long names at word boundaries', () => {
         assert.equal(displayNameForDownloadedAsset('JOYCE - CUSTOM MIX (Hardstyle).ogg', '12345'), 'JOYCE - CUSTOM MIX (Hardstyle)');
+        assert.equal(displayNameForDownloadedAsset('FUNK PRISCURO [PlaybackSpeed 1.0].ogg', '12345'), 'FUNK PRISCURO');
+        assert.equal(displayNameForDownloadedAsset('Gunz - Lawan Arus Speed 040.ogg', '12345'), 'Gunz - Lawan Arus');
+        assert.equal(displayNameForDownloadedAsset('Track [PlaybackSpeed 0.47] Part 2.ogg', '12345'), 'Track');
         assert.equal(displayNameForDownloadedAsset('12345.ogg', '12345'), '12345');
         assert.equal(displayNameForDownloadedAsset(`${'word '.repeat(12)}tail.mp3`, '12345'), 'word word word word word word word word word…');
         assert.equal(displayNameForDownloadedAsset(`${'a'.repeat(55)}.ogg`, '12345'), `${'a'.repeat(49)}…`);
