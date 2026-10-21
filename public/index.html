@@ -140,29 +140,27 @@
         .account-grid .wide { grid-column: 1 / -1; }
         .account-status { min-height: 1.5em; margin: 10px 0 0; color: #aebed0; font-size: .78rem; overflow-wrap: anywhere; }
         .account-status[data-state="error"] { color: #efaaaa; }
-        .account-status[data-state="success"] { color: #9ed6ac; }
         .creator-detection { margin-top: 12px !important; }
         .creator-detection-status { min-height: 1.5em; margin: 8px 0 0 !important; color: #aebed0 !important; font-size: .74rem !important; overflow-wrap: anywhere; }
-        .creator-permission-note { margin-top: 8px !important; color: #c8d3e1 !important; font-size: .72rem !important; }
         .credential-note { margin-top: 8px !important; font-size: .72rem !important; }
         .settings-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-        .publish-file-picker { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 96px; margin-top: 7px; padding: 15px; border: 1px dashed rgba(112,157,210,.34); border-radius: 12px; background: radial-gradient(ellipse at 10% 0%, rgba(45,95,153,.16), transparent 60%), rgba(4,10,18,.6); transition: border-color .18s, background .18s, box-shadow .18s; }
-        .publish-file-picker:hover, .publish-file-picker:focus-within, .publish-file-picker[data-dragging="true"] { border-color: rgba(113,177,245,.72); background-color: rgba(21,46,76,.36); box-shadow: 0 0 0 3px rgba(50,103,166,.12); }
-        .publish-file-copy { display: grid; min-width: 0; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 11px; }
-        .publish-file-icon { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid rgba(100,159,225,.22); border-radius: 10px; background: rgba(44,94,151,.16); color: #a9c9ed; font-size: 1.05rem; }
-        .publish-file-text { min-width: 0; }
-        .publish-file-title { display: block; overflow: hidden; color: #e1eaf5; font-size: .8rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-        .publish-file-hint, .publish-file-name { display: block; overflow: hidden; color: var(--muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
-        .publish-file-name { margin-top: 3px; color: #b9d8fa; }
-        .publish-file-actions { display: flex; align-items: center; gap: 7px; }
-        .publish-file-actions button { min-height: 34px; padding: 0 11px; font-size: .72rem; }
-        .publish-file-clear { width: 32px; min-width: 32px; padding: 0 !important; color: #b6c5d7 !important; }
-        .publish-file-input { display: none; }
-        .publish-file-error { min-height: 1.4em; margin: 5px 0 0 !important; color: #efaaaa !important; font-size: .7rem !important; }
-        .publish-file-error:empty { display: none; }
+        .roblox-profile-card { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 16px; margin: 16px 0 20px; padding: 18px; border: 1px solid rgba(102,145,198,.2); border-radius: 13px; background: linear-gradient(115deg, rgba(25,43,68,.96), rgba(15,28,47,.98)); }
+        .roblox-profile-avatar-wrap { display: grid; width: 72px; height: 72px; place-items: center; overflow: hidden; border: 1px solid rgba(155,188,226,.27); border-radius: 50%; background: linear-gradient(145deg, #35465f, #1a2639); color: #d9e9fb; font-size: 1.5rem; font-weight: 750; }
+        .roblox-profile-avatar { width: 100%; height: 100%; object-fit: cover; }
+        .roblox-profile-avatar[hidden] { display: none; }
+        .roblox-profile-meta { display: grid; min-width: 0; gap: 3px; }
+        .roblox-profile-label { color: #899bb3; font-size: .62rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+        .roblox-profile-name { overflow: hidden; color: #edf5ff; font-size: 1rem; font-weight: 760; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+        .roblox-profile-username, .roblox-profile-id { color: #9aabc1; font-size: .76rem; overflow-wrap: anywhere; }
+        .credential-statuses { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 8px; }
+        .credential-status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid rgba(135,157,188,.16); border-radius: 999px; background: rgba(4,10,18,.42); color: #9aabc1; font-size: .66rem; }
+        .credential-status-pill::before { width: 7px; height: 7px; border-radius: 50%; background: #69788c; content: ""; }
+        .credential-status-pill[data-state="ready"] { color: #a9d9b5; }
+        .credential-status-pill[data-state="ready"]::before { background: #60bf7c; box-shadow: 0 0 8px rgba(96,191,124,.45); }
+        .creator-settings { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(135,157,188,.14); }
+        .creator-settings h3 { margin: 0 0 10px; color: #e1eaf5; font-size: .86rem; }
         .access-state { display: flex; align-items: center; gap: 10px; margin: 16px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.03); }
         .desktop-only-note { padding: 12px; border: 1px solid rgba(216,175,102,.24); border-radius: 10px; background: rgba(120,81,20,.1); color: #d6c295 !important; }
-        .publish-result { overflow-wrap: anywhere; }
         .app-view > footer { margin: 16px 2px 0; }
         .desktop-app .app-sidebar { min-height: calc(100vh - 28px); }
         .desktop-app .app-shell { gap: 14px; }
@@ -448,8 +446,8 @@
                 <button type="button" class="button-secondary" data-view-link="direct-id">Open downloader</button>
             </article>
             <article class="dashboard-card">
-                <h2>Publish assets</h2>
-                <p>Upload a local file to a Roblox user or group using your own Open Cloud permissions.</p>
+                <h2>Automatic republishing</h2>
+                <p>Republish downloaded assets to your Roblox user or a selected group.</p>
                 <button type="button" class="button-secondary" data-view-link="accounts">Open Accounts</button>
             </article>
             <article class="dashboard-card">
@@ -554,85 +552,65 @@
         <header>
             <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Roblox</div>
             <h1 id="accounts-heading"><span class="title-shine">Accounts</span></h1>
-            <p class="intro">Connect your own Roblox session for downloads and Open Cloud key for authorized asset publishing.</p>
+            <p class="intro">Connect your Roblox cookie and Open Cloud API key, view your profile, and choose where downloaded assets are republished.</p>
         </header>
         <div class="account-grid">
             <section class="account-card" aria-labelledby="credentials-heading">
                 <h2 id="credentials-heading">Account credentials</h2>
-                <p>Credentials are kept on this device. Desktop mode encrypts them with Windows secure storage.</p>
+                <p>Credentials stay on this device. The desktop app encrypts them with Windows secure storage.</p>
                 <form id="account-form">
                     <label for="roblox-cookie">.ROBLOSECURITY cookie</label>
                     <input id="roblox-cookie" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your own Roblox session cookie">
-                    <p class="credential-note">Used only for downloads you request. Never paste a cookie that belongs to another person.</p>
+                    <p class="credential-note">Used for downloads and to detect your Roblox profile and groups. Only use your own cookie.</p>
                     <label for="open-cloud-key">Roblox Open Cloud API key</label>
                     <input id="open-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your scoped Open Cloud key">
-                    <p class="credential-note">The API key is separate from the cookie account. Its permissions are enforced by Roblox during publish; the key is not shown again after saving.</p>
+                    <p class="credential-note">Used to republish downloaded assets. Roblox checks its permissions when each asset is published.</p>
                     <div class="actions">
                         <button id="save-credentials" type="submit">Save credentials</button>
                         <button id="clear-credentials" type="button" class="button-secondary">Remove saved credentials</button>
                     </div>
                 </form>
-                <button id="detect-creators" type="button" class="button-secondary creator-detection">Detect my Roblox account and groups</button>
-                <p id="creator-detection-status" class="creator-detection-status" role="status" aria-live="polite">Save your own Roblox cookie, then detect the account and its groups.</p>
                 <p id="account-status" class="account-status" role="status" aria-live="polite"></p>
             </section>
-            <section class="account-card" aria-labelledby="publish-heading">
-                <h2 id="publish-heading">Publish a local asset</h2>
-                <p>Creator choices are loaded from your Roblox cookie. Roblox separately checks whether your Open Cloud API key can publish to the selected creator. This creates a new asset; it does not transfer ownership of an existing asset.</p>
-                <form id="publish-form">
-                    <label for="publish-file">Asset file <span class="field-note">Maximum 20 MB per Roblox API limits</span></label>
-                    <input id="publish-file" class="publish-file-input" type="file" aria-describedby="publish-file-hint publish-file-error">
-                    <div id="publish-file-picker" class="publish-file-picker">
-                        <div class="publish-file-copy">
-                            <span class="publish-file-icon" aria-hidden="true">↑</span>
-                            <span class="publish-file-text">
-                                <span id="publish-file-title" class="publish-file-title">Choose an asset file</span>
-                                <span id="publish-file-hint" class="publish-file-hint">Drag and drop here or browse · up to 20 MB</span>
-                                <span id="publish-file-name" class="publish-file-name" aria-live="polite">No file selected</span>
-                            </span>
-                        </div>
-                        <div class="publish-file-actions">
-                            <button id="browse-publish-file" type="button" class="button-secondary">Browse files</button>
-                            <button id="clear-publish-file" type="button" class="button-secondary publish-file-clear" aria-label="Remove selected file" title="Remove selected file" hidden>×</button>
-                        </div>
+            <section class="account-card" aria-labelledby="roblox-profile-heading">
+                <h2 id="roblox-profile-heading">Roblox profile</h2>
+                <p>Your profile is detected from the saved Roblox cookie.</p>
+                <div class="roblox-profile-card" aria-live="polite">
+                    <div class="roblox-profile-avatar-wrap">
+                        <span id="roblox-profile-initial" aria-hidden="true">?</span>
+                        <img id="roblox-profile-avatar" class="roblox-profile-avatar" alt="Roblox profile avatar" hidden>
                     </div>
-                    <p id="publish-file-error" class="publish-file-error" role="status" aria-live="polite"></p>
+                    <div class="roblox-profile-meta">
+                        <span class="roblox-profile-label">Cookie account</span>
+                        <strong id="roblox-profile-name" class="roblox-profile-name">Not connected</strong>
+                        <span id="roblox-profile-username" class="roblox-profile-username">Add your Roblox cookie</span>
+                        <span class="roblox-profile-id">User ID: <strong id="roblox-profile-id">—</strong></span>
+                    </div>
+                    <div class="credential-statuses" aria-label="Credential status">
+                        <span id="roblox-cookie-state" class="credential-status-pill">Cookie not connected</span>
+                        <span id="open-cloud-key-state" class="credential-status-pill">Open Cloud key not set</span>
+                    </div>
+                </div>
+                <button id="detect-creators" type="button" class="button-secondary creator-detection">Refresh Roblox profile and groups</button>
+                <p id="creator-detection-status" class="creator-detection-status" role="status" aria-live="polite">Save your cookie to detect your profile and groups.</p>
+                <div class="creator-settings">
+                    <h3>Republish downloaded assets to</h3>
                     <div class="settings-row">
                         <div>
-                            <label for="publish-asset-type">Asset type</label>
-                            <select id="publish-asset-type" required>
-                                <option value="Audio">Audio</option>
-                                <option value="Animation">Animation</option>
-                                <option value="Decal">Decal</option>
-                                <option value="Image">Image</option>
-                                <option value="Mesh">Mesh</option>
-                                <option value="Model">Model</option>
-                                <option value="Video">Video</option>
-                            </select>
-                        </div>
-                        <div>
                             <label for="publish-creator-type">Publish for</label>
-                            <select id="publish-creator-type" required>
+                            <select id="publish-creator-type">
                                 <option value="user">My user</option>
                                 <option value="group">Group</option>
                             </select>
                         </div>
+                        <div>
+                            <label for="publish-creator-id">Creator account</label>
+                            <select id="publish-creator-id" disabled>
+                                <option value="">Detect your Roblox account first</option>
+                            </select>
+                        </div>
                     </div>
-                    <label for="publish-creator-id">Creator account</label>
-                    <select id="publish-creator-id" required disabled>
-                        <option value="">Detect your Roblox account first</option>
-                    </select>
-                    <label for="publish-display-name">Asset name</label>
-                    <input id="publish-display-name" maxlength="100" required placeholder="Name shown in Creator Dashboard">
-                    <label for="publish-description">Description <span class="field-optional">(Optional)</span></label>
-                    <textarea id="publish-description" maxlength="1000" rows="3" placeholder="Describe the asset"></textarea>
-                    <div class="actions">
-                        <button id="publish-submit" type="submit">Publish to Roblox</button>
-                    </div>
-                </form>
-                <p id="publish-status" class="account-status publish-result" role="status" aria-live="polite"></p>
-                <p class="creator-permission-note">Group choices show memberships from your saved Roblox cookie; Roblox does not expose each role's asset-publish permission or the saved API key's group access here. The API key must have Assets Create permission and access to the selected creator. Roblox confirms access when you publish.</p>
-                <p class="credential-note">Roblox validates file type, moderation, monthly limits, API key scopes, and creator permissions. Review Roblox's asset rules before publishing.</p>
+                </div>
             </section>
             <p class="desktop-only-note wide" id="desktop-credential-note">Secure credential storage and Open Cloud publishing are available only in the desktop app. Browser mode does not save credentials.</p>
         </div>

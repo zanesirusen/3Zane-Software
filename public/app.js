@@ -32,20 +32,17 @@ const robloxCookieInput = document.querySelector('#roblox-cookie');
 const openCloudKeyInput = document.querySelector('#open-cloud-key');
 const accountStatus = document.querySelector('#account-status');
 const clearCredentialsButton = document.querySelector('#clear-credentials');
-const publishForm = document.querySelector('#publish-form');
-const publishSubmit = document.querySelector('#publish-submit');
-const publishStatus = document.querySelector('#publish-status');
-const publishFileInput = document.querySelector('#publish-file');
-const publishFilePicker = document.querySelector('#publish-file-picker');
-const publishFileName = document.querySelector('#publish-file-name');
-const publishFileTitle = document.querySelector('#publish-file-title');
-const publishFileError = document.querySelector('#publish-file-error');
-const browsePublishFile = document.querySelector('#browse-publish-file');
-const clearPublishFile = document.querySelector('#clear-publish-file');
 const creatorTypeInput = document.querySelector('#publish-creator-type');
 const creatorIdInput = document.querySelector('#publish-creator-id');
 const detectCreatorsButton = document.querySelector('#detect-creators');
 const creatorDetectionStatus = document.querySelector('#creator-detection-status');
+const robloxProfileName = document.querySelector('#roblox-profile-name');
+const robloxProfileUsername = document.querySelector('#roblox-profile-username');
+const robloxProfileId = document.querySelector('#roblox-profile-id');
+const robloxProfileAvatar = document.querySelector('#roblox-profile-avatar');
+const robloxProfileInitial = document.querySelector('#roblox-profile-initial');
+const robloxCookieState = document.querySelector('#roblox-cookie-state');
+const openCloudKeyState = document.querySelector('#open-cloud-key-state');
 const dashboardAccessStatus = document.querySelector('#dashboard-access-status');
 const activeAccountName = document.querySelector('#active-account-name');
 const activeAccountUsername = document.querySelector('#active-account-username');
@@ -57,7 +54,7 @@ const activeAccountModeState = document.querySelector('#active-mode-state');
 const activeAccountStatus = document.querySelector('#active-account-status');
 const desktopBridge = window.zaneDesktop;
 const windowControlButtons = [...document.querySelectorAll('[data-window-control]')];
-const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators', 'saveCredential', 'clearCredential', 'publishAsset'];
+const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators', 'saveCredential', 'clearCredential'];
 const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
 const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function';
@@ -79,7 +76,6 @@ const DOWNLOAD_RESUME_ATTEMPTS = 3;
 const ASSET_RETRY_ROUNDS = 2;
 const LIVE_STATUS_REFRESH_MS = 3_000;
 const LIVE_STATUS_TIMEOUT_MS = 5_000;
-const MAX_PUBLISH_FILE_BYTES = 20_000_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 let turnstileScriptPromise;
@@ -126,24 +122,19 @@ for (const control of windowControlButtons) {
 document.querySelector('#desktop-credential-note').hidden = Boolean(desktopBridge);
 if (!desktopBridge) {
     openCloudKeyInput.disabled = true;
-    publishSubmit.disabled = true;
     detectCreatorsButton.disabled = true;
-    publishSubmit.title = 'Open Cloud publishing is available only in the desktop app.';
     detectCreatorsButton.title = 'Account and group detection is available only in the desktop app.';
 } else if (!desktopCredentialBridgeAvailable) {
     const updateMessage = `This desktop app is out of date and cannot manage credentials. Install the latest version from ${desktopUpdateUrl}.`;
     document.querySelector('#save-credentials').disabled = true;
     clearCredentialsButton.disabled = true;
     detectCreatorsButton.disabled = true;
-    publishSubmit.disabled = true;
     robloxCookieInput.disabled = true;
     openCloudKeyInput.disabled = true;
     accountStatus.textContent = updateMessage;
     accountStatus.dataset.state = 'error';
     creatorDetectionStatus.textContent = updateMessage;
     creatorDetectionStatus.dataset.state = 'error';
-    publishStatus.textContent = updateMessage;
-    publishStatus.dataset.state = 'error';
 }
 dashboardAccessStatus.textContent = accessToken ? 'Dashboard session is unlocked.' : 'Dashboard session is locked.';
 
@@ -324,66 +315,6 @@ function selectView(selectedView) {
     if (selectedView === 'live-status') void refreshLiveStatus();
 }
 
-function formatFileSize(bytes) {
-    if (bytes < 1000) return `${bytes} B`;
-    if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} KB`;
-    return `${(Math.ceil(bytes / 100_000) / 10).toFixed(1)} MB`;
-}
-
-function updatePublishFile(file) {
-    publishFileError.textContent = '';
-    publishFileError.dataset.state = '';
-    if (!file) {
-        publishFileName.textContent = 'No file selected';
-        publishFileTitle.textContent = 'Choose an asset file';
-        clearPublishFile.hidden = true;
-        publishFilePicker.dataset.selected = 'false';
-        return;
-    }
-    if (file.size > MAX_PUBLISH_FILE_BYTES) {
-        publishFileInput.value = '';
-        publishFileName.textContent = 'No file selected';
-        publishFileTitle.textContent = 'Choose an asset file';
-        clearPublishFile.hidden = true;
-        publishFilePicker.dataset.selected = 'false';
-        publishFileError.textContent = `${file.name} is ${formatFileSize(file.size)}. The maximum file size is 20 MB.`;
-        publishFileError.dataset.state = 'error';
-        return;
-    }
-    publishFileName.textContent = `${file.name} · ${formatFileSize(file.size)}`;
-    publishFileTitle.textContent = 'File ready to publish';
-    clearPublishFile.hidden = false;
-    publishFilePicker.dataset.selected = 'true';
-}
-
-publishFileInput.addEventListener('change', () => updatePublishFile(publishFileInput.files[0]));
-browsePublishFile.addEventListener('click', () => publishFileInput.click());
-clearPublishFile.addEventListener('click', () => {
-    publishFileInput.value = '';
-    updatePublishFile(null);
-});
-
-for (const eventName of ['dragenter', 'dragover']) {
-    publishFilePicker.addEventListener(eventName, (event) => {
-        event.preventDefault();
-        publishFilePicker.dataset.dragging = 'true';
-    });
-}
-for (const eventName of ['dragleave', 'drop']) {
-    publishFilePicker.addEventListener(eventName, (event) => {
-        event.preventDefault();
-        delete publishFilePicker.dataset.dragging;
-    });
-}
-publishFilePicker.addEventListener('drop', (event) => {
-    const [file] = [...(event.dataTransfer?.files || [])];
-    if (!file) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    publishFileInput.files = transfer.files;
-    updatePublishFile(file);
-});
-
 function renderCreatorOptions() {
     const selectedType = creatorTypeInput.value;
     const previousSelection = creatorIdInput.value;
@@ -415,6 +346,39 @@ function renderCreatorOptions() {
         creatorIdInput.value = previousSelection;
     }
 }
+
+function renderRobloxProfile() {
+    const user = discoveredCreators?.user;
+    robloxProfileName.textContent = user?.displayName || 'Not connected';
+    robloxProfileUsername.textContent = user ? `@${user.name}` : 'Add your Roblox cookie';
+    robloxProfileId.textContent = user?.id || '—';
+    robloxProfileInitial.textContent = user?.displayName?.trim()?.charAt(0)?.toUpperCase() || '?';
+    robloxProfileInitial.hidden = false;
+    robloxProfileAvatar.hidden = true;
+    robloxProfileAvatar.removeAttribute('src');
+    if (user?.avatarUrl) {
+        try {
+            const avatarUrl = new URL(user.avatarUrl);
+            if (avatarUrl.protocol === 'https:' && avatarUrl.hostname.endsWith('.rbxcdn.com')) {
+                robloxProfileAvatar.src = avatarUrl.href;
+                robloxProfileAvatar.hidden = false;
+                robloxProfileInitial.hidden = true;
+            }
+        } catch {
+            robloxProfileAvatar.hidden = true;
+        }
+    }
+    robloxCookieState.textContent = user ? 'Roblox cookie connected' : 'Cookie not connected';
+    robloxCookieState.dataset.state = user ? 'ready' : 'missing';
+    openCloudKeyState.textContent = credentialStatus.hasOpenCloudApiKey ? 'Open Cloud key saved' : 'Open Cloud key not set';
+    openCloudKeyState.dataset.state = credentialStatus.hasOpenCloudApiKey ? 'ready' : 'missing';
+}
+
+robloxProfileAvatar.addEventListener('error', () => {
+    robloxProfileAvatar.hidden = true;
+    robloxProfileInitial.hidden = false;
+});
+renderRobloxProfile();
 
 function renderActiveAccount() {
     const user = discoveredCreators?.user;
@@ -456,6 +420,7 @@ function renderActiveAccount() {
         : credentialStatus.hasRobloxCookie
             ? 'Checking the saved Roblox cookie with Roblox…'
             : 'Connect your Roblox account in Accounts to show your profile and account details.';
+    renderRobloxProfile();
 }
 
 activeAccountAvatar.addEventListener('error', () => {
@@ -482,10 +447,7 @@ async function detectRobloxCreators() {
         creatorDiscoveryLoaded = true;
         creatorDiscoveryError = '';
         renderActiveAccount();
-        creatorDetectionStatus.textContent = `Cookie account: ${discoveredCreators.user.displayName} (@${discoveredCreators.user.name}, ${discoveredCreators.user.id}). Found ${discoveredCreators.groups.length} group(s). The Open Cloud key's permissions are separate and will be checked by Roblox during publishing.`;
-        if (discoveredCreators.user.avatarError) {
-            creatorDetectionStatus.textContent += ` ${discoveredCreators.user.avatarError}`;
-        }
+        creatorDetectionStatus.textContent = `Profile verified · ${discoveredCreators.groups.length} group(s) available.`;
         creatorDetectionStatus.dataset.state = 'success';
         logEvent(`Detected Roblox cookie account ${discoveredCreators.user.name} (${discoveredCreators.user.id}) and ${discoveredCreators.groups.length} group membership(s).`);
     } catch (error) {
@@ -516,7 +478,7 @@ document.querySelector('#lock-dashboard').addEventListener('click', () => {
 
 async function refreshCredentialStatus() {
     if (!desktopBridge) {
-        accountStatus.textContent = 'Browser mode: cookies stay in memory for this tab only. Open Cloud publishing and saved credentials require the desktop app.';
+        accountStatus.textContent = '';
         return;
     }
     if (!desktopCredentialBridgeAvailable) {
@@ -533,10 +495,8 @@ async function refreshCredentialStatus() {
             renderCreatorOptions();
         }
         renderActiveAccount();
-        const cookieStatus = credentials.hasRobloxCookie ? 'Roblox cookie saved securely' : 'Roblox cookie not set';
-        const keyStatus = credentials.hasOpenCloudApiKey ? 'Open Cloud API key saved securely' : 'Open Cloud API key not set';
-        accountStatus.textContent = `${cookieStatus} · ${keyStatus}`;
-        accountStatus.dataset.state = 'success';
+        accountStatus.textContent = '';
+        accountStatus.dataset.state = '';
         if (credentials.hasRobloxCookie && !creatorDiscoveryLoaded) await detectRobloxCreators();
     } catch (error) {
         creatorDiscoveryError = error.message || 'Could not read secure credential status';
@@ -557,6 +517,8 @@ accountForm.addEventListener('submit', async (event) => {
     }
     const cookie = robloxCookieInput.value.trim();
     const apiKey = openCloudKeyInput.value.trim();
+    accountStatus.textContent = '';
+    accountStatus.dataset.state = '';
     if (!cookie && !apiKey) {
         accountStatus.textContent = 'Enter a new cookie or API key to save. Leave a field blank to keep its current value.';
         accountStatus.dataset.state = 'error';
@@ -566,17 +528,18 @@ accountForm.addEventListener('submit', async (event) => {
         if (desktopBridge) {
             if (cookie) await desktopBridge.saveCredential('cookie', cookie);
             if (apiKey) await desktopBridge.saveCredential('apiKey', apiKey);
-            accountStatus.textContent = 'Credentials saved using Windows secure storage.';
             if (cookie) await detectRobloxCreators();
         } else {
             if (apiKey) throw new Error('Open Cloud API keys can only be used by the desktop app.');
             if (cookie) browserRobloxCookie = cookie;
-            accountStatus.textContent = 'Cookie is available only in memory until this browser tab is closed. It was not saved to browser storage.';
         }
         robloxCookieInput.value = '';
         openCloudKeyInput.value = '';
-        accountStatus.dataset.state = 'success';
         if (desktopBridge) await refreshCredentialStatus();
+        else {
+            robloxCookieState.textContent = browserRobloxCookie ? 'Cookie active in this tab' : 'Cookie not connected';
+            robloxCookieState.dataset.state = browserRobloxCookie ? 'ready' : 'missing';
+        }
     } catch (error) {
         accountStatus.textContent = `Could not save credentials: ${error.message || 'unknown error'}.`;
         accountStatus.dataset.state = 'error';
@@ -597,82 +560,23 @@ clearCredentialsButton.addEventListener('click', async () => {
         creatorDiscoveryLoaded = false;
         creatorDiscoveryError = '';
         credentialStatus = { hasRobloxCookie: false, hasOpenCloudApiKey: false };
+        creatorTypeInput.value = 'user';
         renderActiveAccount();
         renderCreatorOptions();
-        creatorDetectionStatus.textContent = 'Saved cookie removed. Save your own Roblox cookie to detect your account and groups.';
+        creatorDetectionStatus.textContent = 'Profile and groups cleared.';
         creatorDetectionStatus.dataset.state = '';
         robloxCookieInput.value = '';
         openCloudKeyInput.value = '';
-        accountStatus.textContent = desktopBridge ? 'Saved credentials removed from this device.' : 'The in-memory cookie was cleared.';
-        accountStatus.dataset.state = 'success';
+        accountStatus.textContent = '';
+        accountStatus.dataset.state = '';
         if (desktopBridge) await refreshCredentialStatus();
+        else {
+            robloxCookieState.textContent = 'Cookie not connected';
+            robloxCookieState.dataset.state = 'missing';
+        }
     } catch (error) {
         accountStatus.textContent = `Could not remove credentials: ${error.message || 'unknown error'}.`;
         accountStatus.dataset.state = 'error';
-    }
-});
-
-publishForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const file = publishFileInput.files[0];
-    if (desktopBridge && !desktopCredentialBridgeAvailable) {
-        publishStatus.textContent = `This desktop app is out of date. Install the latest version from ${desktopUpdateUrl}.`;
-        publishStatus.dataset.state = 'error';
-        return;
-    }
-    if (!desktopBridge) {
-        publishStatus.textContent = 'Publishing is available only in the desktop app, where the API key stays in encrypted local storage.';
-        publishStatus.dataset.state = 'error';
-        return;
-    }
-    if (!file) {
-        publishFileError.textContent = 'Choose an asset file before publishing.';
-        publishFileError.dataset.state = 'error';
-        publishStatus.textContent = 'Choose an asset file to publish.';
-        publishStatus.dataset.state = 'error';
-        return;
-    }
-    if (file.size > MAX_PUBLISH_FILE_BYTES) {
-        updatePublishFile(file);
-        publishStatus.textContent = 'Choose a file no larger than 20 MB.';
-        publishStatus.dataset.state = 'error';
-        return;
-    }
-
-    publishSubmit.disabled = true;
-    publishStatus.textContent = 'Sending asset to Roblox Open Cloud…';
-    publishStatus.dataset.state = '';
-    selectView('logs');
-    logList.replaceChildren();
-    results.classList.add('visible');
-    logEvent(`Publishing ${file.name} as a new ${document.querySelector('#publish-asset-type').value} asset.`, 'success');
-    try {
-        const result = await desktopBridge.publishAsset({
-            assetType: document.querySelector('#publish-asset-type').value,
-            creatorType: document.querySelector('#publish-creator-type').value,
-            creatorId: document.querySelector('#publish-creator-id').value.trim(),
-            displayName: document.querySelector('#publish-display-name').value.trim(),
-            description: document.querySelector('#publish-description').value,
-            filename: file.name,
-            contentType: file.type || 'application/octet-stream',
-            bytes: await file.arrayBuffer(),
-        });
-        if (result.pending) {
-            publishStatus.textContent = `Roblox accepted the upload; processing is still pending. Operation: ${result.operationId}. Check the Creator Dashboard before retrying.`;
-            logEvent(`Roblox accepted the upload; operation ${result.operationId} is still processing.`, 'success');
-        } else {
-            publishStatus.textContent = `Published successfully. Asset ID: ${result.assetId}${result.moderationState ? ` · Moderation: ${result.moderationState}` : ''}.`;
-            logEvent(`Publish complete: asset ${result.assetId}${result.moderationState ? ` · ${result.moderationState}` : ''}.`, 'success');
-            publishForm.reset();
-            updatePublishFile(null);
-        }
-        publishStatus.dataset.state = 'success';
-    } catch (error) {
-        publishStatus.textContent = `Publish failed: ${error.message || 'unknown error'}.`;
-        publishStatus.dataset.state = 'error';
-        logEvent(publishStatus.textContent, 'error');
-    } finally {
-        publishSubmit.disabled = false;
     }
 });
 

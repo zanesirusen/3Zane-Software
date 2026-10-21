@@ -9,9 +9,7 @@ const { saveFileWithoutOverwrite, validateFilename } = require('./file-storage.c
 const {
     MAX_ASSET_BYTES,
     discoverCreators,
-    publishAsset,
     publishAssetBatch,
-    validatePublishRequest,
 } = require('./open-cloud-assets.cjs');
 const { createUpdateManager } = require('./update-manager.cjs');
 
@@ -136,27 +134,6 @@ ipcMain.handle('save-credential', (event, field, value) => {
 ipcMain.handle('clear-credential', (event, field) => {
     requireTrustedSender(event);
     return getCredentialStorage().saveCredential(field, '');
-});
-
-ipcMain.handle('publish-asset', async (event, request) => {
-    requireTrustedSender(event);
-    validatePublishRequest(request);
-    const apiKey = await getCredentialStorage().getCredential('apiKey');
-    if (!apiKey) throw new Error('Save an Open Cloud API key in Accounts first.');
-
-    const confirmation = await dialog.showMessageBox(mainWindow, {
-        type: 'warning',
-        title: 'Confirm Roblox asset publish',
-        message: `Publish "${request.displayName}" to Roblox?`,
-        detail: `This uploads ${request.filename} as a ${request.assetType} for ${request.creatorType} ${request.creatorId}. Continue only if you own or are authorized to publish this file.`,
-        buttons: ['Cancel', 'Publish'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-    });
-    if (confirmation.response !== 1) throw new Error('Publishing was cancelled.');
-
-    return publishAsset({ apiKey, request });
 });
 
 ipcMain.handle('publish-downloaded-assets', async (event, request) => {

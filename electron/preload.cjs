@@ -12,6 +12,5 @@ contextBridge.exposeInMainWorld('zaneDesktop', Object.freeze({
     discoverRobloxCreators: () => ipcRenderer.invoke('discover-roblox-creators'),
     saveCredential: (field, value) => ipcRenderer.invoke('save-credential', field, value),
     clearCredential: (field) => ipcRenderer.invoke('clear-credential', field),
-    publishAsset: (request) => ipcRenderer.invoke('publish-asset', request),
     publishDownloadedAssets: (request) => ipcRenderer.invoke('publish-downloaded-assets', request),
 }));

@@ -67,7 +67,6 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     for (const viewName of ['dashboard', 'direct-id', 'logs', 'access', 'accounts', 'live-status']) {
         assert.match(appHtml, new RegExp(`data-view="${viewName}"`));
     }
-    assert.match(appHtml, /id="publish-form"/);
     assert.match(appHtml, /aria-label="Active Roblox account"/);
     assert.match(appHtml, /id="active-account-name"/);
     assert.match(appHtml, /id="active-account-username"/);
@@ -77,19 +76,27 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="active-api-key-state"/);
     assert.match(appScript, /function renderActiveAccount\(\)/);
     assert.match(appScript, /DOWNLOAD \+ PUBLISH/);
-    assert.match(appHtml, /id="publish-file-picker" class="publish-file-picker"/);
-    assert.match(appHtml, /id="browse-publish-file"/);
-    assert.match(appHtml, /Drag and drop here or browse/);
-    assert.match(appScript, /MAX_PUBLISH_FILE_BYTES = 20_000_000/);
-    assert.match(appScript, /publishFilePicker\.addEventListener\('drop'/);
-    assert.match(appScript, /File ready to publish/);
-    assert.match(appHtml, /This creates a new asset; it does not transfer ownership of an existing asset/);
+    for (const profileField of [
+        'roblox-profile-name',
+        'roblox-profile-username',
+        'roblox-profile-id',
+        'roblox-profile-avatar',
+        'roblox-cookie-state',
+        'open-cloud-key-state',
+    ]) {
+        assert.match(appHtml, new RegExp(`id="${profileField}"`));
+    }
+    assert.match(appHtml, /id="roblox-profile-heading">Roblox profile/);
+    assert.match(appScript, /function renderRobloxProfile\(\)/);
+    assert.doesNotMatch(appHtml, /Publish a local asset|publish-file|publish-display-name|publish-description/);
+    assert.doesNotMatch(appScript, /publish-file|publishForm|publishSubmit|publishAsset\(/);
     assert.match(appHtml, /id="detect-creators"/);
     assert.match(appHtml, /id="publish-creator-id"[^>]*disabled/);
+    assert.match(appHtml, /id="publish-creator-type"/);
     assert.match(appHtml, /select \{[^}]*color-scheme:\s*dark;[^}]*background-color:\s*#0b1422;/);
     assert.match(appHtml, /select option, select optgroup \{[^}]*background-color:\s*#0b1422;[^}]*color:\s*#e5edf8;/);
-    assert.match(appHtml, /The API key must have Assets Create permission and access to the selected creator/);
-    assert.match(appHtml, /Roblox separately checks whether your Open Cloud API key can publish/i);
+    assert.match(appHtml, /Roblox checks its permissions when each asset is published/i);
+    assert.doesNotMatch(appHtml, /The API key must have Assets Create permission and access to the selected creator/);
     assert.match(appScript, /getCredentialStatus/);
     assert.match(appScript, /discoverRobloxCreators/);
     assert.match(appScript, /desktopCredentialBridgeAvailable/);
@@ -103,8 +110,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(releaseWorkflow, /repository: zanesirusen\/3Zane-Asset-Downloader-Release/);
     assert.match(releaseWorkflow, /permissions:\s+contents: read/);
     assert.match(releaseWorkflow, /dist-desktop\/latest\.yml/);
-    assert.match(appScript, /Open Cloud key's permissions are separate/i);
-    assert.match(appScript, /publishAsset/);
+    assert.doesNotMatch(appScript, /Cookie account: .*Found .*group\(s\).*Open Cloud key's permissions are separate/);
     assert.match(appScript, /publishDownloadedAssetsAfterDownload/);
     assert.match(appScript, /Original asset \$\{result\.originalAssetId\}/);
     assert.match(appScript, /published asset ID \$\{result\.assetId\}/);
@@ -113,7 +119,9 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /wrapper\.dataset\.field = 'description'/);
     assert.match(appHtml, /data-window-control="minimize"/);
     assert.match(electronMain, /ipcMain\.handle\('publish-downloaded-assets'/);
+    assert.doesNotMatch(electronMain, /ipcMain\.handle\('publish-asset'/);
     assert.doesNotMatch(electronMain, /Confirm automatic asset publishing|Publish all/);
+    assert.doesNotMatch(electronPreload, /publishAsset:|publish-asset/);
     assert.match(electronPreload, /publishDownloadedAssets: \(request\) => ipcRenderer\.invoke\('publish-downloaded-assets', request\)/);
     assert.match(appHtml, /\.live-activity \{[^}]*linear-gradient\(145deg, rgba\(10,21,36/);
     assert.match(appHtml, /\.activity-row \{[^}]*rgba\(16,32,52/);
