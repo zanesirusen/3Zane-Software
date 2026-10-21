@@ -57,6 +57,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /id="clear-log-history"/);
     assert.match(appScript, /const LOG_HISTORY_KEY = '3zane-asset-log-history-v1'/);
     assert.match(appScript, /function startLogQueue\(assetIds, namesById\)/);
+    assert.match(appScript, /localStorage\.removeItem\('3zane-asset-batch-history-v1'\)/);
     assert.match(appScript, /function updateLogQueuePublishResult\(result\)/);
     assert.match(appScript, /desktopBridge\.onPublishAssetProgress\(updateLogQueuePublishResult\)/);
     assert.match(appScript, /status: 'publishing'/);

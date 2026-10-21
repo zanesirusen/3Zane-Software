@@ -104,6 +104,11 @@ let downloadFolderPath = null;
 const importedAssetNames = new Map();
 const LOG_HISTORY_KEY = '3zane-asset-log-history-v1';
 const MAX_LOG_HISTORY = 1000;
+try {
+    localStorage.removeItem('3zane-asset-batch-history-v1');
+} catch (error) {
+    console.error('Could not remove obsolete asset batch history:', error);
+}
 let logHistory = readLogHistory();
 let activeLogBatchId = '';
 let logHistoryStorageError = '';
