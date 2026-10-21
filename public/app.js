@@ -9,6 +9,9 @@ const assetList = document.querySelector('#asset-list');
 const resultCount = document.querySelector('#result-count');
 const status = document.querySelector('#status');
 const logList = document.querySelector('#execution-log');
+const logHistoryList = document.querySelector('#log-history-list');
+const logHistorySummary = document.querySelector('#queue-summary');
+const clearLogHistoryButton = document.querySelector('#clear-log-history');
 const meter = document.querySelector('#meter');
 const meterFill = document.querySelector('#meter-fill');
 const turnstileContainer = document.querySelector('#turnstile-container');
@@ -108,7 +111,14 @@ let downloadFolderPath = null;
 const importedAssetNames = new Map();
 const BATCH_HISTORY_KEY = '3zane-asset-batch-history-v1';
 const MAX_BATCH_HISTORY = 10;
+const LOG_HISTORY_KEY = '3zane-asset-log-history-v1';
+const MAX_LOG_HISTORY = 1000;
 let batchHistory = readBatchHistory();
+let logHistory = readLogHistory();
+let activeLogBatchId = '';
+let logHistoryStorageError = '';
+let logHistoryRenderTimer = null;
+let logHistorySaveTimer = null;
 let previewConfirmed = false;
 let previewInspectionResults = null;
 let previewMetadataFailed = false;
@@ -643,6 +653,221 @@ function readBatchHistory() {
         console.error('Could not load recent asset batches:', error);
         return [];
     }
+}
+
+function readLogHistory() {
+    try {
+        const stored = JSON.parse(localStorage.getItem(LOG_HISTORY_KEY) || '[]');
+        if (!Array.isArray(stored)) return [];
+        const validStatuses = new Set(['queued', 'inspecting', 'downloading', 'downloaded', 'publishing', 'published', 'pending', 'failed', 'skipped', 'cancelled']);
+        const interruptedStatuses = new Set(['queued', 'inspecting', 'downloading', 'publishing']);
+        return stored.filter((entry) => entry && typeof entry.id === 'string'
+            && typeof entry.batchId === 'string'
+            && typeof entry.originalAssetId === 'string' && /^\d{1,20}$/.test(entry.originalAssetId)
+            && typeof entry.status === 'string' && validStatuses.has(entry.status))
+            .map((entry) => ({
+                id: entry.id,
+                batchId: entry.batchId,
+                createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
+                updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : '',
+                name: typeof entry.name === 'string' ? entry.name.slice(0, 500) : `Asset ${entry.originalAssetId}`,
+                originalAssetId: entry.originalAssetId,
+                publishedAssetId: typeof entry.publishedAssetId === 'string' && /^\d{1,20}$/.test(entry.publishedAssetId)
+                    ? entry.publishedAssetId
+                    : '',
+                status: interruptedStatuses.has(entry.status) ? 'cancelled' : entry.status,
+                filename: typeof entry.filename === 'string' ? entry.filename.slice(0, 260) : '',
+                message: interruptedStatuses.has(entry.status)
+                    ? 'The previous session ended before this asset finished processing.'
+                    : typeof entry.message === 'string' ? entry.message.slice(0, 1000) : '',
+            }))
+            .slice(0, MAX_LOG_HISTORY);
+    } catch (error) {
+        console.error('Could not load asset log history:', error);
+        return [];
+    }
+}
+
+function persistLogHistory(immediate = false) {
+    if (!immediate) {
+        if (logHistoryRenderTimer === null) {
+            logHistoryRenderTimer = window.setTimeout(() => {
+                logHistoryRenderTimer = null;
+                renderLogHistory();
+            }, 100);
+        }
+        if (logHistorySaveTimer !== null) window.clearTimeout(logHistorySaveTimer);
+        logHistorySaveTimer = window.setTimeout(() => {
+            logHistorySaveTimer = null;
+            persistLogHistory(true);
+        }, 250);
+        return;
+    }
+    if (logHistoryRenderTimer !== null) window.clearTimeout(logHistoryRenderTimer);
+    if (logHistorySaveTimer !== null) window.clearTimeout(logHistorySaveTimer);
+    logHistoryRenderTimer = null;
+    logHistorySaveTimer = null;
+    try {
+        localStorage.setItem(LOG_HISTORY_KEY, JSON.stringify(logHistory.slice(0, MAX_LOG_HISTORY)));
+        logHistoryStorageError = '';
+    } catch (error) {
+        logHistoryStorageError = error.message || 'browser storage is unavailable';
+        console.error('Could not save asset log history:', error);
+    }
+    renderLogHistory();
+}
+
+function renderLogHistory() {
+    logHistoryList.replaceChildren();
+    const activeCount = logHistory.filter((entry) => ['queued', 'inspecting', 'downloading', 'publishing', 'pending'].includes(entry.status)).length;
+    const publishedCount = logHistory.filter((entry) => entry.status === 'published').length;
+    const failedCount = logHistory.filter((entry) => ['failed', 'cancelled'].includes(entry.status)).length;
+    logHistorySummary.textContent = `${logHistory.length} asset(s) · ${activeCount} processing · ${publishedCount} published · ${failedCount} failed${logHistoryStorageError ? ` · History not saved: ${logHistoryStorageError}` : ''}`;
+
+    if (!logHistory.length) {
+        const empty = document.createElement('li');
+        empty.className = 'queue-empty';
+        empty.textContent = 'Belum ada proses. Asset yang diproses akan muncul di sini bersama ID asal dan ID hasil publish.';
+        logHistoryList.append(empty);
+        return;
+    }
+
+    for (const entry of logHistory) {
+        const row = document.createElement('li');
+        row.className = 'queue-row';
+        row.dataset.state = entry.status;
+        const head = document.createElement('div');
+        head.className = 'queue-row-head';
+        const name = document.createElement('span');
+        name.className = 'queue-name';
+        name.textContent = entry.name || `Asset ${entry.originalAssetId}`;
+        const state = document.createElement('span');
+        state.className = 'queue-state';
+        state.textContent = ({
+            queued: 'Queued',
+            inspecting: 'Inspecting',
+            downloading: 'Downloading',
+            downloaded: 'Downloaded',
+            publishing: 'Publishing',
+            published: 'Published',
+            pending: 'Roblox processing',
+            failed: 'Failed',
+            skipped: 'Skipped',
+            cancelled: 'Cancelled',
+        })[entry.status];
+        head.append(name, state);
+
+        const ids = document.createElement('div');
+        ids.className = 'queue-ids';
+        for (const [label, value] of [
+            ['Original asset ID', entry.originalAssetId],
+            ['Published asset ID', entry.publishedAssetId || 'Not published yet'],
+        ]) {
+            const field = document.createElement('div');
+            field.className = 'queue-id';
+            const fieldLabel = document.createElement('span');
+            fieldLabel.className = 'queue-id-label';
+            fieldLabel.textContent = label;
+            const fieldValue = document.createElement('span');
+            fieldValue.className = 'queue-id-value';
+            fieldValue.textContent = value;
+            field.append(fieldLabel, fieldValue);
+            ids.append(field);
+        }
+
+        const message = document.createElement('p');
+        message.className = 'queue-message';
+        message.textContent = entry.message || entry.filename || 'Waiting for processing.';
+        const time = document.createElement('time');
+        time.className = 'queue-time';
+        const updatedAt = new Date(entry.updatedAt || entry.createdAt);
+        time.textContent = Number.isFinite(updatedAt.getTime()) ? updatedAt.toLocaleString() : 'Date unavailable';
+        if (Number.isFinite(updatedAt.getTime())) time.dateTime = updatedAt.toISOString();
+        row.append(head, ids, message, time);
+        logHistoryList.append(row);
+    }
+}
+
+function startLogQueue(assetIds, namesById) {
+    activeLogBatchId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const timestamp = new Date().toISOString();
+    const entries = assetIds.map((assetId) => ({
+        id: `${activeLogBatchId}:${assetId}`,
+        batchId: activeLogBatchId,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        name: (namesById.get(assetId)?.name || `Asset ${assetId}`).slice(0, 500),
+        originalAssetId: assetId,
+        publishedAssetId: '',
+        status: 'queued',
+        filename: '',
+        message: 'Waiting to inspect metadata.',
+    }));
+    logHistory = [...entries, ...logHistory].slice(0, MAX_LOG_HISTORY);
+    persistLogHistory(true);
+}
+
+function updateLogQueueAsset(assetId, updates) {
+    const entry = logHistory.find((item) => item.batchId === activeLogBatchId && item.originalAssetId === assetId);
+    if (!entry) return;
+    const safeUpdates = { ...updates };
+    if (typeof safeUpdates.name === 'string') safeUpdates.name = safeUpdates.name.slice(0, 500);
+    if (typeof safeUpdates.filename === 'string') safeUpdates.filename = safeUpdates.filename.slice(0, 260);
+    if (typeof safeUpdates.message === 'string') safeUpdates.message = safeUpdates.message.slice(0, 1000);
+    Object.assign(entry, safeUpdates, { updatedAt: new Date().toISOString() });
+    persistLogHistory();
+}
+
+function updateLogQueueBatch(updates, allowedStatuses) {
+    let changed = false;
+    for (const entry of logHistory) {
+        if (entry.batchId !== activeLogBatchId || !allowedStatuses.includes(entry.status)) continue;
+        Object.assign(entry, updates, { updatedAt: new Date().toISOString() });
+        changed = true;
+    }
+    if (changed) persistLogHistory();
+}
+
+function updateLogQueuePublishResult(result) {
+    if (!result || typeof result.originalAssetId !== 'string') return;
+    const entry = logHistory.find((item) => item.batchId === activeLogBatchId && item.originalAssetId === result.originalAssetId);
+    if (!entry) return;
+    const statusValue = result.skipped ? 'skipped'
+        : result.error ? 'failed'
+            : result.pending ? 'pending' : 'published';
+    const message = result.skipped
+        ? result.skippedReason || 'Roblox skipped this asset.'
+        : result.error
+            ? result.error
+            : result.pending
+                ? `Roblox is still processing operation ${result.operationId || ''}.`
+                : result.libraryError
+                    ? result.libraryError
+                    : result.moderationState ? `Published · moderation: ${result.moderationState}` : 'Published successfully.';
+    const publishedAssetId = typeof result.assetId === 'string' && /^\d{1,20}$/.test(result.assetId)
+        ? result.assetId
+        : '';
+    Object.assign(entry, {
+        name: (result.publishedName || result.originalName || entry.name).slice(0, 500),
+        publishedAssetId,
+        status: statusValue,
+        message: message.slice(0, 1000),
+        updatedAt: new Date().toISOString(),
+    });
+    persistLogHistory();
+}
+
+clearLogHistoryButton.addEventListener('click', () => {
+    if (logHistory.length && !window.confirm('Clear all saved asset log history from this device?')) return;
+    logHistory = [];
+    persistLogHistory(true);
+});
+renderLogHistory();
+window.addEventListener('pagehide', () => {
+    if (logHistorySaveTimer !== null) persistLogHistory(true);
+});
+if (typeof desktopBridge?.onPublishAssetProgress === 'function') {
+    desktopBridge.onPublishAssetProgress(updateLogQueuePublishResult);
 }
 
 function renderBatchHistory() {
@@ -1925,10 +2150,12 @@ function updateFailedAsset(assetId, message, attempts) {
 async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, signal) {
     if (!autoPublishCheckbox.checked || signal?.aborted) return;
     if (!desktopBridge) {
+        updateLogQueueBatch({ status: 'skipped', message: 'Download completed; automatic publishing requires the desktop app.' }, ['downloaded']);
         logEvent('Automatic republishing is available only in the desktop app. Downloaded files remain saved.', 'error');
         return;
     }
     if (!desktopAutoPublishAvailable) {
+        updateLogQueueBatch({ status: 'skipped', message: 'Download completed; update the desktop app to enable automatic publishing.' }, ['downloaded']);
         logEvent(`Automatic republishing needs a newer desktop app. Install the latest version from ${desktopUpdateUrl}. Downloaded files remain saved.`, 'error');
         return;
     }
@@ -1944,10 +2171,12 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         for (const [assetId, file] of filesById) {
             const metadata = metadataById.get(assetId);
             if (!metadata) {
+                updateLogQueueAsset(assetId, { status: 'skipped', message: 'Roblox metadata is unavailable; the file was not published.' });
                 logEvent(`Auto-publish skipped for original asset ${assetId}: Roblox metadata is unavailable.`, 'error');
                 continue;
             }
             if (file.size > MAX_PUBLISH_FILE_BYTES) {
+                updateLogQueueAsset(assetId, { status: 'skipped', message: 'The file exceeds Roblox’s 20 MB publishing limit.' });
                 logEvent(`Auto-publish skipped for original asset ${assetId} (${metadata.name || 'unnamed'}): file exceeds Roblox's 20 MB limit.`, 'error');
                 continue;
             }
@@ -1973,6 +2202,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
 
         const credentials = await desktopBridge.getCredentialStatus();
         if (!credentials.hasOpenCloudApiKey) {
+            updateLogQueueBatch({ status: 'skipped', message: 'Download completed; add an Open Cloud API key in Accounts to publish.' }, ['downloaded']);
             logEvent('Automatic republishing skipped: save an Open Cloud API key in Accounts. Downloaded files remain saved.', 'error');
             return;
         }
@@ -1982,6 +2212,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             ? discoveredCreators?.user ? [discoveredCreators.user] : []
             : discoveredCreators?.groups || [];
         if (!validCreators.some((creator) => creator.id === creatorId)) {
+            updateLogQueueBatch({ status: 'skipped', message: 'Download completed; select a verified user or group destination in Accounts.' }, ['downloaded']);
             logEvent('Automatic republishing skipped: detect your Roblox account and select a user or group in Accounts first. Downloaded files remain saved.', 'error');
             return;
         }
@@ -1990,6 +2221,12 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
 
         logEvent(`Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
         status.textContent = `Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets…`;
+        for (const asset of assetsToPublish) {
+            updateLogQueueAsset(asset.originalAssetId, {
+                status: 'publishing',
+                message: `Publishing ${asset.publishName || asset.originalName || asset.filename} to Roblox.`,
+            });
+        }
         const results = await desktopBridge.publishDownloadedAssets({
             creatorType,
             creatorId,
@@ -1997,6 +2234,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
             assets: assetsToPublish,
         });
         for (const result of results) {
+            updateLogQueuePublishResult(result);
             const originalLabel = `Original asset ${result.originalAssetId}${result.originalName ? ` (“${result.originalName}”)` : ''}`;
             const descriptionLabel = result.description ? `; description: ${result.description}` : '; description: none';
             if (result.skipped) {
@@ -2014,11 +2252,12 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const succeeded = results.filter((result) => !result.error && !result.skipped).length;
         const skipped = results.filter((result) => result.skipped).length;
         const failed = results.filter((result) => !result.skipped && result.error).length;
-        status.textContent += ` Auto-publish: ${succeeded} submitted, ${skipped} skipped by Roblox format limits, ${failed} failed. See Logs for details and new asset IDs.`;
+        status.textContent += ` Auto-publish: ${succeeded} submitted, ${skipped} skipped by Roblox format limits, ${failed} failed. See Log History for results and new asset IDs.`;
         if (results.some((result) => result.assetId && !result.pending && !result.error && !result.libraryError)) {
             await refreshPublishedAssets();
         }
     } catch (error) {
+        updateLogQueueBatch({ status: 'failed', message: error.message || 'Automatic publishing failed.' }, ['downloaded', 'publishing']);
         status.textContent = `Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`;
         logEvent(`Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`, 'error');
     }
@@ -2080,7 +2319,9 @@ form.addEventListener('submit', async (event) => {
         return;
     }
 
-    selectView('logs');
+    selectView('direct-id');
+    startLogQueue(assetIds, namesById);
+    updateLogQueueBatch({ status: 'inspecting', message: 'Checking Roblox asset metadata.' }, ['queued']);
     button.disabled = true;
     clearAfterCancel = false;
     activeOperationController = new AbortController();
@@ -2114,6 +2355,7 @@ form.addEventListener('submit', async (event) => {
         }
     } catch (error) {
         if (operationController.signal.aborted) {
+            updateLogQueueBatch({ status: 'cancelled', message: 'Cancelled before metadata inspection completed.' }, ['queued', 'inspecting']);
             if (!clearAfterCancel) {
                 status.textContent = 'Process cancelled. Any files already saved remain in the destination folder.';
                 logEvent('Process cancelled before the download request.', 'error');
@@ -2125,6 +2367,16 @@ form.addEventListener('submit', async (event) => {
             return;
         }
         logEvent(`Metadata inspection unavailable: ${error.message || 'request failed'}. Continuing without metadata.`, 'error');
+    }
+    for (const asset of inspectedAssets) {
+        const metadata = asset.metadata;
+        updateLogQueueAsset(asset.assetId, {
+            name: namesById.get(asset.assetId)?.name || metadata?.name || `Asset ${asset.assetId}`,
+            status: 'downloading',
+            message: metadata
+                ? 'Metadata confirmed; waiting for download.'
+                : 'Metadata could not be confirmed; attempting download.',
+        });
     }
     renderAssets(inspectedAssets);
     logEvent('Metadata phase complete; preparing the authorized download request.');
@@ -2144,6 +2396,9 @@ form.addEventListener('submit', async (event) => {
                 const retryableAssetIds = new Set();
                 let retryRound = 0;
                 if (operationController.signal.aborted) throw operationController.signal.reason;
+                for (const assetId of batchAssetIds) {
+                    updateLogQueueAsset(assetId, { status: 'downloading', message: `Downloading asset batch ${batchNumber}.` });
+                }
                 status.textContent = `Preparing asset batch ${batchNumber}…`;
                 logEvent(`Starting batch ${batchNumber} of ${Math.ceil(assetIds.length / DOWNLOAD_BATCH_SIZE)} (${batchAssetIds.length} assets).`);
                 try {
@@ -2168,6 +2423,11 @@ form.addEventListener('submit', async (event) => {
                                 contentType: file.contentType,
                                 size: file.blob.size,
                             });
+                            updateLogQueueAsset(file.assetId, {
+                                status: 'downloaded',
+                                filename: savedFile.filename,
+                                message: `Downloaded ${savedFile.filename} (${formatBytes(file.blob.size)}).`,
+                            });
                             updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
                             logEvent(`Saved ${savedFiles.length}/${assetIds.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
                         },
@@ -2181,6 +2441,10 @@ form.addEventListener('submit', async (event) => {
                             const totalAttempts = attempts + retryRound * 3;
                             retryableAssetIds.add(assetId);
                             failedFiles.set(assetId, { assetId, message, attempts: totalAttempts });
+                            updateLogQueueAsset(assetId, {
+                                status: 'failed',
+                                message: `Download failed after ${totalAttempts} attempts: ${message}`,
+                            });
                             updateFailedAsset(assetId, message, totalAttempts);
                             logEvent(`Asset ${assetId} failed after ${totalAttempts} server attempts: ${message}`, 'error');
                         },
@@ -2193,6 +2457,9 @@ form.addEventListener('submit', async (event) => {
                         const retryAssetIds = batchAssetIds.filter((assetId) => retryableAssetIds.has(assetId));
                         if (!retryAssetIds.length) break;
                         for (const assetId of retryAssetIds) retryableAssetIds.delete(assetId);
+                        for (const assetId of retryAssetIds) {
+                            updateLogQueueAsset(assetId, { status: 'downloading', message: `Retrying download (${retryRound}/${ASSET_RETRY_ROUNDS}).` });
+                        }
                         logEvent(
                             `Automatically retrying ${retryAssetIds.length} failed asset(s), retry ${retryRound}/${ASSET_RETRY_ROUNDS}.`,
                             'error',
@@ -2211,6 +2478,7 @@ form.addEventListener('submit', async (event) => {
                             attempts: error?.resumeAttempts || DOWNLOAD_RESUME_ATTEMPTS,
                         };
                         failedFiles.set(assetId, failure);
+                        updateLogQueueAsset(assetId, { status: 'failed', message: failure.message });
                         updateFailedAsset(failure.assetId, failure.message, failure.attempts);
                     }
                     logEvent(`Could not resume batch ${batchNumber}: ${error.message || 'download failed'}. Continuing with the next batch.`, 'error');
@@ -2243,6 +2511,7 @@ form.addEventListener('submit', async (event) => {
             return;
         }
 
+        updateLogQueueAsset(assetIds[0], { status: 'downloading', message: 'Preparing the authorized download request.' });
         status.textContent = 'Complete the security check to continue…';
         logEvent('Requesting a one-time security verification token.');
         turnstileChallenge = await requestTurnstileToken(operationController.signal);
@@ -2290,6 +2559,11 @@ form.addEventListener('submit', async (event) => {
             contentType: blob.type || 'application/octet-stream',
             size: blob.size,
         });
+        updateLogQueueAsset(assetIds[0], {
+            status: 'downloaded',
+            filename: savedFile.filename,
+            message: `Downloaded ${savedFile.filename} (${formatBytes(blob.size)}).`,
+        });
         downloadFailedIds.delete(assetIds[0]);
         updateDownloadedAsset(assetIds[0], savedFile.filename, blob.size);
         status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
@@ -2302,6 +2576,11 @@ form.addEventListener('submit', async (event) => {
         await publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, operationController.signal);
         saveBatchHistory(assetIds, [...downloadFailedIds], namesById, placeIdHints);
     } catch (error) {
+        const finalQueueStatus = operationController.signal.aborted ? 'cancelled' : 'failed';
+        const queueMessage = operationController.signal.aborted
+            ? 'Process cancelled before the asset finished processing.'
+            : error instanceof Error ? error.message : 'Asset processing failed.';
+        updateLogQueueBatch({ status: finalQueueStatus, message: queueMessage }, ['queued', 'inspecting', 'downloading', 'publishing']);
         if (!clearAfterCancel) {
             const reason = operationController.signal.reason;
             const message = reason?.name === 'TimeoutError'

@@ -158,6 +158,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
     test('publishes downloaded assets sequentially and returns original IDs with new IDs', async () => {
         const reads = [];
         const uploads = [];
+        const progressResults = [];
         let operationNumber = 0;
         const fetchImpl = async (url, options) => {
             if (url.endsWith('/assets')) {
@@ -207,9 +208,11 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
             },
             fetchImpl,
             pollIntervalMs: 0,
+            onResult: (result) => progressResults.push(result),
         });
 
         assert.deepEqual(reads, ['first.ogg', 'second.png']);
+        assert.deepEqual(progressResults, results);
         assert.equal(uploads[0].file.size, 3);
         assert.equal(uploads[0].file.type, 'audio/ogg');
         assert.equal(uploads[0].request.assetType, 'Audio');

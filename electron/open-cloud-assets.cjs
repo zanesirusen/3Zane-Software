@@ -299,6 +299,7 @@ async function publishAssetBatch({
     creatorId,
     assets,
     readAsset,
+    onResult,
     fetchImpl = globalThis.fetch,
     pollIntervalMs = 1000,
     maxPolls = 60,
@@ -366,6 +367,7 @@ async function publishAssetBatch({
             result.error = error instanceof Error ? error.message : 'Asset publishing failed.';
         }
         results.push(result);
+        if (typeof onResult === 'function') onResult(result);
     }
     return results;
 }

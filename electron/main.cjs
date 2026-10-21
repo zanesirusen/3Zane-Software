@@ -188,6 +188,13 @@ ipcMain.handle('publish-downloaded-assets', async (event, request) => {
         creatorType: request.creatorType,
         creatorId: request.creatorId,
         assets: request.assets,
+        onResult: (result) => {
+            try {
+                if (!event.sender.isDestroyed()) event.sender.send('publish-asset-progress', result);
+            } catch (error) {
+                console.error('Could not report live asset publishing progress:', error);
+            }
+        },
         readAsset: async (filename) => {
             const safeFilename = validateFilename(filename);
             const fileHandle = await open(path.join(downloadFolderPath, safeFilename), 'r');

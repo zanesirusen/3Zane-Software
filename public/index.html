@@ -204,7 +204,7 @@
         .desktop-app h1 { margin-top: 12px; font-size: clamp(1.45rem, 3.2vw, 2.35rem); }
         .desktop-app .intro { font-size: .9rem; }
         .desktop-app .notice { margin-top: 14px; padding: 8px 11px; font-size: .78rem; }
-        .desktop-app .workspace { gap: 13px; margin-top: 14px; }
+        .desktop-app .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-top: 14px; }
         .desktop-app .panel-inner { padding: clamp(14px, 2vw, 20px); }
         .desktop-app .section-heading { margin-bottom: 11px; }
         .desktop-app h2 { font-size: 1rem; }
@@ -216,8 +216,28 @@
         .desktop-app button { min-height: 39px; padding-inline: 15px; font-size: .86rem; }
         .desktop-app .privacy-note { margin-top: 11px; font-size: .72rem; }
         .desktop-app .results .panel-inner { max-height: min(600px, calc(100vh - 24px)); }
+        .desktop-app .workspace > .results .panel-inner { position: static; max-height: none; overflow: visible; }
         .desktop-app .asset-list { max-height: 210px; }
-        .desktop-app .log-list { max-height: 155px; }
+        .desktop-app .log-list { max-height: 190px; }
+        .queue-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+        .queue-summary { color: var(--muted); font-size: .76rem; }
+        .queue-toolbar button { min-height: 34px; padding: 0 11px; font-size: .7rem; }
+        .queue-list { display: grid; gap: 9px; max-height: min(680px, calc(100vh - 240px)); overflow: auto; scrollbar-color: #263b55 transparent; scrollbar-width: thin; }
+        .queue-row { display: grid; gap: 9px; min-width: 0; padding: 12px; border: 1px solid rgba(129,157,194,.12); border-radius: 10px; background: rgba(3,10,19,.42); }
+        .queue-row-head { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .queue-name { min-width: 0; overflow-wrap: anywhere; color: #e3edf9; font-size: .8rem; font-weight: 700; }
+        .queue-state { flex: none; padding: 3px 8px; border: 1px solid rgba(129,157,194,.18); border-radius: 99px; color: #aab9cc; font-size: .63rem; }
+        .queue-row[data-state="published"] .queue-state { border-color: rgba(91,174,127,.32); color: #a9d9b5; }
+        .queue-row[data-state="failed"] .queue-state, .queue-row[data-state="cancelled"] .queue-state { border-color: rgba(225,132,132,.32); color: #efaaaa; }
+        .queue-row[data-state="skipped"] .queue-state { border-color: rgba(240,190,99,.32); color: #f0c66d; }
+        .queue-row[data-state="downloading"] .queue-state, .queue-row[data-state="publishing"] .queue-state, .queue-row[data-state="inspecting"] .queue-state { border-color: rgba(83,134,195,.32); color: #9db8d7; }
+        .queue-ids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .queue-id { min-width: 0; padding: 7px 8px; border-radius: 7px; background: rgba(15,29,47,.72); }
+        .queue-id-label { display: block; color: #8494aa; font-size: .61rem; text-transform: uppercase; letter-spacing: .06em; }
+        .queue-id-value { display: block; margin-top: 2px; overflow-wrap: anywhere; color: #c6d4e5; font: .72rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .queue-message { margin: 0; color: #98a8bd; font-size: .7rem; overflow-wrap: anywhere; }
+        .queue-time { color: #71839a; font-size: .64rem; }
+        .queue-empty { padding: 24px 12px; border: 1px dashed rgba(129,157,194,.18); border-radius: 10px; color: var(--muted); font-size: .78rem; text-align: center; }
         .eyebrow { display: flex; align-items: center; gap: 10px; color: #c5c7cd; font-size: .76rem; font-weight: 750; letter-spacing: .18em; text-transform: uppercase; }
         .brand-mark { display: block; width: 38px; height: 38px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; object-fit: cover; }
         .desktop-app .brand-mark { width: 34px; height: 34px; }
@@ -374,8 +394,13 @@
             .workspace { grid-template-columns: minmax(0, 1fr); }
             .results .panel-inner { position: static; }
         }
-        @media (max-width: 940px) {
+        @media (max-width: 700px) {
             .desktop-app .workspace { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 520px) {
+            .queue-ids { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 940px) {
             .desktop-app .results .panel-inner { position: static; }
             .desktop-app h1 { white-space: normal; }
             .desktop-app .app-shell { grid-template-columns: 132px minmax(0, 1fr); gap: 10px; }
@@ -454,7 +479,7 @@
             <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
             <button type="button" data-view="direct-id"><span class="nav-icon" aria-hidden="true">#</span>Direct ID</button>
             <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Published</button>
-            <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Logs</button>
+            <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Log History</button>
             <button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">◇</span>Access</button>
             <button type="button" data-view="accounts"><span class="nav-icon" aria-hidden="true">◎</span>Accounts</button>
             <button type="button" data-view="live-status"><span class="nav-icon" aria-hidden="true">◷</span>Live status</button>
@@ -506,9 +531,9 @@
                 <button type="button" class="button-secondary" data-view-link="accounts">Open Accounts</button>
             </article>
             <article class="dashboard-card">
-                <h2>Execution logs</h2>
-                <p>See metadata, download progress, and publish operation results.</p>
-                <button type="button" class="button-secondary" data-view-link="logs">View logs</button>
+                <h2>Log History</h2>
+                <p>Track downloaded assets and their published IDs in the processing queue.</p>
+                <button type="button" class="button-secondary" data-view-link="logs">View history</button>
             </article>
             <article class="dashboard-card">
                 <h2>Account security</h2>
@@ -525,7 +550,7 @@
         <p class="intro">Inspect asset metadata and download files using a Roblox session you are authorized to use.</p>
     </header>
     <p class="notice"><span class="notice-icon">i</span><span>Roblox checks access using your own session cookie. Desktop stores it encrypted on this device and sends it to the existing download service only when you request a download. The server does not store the cookie or downloaded files.</span></p>
-    <p class="notice"><span class="notice-icon">i</span><span>On desktop, choose whether to automatically republish downloaded assets. When enabled, the app can also use files it previously downloaded for the asset IDs you enter. Choose a user or group in Accounts first. Roblox checks publish permission; unsupported formats are reported in Logs. Each enabled run creates new assets and may create duplicates.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>On desktop, choose whether to automatically republish downloaded assets. When enabled, the app can also use files it previously downloaded for the asset IDs you enter. Choose a user or group in Accounts first. Roblox checks publish permission; unsupported formats are reported in Log History. Each enabled run creates new assets and may create duplicates.</span></p>
     <div class="workspace">
         <section class="panel" aria-labelledby="form-heading">
             <div class="panel-inner">
@@ -576,6 +601,23 @@
                     <p id="batch-history-status" class="batch-history-status" aria-live="polite"></p>
                     <div id="batch-history-list" class="batch-history-list"></div>
                 </section>
+            </div>
+        </section>
+        <section id="results" class="panel results ready" aria-labelledby="results-heading" aria-live="polite">
+            <div class="panel-inner">
+                <div class="section-heading">
+                    <h2 id="results-heading">Execution progress</h2>
+                    <span id="result-count" class="private-badge"></span>
+                </div>
+                <div id="asset-list" class="asset-list"></div>
+                <div id="meter" class="meter"><div id="meter-fill" class="meter-fill"></div></div>
+                <p id="status" class="status" role="status"></p>
+                <details class="log" open>
+                    <summary>Live process events</summary>
+                    <ol id="execution-log" class="log-list">
+                        <li class="log-empty">Belum ada proses. Log aktual akan tampil setelah kamu mulai inspeksi.</li>
+                    </ol>
+                </details>
             </div>
         </section>
     </div>
@@ -638,24 +680,19 @@
     <section id="logs-view" class="app-view" hidden aria-labelledby="logs-heading">
         <header>
             <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Activity</div>
-            <h1 id="logs-heading"><span class="title-shine">Execution Logs</span></h1>
-            <p class="intro">Asset metadata, download progress, and Roblox publish responses for this session.</p>
+            <h1 id="logs-heading"><span class="title-shine">Log History</span></h1>
+            <p class="intro">A persistent asset queue showing download and publish results, including original and new Roblox asset IDs.</p>
         </header>
-        <section id="results" class="panel results ready" aria-labelledby="results-heading" aria-live="polite">
+        <section class="panel library-panel" aria-labelledby="queue-heading">
             <div class="panel-inner">
                 <div class="section-heading">
-                    <h2 id="results-heading">Current operation</h2>
-                    <span id="result-count" class="private-badge"></span>
+                    <h2 id="queue-heading">Asset processing queue</h2>
                 </div>
-                <div id="asset-list" class="asset-list"></div>
-                <div id="meter" class="meter"><div id="meter-fill" class="meter-fill"></div></div>
-                <p id="status" class="status" role="status"></p>
-                <details class="log" open>
-                    <summary>Live process events</summary>
-                    <ol id="execution-log" class="log-list">
-                        <li class="log-empty">Belum ada proses. Log aktual akan tampil setelah kamu mulai inspeksi.</li>
-                    </ol>
-                </details>
+                <div class="queue-toolbar">
+                    <span id="queue-summary" class="queue-summary" aria-live="polite"></span>
+                    <button id="clear-log-history" type="button" class="button-secondary">Clear history</button>
+                </div>
+                <ol id="log-history-list" class="queue-list" aria-live="off"></ol>
             </div>
         </section>
     </section>
