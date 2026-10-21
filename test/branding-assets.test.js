@@ -97,7 +97,12 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /This desktop app is out of date/);
     assert.match(appScript, /releases\/tag\/desktop-latest/);
     assert.equal(packageJson.build.publish[0].owner, 'zanesirusen');
-    assert.equal(packageJson.build.publish[0].repo, '3Zane-Software');
+    assert.equal(packageJson.build.publish[0].repo, '3Zane-Asset-Downloader-Release');
+    const releaseWorkflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'desktop-release.yml'), 'utf8');
+    assert.match(releaseWorkflow, /DESKTOP_RELEASE_TOKEN/);
+    assert.match(releaseWorkflow, /repository: zanesirusen\/3Zane-Asset-Downloader-Release/);
+    assert.match(releaseWorkflow, /permissions:\s+contents: read/);
+    assert.match(releaseWorkflow, /dist-desktop\/latest\.yml/);
     assert.match(appScript, /Open Cloud key's permissions are separate/i);
     assert.match(appScript, /publishAsset/);
     assert.match(appScript, /publishDownloadedAssetsAfterDownload/);

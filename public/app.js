@@ -61,7 +61,7 @@ const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators
 const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
 const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function';
-const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Software/releases/tag/desktop-latest';
+const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
 const appViews = {
     dashboard: document.querySelector('#dashboard-view'),

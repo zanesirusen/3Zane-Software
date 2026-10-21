@@ -11,4 +11,4 @@ Versi portable tidak menerima update otomatis; unduh ZIP terbaru secara manual.
 Aplikasi memerlukan koneksi internet dan memuat website 3Zane.
 
 Unduh installer atau ZIP terbaru dari:
-https://github.com/zanesirusen/3Zane-API-Spoofer/releases/tag/desktop-latest
+https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/tag/desktop-latest

@@ -7,13 +7,20 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify public release token
+        env:
+          DESKTOP_RELEASE_TOKEN: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+        run: |
+          if (-not $env:DESKTOP_RELEASE_TOKEN) {
+            throw "Add a DESKTOP_RELEASE_TOKEN secret with Contents write access to zanesirusen/3Zane-Asset-Downloader-Release."
+          }
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -26,7 +33,8 @@ jobs:
         run: Compress-Archive -Path 'dist-desktop/3Zane Asset Downloader.exe', 'desktop-release/README.txt' -DestinationPath 'dist-desktop/3Zane Asset Downloader.zip' -CompressionLevel Optimal
       - uses: softprops/action-gh-release@v2
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
+          repository: zanesirusen/3Zane-Asset-Downloader-Release
           tag_name: desktop-latest
           name: Latest Windows desktop app
           body: Install the setup file once. Installed copies check this GitHub release for automatic updates; the portable ZIP remains available for users who do not want to install the app.
