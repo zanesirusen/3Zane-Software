@@ -345,14 +345,7 @@
         .library-empty { padding: 24px 12px; border: 1px dashed rgba(129,157,194,.2); border-radius: 12px; color: var(--muted); font-size: .8rem; text-align: center; }
         .library-status { min-height: 1.4em; margin: 10px 0 0; color: #aebed0; font-size: .73rem; overflow-wrap: anywhere; }
         .library-status[data-state="error"] { color: #efaaaa; }
-        .batch-history { margin-top: 14px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,37,62,.34); }
-        .batch-history h3 { margin: 0 0 8px; font-size: .9rem; }
-        .batch-history-list { display: grid; gap: 7px; max-height: 320px; overflow: auto; }
-        .batch-history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px; border-radius: 8px; background: rgba(3,10,19,.46); font-size: .7rem; }
-        .batch-history-row span { min-width: 0; overflow-wrap: anywhere; }
         .preset-export { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; }
-        .batch-history-status { color: var(--muted); font-size: .72rem; }
-        .batch-history-row { align-items: center; }
         .preset-export select { flex: 1 1 220px; min-width: 170px; }
         @media (max-width: 700px) {
             .library-entry-fields { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
@@ -583,11 +576,6 @@
                     <div id="turnstile-container" hidden aria-label="Security verification"></div>
                 </form>
                 <p class="privacy-note">The shared cache stores Place ID hints and creator IDs only—never cookies, API keys, or asset files.</p>
-                <section class="batch-history" aria-labelledby="batch-history-heading">
-                    <h3 id="batch-history-heading">Recent batches</h3>
-                    <p id="batch-history-status" class="batch-history-status" aria-live="polite"></p>
-                    <div id="batch-history-list" class="batch-history-list"></div>
-                </section>
             </div>
         </section>
         <section id="results" class="panel results ready" aria-labelledby="results-heading" aria-live="polite">

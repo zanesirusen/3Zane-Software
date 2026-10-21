@@ -21,8 +21,6 @@ const folderPath = document.querySelector('#folder-path');
 const assetInput = document.querySelector('#asset-ids');
 const assetIdCount = document.querySelector('#asset-id-count');
 const assetFileInput = document.querySelector('#asset-file-input');
-const batchHistoryList = document.querySelector('#batch-history-list');
-const batchHistoryStatus = document.querySelector('#batch-history-status');
 const autoPublishSetting = document.querySelector('#auto-publish-setting');
 const autoPublishCheckbox = document.querySelector('#auto-publish-enabled');
 const accessForm = document.querySelector('#access-form');
@@ -104,17 +102,13 @@ const MAX_PUBLISH_FILE_BYTES = 20_000_000;
 let downloadDirectory = null;
 let downloadFolderPath = null;
 const importedAssetNames = new Map();
-const BATCH_HISTORY_KEY = '3zane-asset-batch-history-v1';
-const MAX_BATCH_HISTORY = 10;
 const LOG_HISTORY_KEY = '3zane-asset-log-history-v1';
 const MAX_LOG_HISTORY = 1000;
-let batchHistory = readBatchHistory();
 let logHistory = readLogHistory();
 let activeLogBatchId = '';
 let logHistoryStorageError = '';
 let logHistoryRenderTimer = null;
 let logHistorySaveTimer = null;
-let retryBatchRequest = false;
 let turnstileScriptPromise;
 let activeOperationController = null;
 let clearAfterCancel = false;
@@ -629,39 +623,6 @@ function exportPublishedPreset(assets, presetName) {
     }
 }
 
-function readBatchHistory() {
-    try {
-        const stored = JSON.parse(localStorage.getItem(BATCH_HISTORY_KEY) || '[]');
-        if (!Array.isArray(stored)) return [];
-        return stored.filter((batch) => batch && typeof batch.id === 'string'
-            && Array.isArray(batch.ids) && Array.isArray(batch.failedIds)
-            && batch.ids.every((id) => typeof id === 'string' && /^\d{1,20}$/.test(id))
-            && batch.failedIds.every((id) => typeof id === 'string' && batch.ids.includes(id)))
-            .map((batch) => {
-                const rawNames = batch.names && typeof batch.names === 'object' && !Array.isArray(batch.names)
-                    ? batch.names
-                    : {};
-                const names = Object.fromEntries(Object.entries(rawNames).filter(([assetId, entry]) => batch.ids.includes(assetId)
-                    && entry && typeof entry.name === 'string' && entry.name.length <= 500));
-                const placeIdHints = Array.isArray(batch.placeIdHints)
-                    ? batch.placeIdHints.filter((id) => typeof id === 'string' && /^\d{1,20}$/.test(id)).slice(0, 10)
-                    : [];
-                return {
-                    id: batch.id,
-                    createdAt: typeof batch.createdAt === 'string' ? batch.createdAt : '',
-                    ids: batch.ids,
-                    failedIds: batch.failedIds,
-                    names,
-                    placeIdHints,
-                };
-            })
-            .slice(0, MAX_BATCH_HISTORY);
-    } catch (error) {
-        console.error('Could not load recent asset batches:', error);
-        return [];
-    }
-}
-
 function readLogHistory() {
     try {
         const stored = JSON.parse(localStorage.getItem(LOG_HISTORY_KEY) || '[]');
@@ -877,72 +838,6 @@ if (typeof desktopBridge?.onPublishAssetProgress === 'function') {
     desktopBridge.onPublishAssetProgress(updateLogQueuePublishResult);
 }
 
-function renderBatchHistory() {
-    batchHistoryList.replaceChildren();
-    if (!batchHistory.length) {
-        batchHistoryStatus.textContent = 'Finished batches will be kept on this device. Failed downloads can be retried without resending successful IDs.';
-        return;
-    }
-    batchHistoryStatus.textContent = `${batchHistory.length} recent batch(es) saved on this device.`;
-    for (const batch of batchHistory) {
-        const row = document.createElement('div');
-        row.className = 'batch-history-row';
-        const summary = document.createElement('span');
-        const created = new Date(batch.createdAt);
-        const timestamp = Number.isFinite(created.getTime()) ? created.toLocaleString() : 'Date unavailable';
-        summary.textContent = `${timestamp} · ${batch.ids.length} total · ${batch.ids.length - batch.failedIds.length} downloaded · ${batch.failedIds.length} failed`;
-        const retry = document.createElement('button');
-        retry.type = 'button';
-        retry.className = 'button-secondary';
-        retry.textContent = 'Retry failed';
-        retry.disabled = batch.failedIds.length === 0;
-        retry.setAttribute('aria-label', `Retry ${batch.failedIds.length} failed asset(s) from ${timestamp}`);
-        retry.addEventListener('click', () => retryFailedBatch(batch));
-        row.append(summary, retry);
-        batchHistoryList.append(row);
-    }
-}
-
-function saveBatchHistory(ids, failedIds, namesById, placeIdHints) {
-    const failed = [...new Set(failedIds)].filter((assetId) => ids.includes(assetId));
-    const historyRecord = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        createdAt: new Date().toISOString(),
-        ids: [...ids],
-        failedIds: failed,
-        names: Object.fromEntries([...namesById].filter(([assetId]) => ids.includes(assetId))),
-        placeIdHints: [...placeIdHints],
-    };
-    batchHistory = [historyRecord, ...batchHistory].slice(0, MAX_BATCH_HISTORY);
-    try {
-        localStorage.setItem(BATCH_HISTORY_KEY, JSON.stringify(batchHistory));
-        renderBatchHistory();
-    } catch (error) {
-        batchHistory = batchHistory.filter((batch) => batch.id !== historyRecord.id);
-        batchHistoryStatus.textContent = `Could not save batch history: ${error.message || 'storage unavailable'}.`;
-        console.error('Could not save recent asset batch:', error);
-    }
-}
-
-function retryFailedBatch(batch) {
-    importedAssetNames.clear();
-    const entries = batch.failedIds.map((assetId) => {
-        const entry = batch.names[assetId];
-        if (entry?.name) return `{ ${escapeLuaString(entry.name)}, ${assetId} },`;
-        return assetId;
-    });
-    for (const assetId of batch.failedIds) {
-        if (batch.names[assetId]) importedAssetNames.set(assetId, batch.names[assetId]);
-    }
-    assetInput.value = entries.join('\n');
-    document.querySelector('#place-id').value = batch.placeIdHints.join('\n');
-    retryBatchRequest = true;
-    updateAssetIdCount();
-    assetInput.focus();
-    status.textContent = `Loaded ${batch.failedIds.length} failed asset(s) only. Press Inspect & download to retry.`;
-    selectView('direct-id');
-}
-
 async function inspectAssetMetadata(assetIds, signal) {
     const response = await apiFetch('/api/inspect', {
         method: 'POST',
@@ -1050,8 +945,6 @@ document.querySelector('#library-remove-records').addEventListener('click', asyn
         setLibraryStatus(`Could not remove library records: ${error.message || 'unknown error'}.`, true);
     }
 });
-
-renderBatchHistory();
 
 function renderCreatorOptions() {
     const selectedType = creatorTypeInput.value;
@@ -1466,7 +1359,6 @@ clearAllButton.addEventListener('click', () => {
         : '';
     assetFileInput.value = '';
     importedAssetNames.clear();
-    retryBatchRequest = false;
     updateAssetIdCount();
 });
 
@@ -1613,7 +1505,6 @@ assetInput.addEventListener('input', () => {
     for (const assetId of importedAssetNames.keys()) {
         if (!remainingIds.has(assetId)) importedAssetNames.delete(assetId);
     }
-    retryBatchRequest = false;
     updateAssetIdCount();
 });
 updateAssetIdCount();
@@ -2188,8 +2079,6 @@ form.addEventListener('submit', async (event) => {
         return;
     }
     const namesById = requestedAssetNames();
-    const isRetryBatch = retryBatchRequest;
-    retryBatchRequest = false;
     if (desktopBridge && !downloadFolderPath) {
         status.textContent = 'Choose a download folder to show its full path and save the file there.';
         folderStatus.textContent = 'Choose a destination folder before starting the download.';
@@ -2242,7 +2131,6 @@ form.addEventListener('submit', async (event) => {
     setLoading(true);
     status.textContent = 'Requesting asset metadata…';
     logEvent(`Checking ${assetIds.length} numeric asset ID(s); this format check does not prove that Roblox recognizes them.`);
-    if (isRetryBatch) logEvent(`Retrying failed assets only (${assetIds.length} ID(s)); previously successful asset IDs were not included.`);
     logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
 
     let inspectedAssets = assetIds.map((assetId) => ({ assetId, metadata: null }));
@@ -2414,7 +2302,6 @@ form.addEventListener('submit', async (event) => {
                 logEvent('Downloads completed, but writing a Place ID hint to the shared cache failed.', 'error');
             }
             await publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, operationController.signal);
-            saveBatchHistory(assetIds, [...downloadFailedIds], namesById, placeIdHints);
             return;
         }
 
@@ -2481,7 +2368,6 @@ form.addEventListener('submit', async (event) => {
             logEvent('Download completed, but writing the Place ID hint to the shared cache failed.', 'error');
         }
         await publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedAssets, operationController.signal);
-        saveBatchHistory(assetIds, [...downloadFailedIds], namesById, placeIdHints);
     } catch (error) {
         const finalQueueStatus = operationController.signal.aborted ? 'cancelled' : 'failed';
         const queueMessage = operationController.signal.aborted
@@ -2500,7 +2386,6 @@ form.addEventListener('submit', async (event) => {
         }
         if (!operationController.signal.aborted) {
             await publishDownloadedAssetsAfterDownload([], inspectedAssets, operationController.signal);
-            saveBatchHistory(assetIds, [...downloadFailedIds], namesById, placeIdHints);
         }
     } finally {
         turnstileChallenge?.cleanup();

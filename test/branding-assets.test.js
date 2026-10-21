@@ -46,7 +46,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /asset\.playbackSpeed/);
     assert.match(appHtml, /playbackSpeed is a number or nil/);
     assert.doesNotMatch(appHtml, /asset-preview|Review imported assets|Check metadata &amp; continue/);
-    assert.match(appHtml, /id="batch-history-list"/);
+    assert.doesNotMatch(appHtml, /Recent batches|batch-history/);
     assert.match(appHtml, /data-view="logs"><span class="nav-icon" aria-hidden="true">≡<\/span>Log History/);
     assert.match(appHtml, /<section id="results" class="panel results ready" aria-labelledby="results-heading" aria-live="polite">[\s\S]*?<section id="published-assets-view"/);
     assert.match(appHtml, /id="log-history-list" class="queue-list"/);
@@ -64,7 +64,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(electronPreload, /onPublishAssetProgress: \(callback\)/);
     assert.match(electronMain, /onResult: \(result\) => \{[\s\S]*send\('publish-asset-progress', result\)/);
     assert.match(appHtml, /id="library-export-preset-button"/);
-    assert.match(appScript, /function retryFailedBatch/);
+    assert.doesNotMatch(appScript, /BATCH_HISTORY_KEY|function retryFailedBatch|saveBatchHistory/);
     assert.match(appScript, /async function inspectAssetMetadata\(assetIds, signal\)/);
     assert.match(appScript, /inspectedAssets = await inspectAssetMetadata\(assetIds, operationController\.signal\)/);
     assert.match(appScript, /form\.addEventListener\('submit', async \(event\) =>/);
