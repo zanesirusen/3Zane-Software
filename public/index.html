@@ -30,7 +30,8 @@
         .desktop-titlebar-drag { display: none; }
         .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; pointer-events: none; }
         .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
-        .desktop-app .desktop-titlebar-drag, .desktop-app .desktop-titlebar-drag * { -webkit-app-region: drag; pointer-events: none; }
+        .desktop-app .desktop-titlebar-drag { -webkit-app-region: drag; pointer-events: auto; cursor: move; }
+        .desktop-app .desktop-titlebar-drag *:not(.desktop-window-control) { -webkit-app-region: drag; pointer-events: none; }
         .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; pointer-events: auto; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
         .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-app-region: drag; pointer-events: none; }
@@ -93,20 +94,20 @@
         .sidebar-brand .brand-mark { width: 30px; height: 30px; }
         .sidebar-brand-name { min-width: 0; color: #f1f1f3; font-size: .76rem; font-weight: 750; line-height: 1.2; }
         .sidebar-brand-name span { display: block; margin-top: 3px; color: var(--muted); font-size: .64rem; font-weight: 500; }
-        .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; flex: 1 1 auto; align-content: start; }
+        .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; flex: 1 1 auto; align-content: start; overflow: visible; }
         .sidebar-nav button { display: flex; min-height: 40px; align-items: center; gap: 9px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #aeb0b8; font: inherit; font-size: .8rem; font-weight: 620; text-align: left; transition: background .18s, color .18s, border-color .18s; }
         .sidebar-nav button[hidden] { display: none; }
         .sidebar-nav button:hover { transform: none; box-shadow: none; background: rgba(255,255,255,.06); color: #fff; }
         .sidebar-nav button[aria-current="page"] { border-color: rgba(80,166,255,.28); background: linear-gradient(100deg, rgba(26,92,169,.28), rgba(90,176,255,.07)); color: #edf6ff; box-shadow: inset 2px 0 var(--accent-bright); }
         .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
-        .sidebar-status { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
+        .sidebar-status { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; flex-shrink: 0; margin-top: auto; }
         .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #81848d; transition: background .2s, box-shadow .2s; }
         .sidebar-status[data-state="online"] .live-dot { background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
         .sidebar-status[data-state="offline"] .live-dot { background: #e18484; box-shadow: 0 0 10px rgba(225,132,132,.5); }
-        .sidebar-credit { display: flex; align-items: center; gap: 9px; margin: 6px 3px 0; padding: 6px 1px 2px; border-top: 1px solid rgba(129,157,194,.1); }
+        .sidebar-credit { display: flex; align-items: center; gap: 9px; margin: 6px 3px 0; padding: 6px 1px 2px; border-top: 1px solid rgba(129,157,194,.1); flex-shrink: 0; }
         .sidebar-avatar { width: 28px; height: 28px; flex: none; border: 1px solid rgba(115,151,194,.34); border-radius: 50%; object-fit: cover; box-shadow: 0 0 12px rgba(50,96,151,.18); }
         .sidebar-credit span { color: #aebed0; font-size: .68rem; font-weight: 650; letter-spacing: .015em; }
-        .discord-link { display: flex; min-height: 30px; align-items: center; gap: 9px; margin: 6px 0 0; padding: 0 8px; border: 1px solid rgba(101,127,179,.18); border-radius: 9px; background: linear-gradient(100deg, rgba(74,91,145,.14), rgba(40,54,89,.08)); color: #aebbd0; font-size: .68rem; font-weight: 650; text-decoration: none; transition: border-color .2s, background .2s, color .2s, box-shadow .2s; }
+        .discord-link { display: flex; min-height: 30px; align-items: center; gap: 9px; margin: 6px 0 0; padding: 0 8px; border: 1px solid rgba(101,127,179,.18); border-radius: 9px; background: linear-gradient(100deg, rgba(74,91,145,.14), rgba(40,54,89,.08)); color: #aebbd0; font-size: .68rem; font-weight: 650; text-decoration: none; transition: border-color .2s, background .2s, color .2s, box-shadow .2s; flex-shrink: 0; }
         .discord-link:hover { border-color: rgba(117,141,198,.42); background: linear-gradient(100deg, rgba(74,91,145,.24), rgba(40,54,89,.14)); color: #d5dfec; box-shadow: 0 0 16px rgba(67,88,145,.15); }
         .discord-link svg { width: 17px; height: 17px; flex: none; fill: currentColor; }
         .app-main { min-width: 0; }
@@ -169,14 +170,15 @@
         .access-state { display: flex; align-items: center; gap: 10px; margin: 16px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.03); }
         .desktop-only-note { padding: 12px; border: 1px solid rgba(216,175,102,.24); border-radius: 10px; background: rgba(120,81,20,.1); color: #d6c295 !important; }
         .app-view > footer { margin: 16px 2px 0; }
-        .desktop-app .app-sidebar { min-height: calc(100vh - 28px); }
+        .desktop-app .app-view > footer { margin: 14px 2px 8px; padding-bottom: 4px; }
+        .desktop-app .app-sidebar { min-height: 0; }
         .desktop-app .app-shell { gap: 14px; }
         .desktop-app .app-sidebar { top: 4px; padding: 10px 9px 8px; }
         .desktop-app .sidebar-nav { margin-top: 8px; gap: 3px; }
         .desktop-app .sidebar-nav button { min-height: 34px; }
         .desktop-app .sidebar-caption { font-size: .6rem; }
-        .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 14px 0; }
-        .desktop-app .app-sidebar { position: relative; top: auto; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; padding-bottom: 18px; }
+        .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 32px 0; }
+        .desktop-app .app-sidebar { position: relative; top: auto; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; padding-bottom: 18px; display: flex; flex-direction: column; }
         .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
         .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
         .live-header h1 { margin-bottom: 8px; }
