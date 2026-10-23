@@ -41,7 +41,6 @@ jobs:
             dist-desktop/3Zane-Asset-Downloader-Setup.exe
             dist-desktop/latest.yml
             dist-desktop/3Zane-Asset-Downloader-Setup.exe.blockmap
-          overwrite_files: true
           fail_on_unmatched_files: true
       - name: Remove unneeded release assets
         env:
