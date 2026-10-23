@@ -146,6 +146,18 @@ autoPublishCheckbox.addEventListener('change', () => {
 if (typeof desktopBridge?.windowControl === 'function') {
     document.body.classList.add('custom-window-controls-ready');
 }
+// JS-based titlebar drag — lebih reliable dari CSS -webkit-app-region di Electron 30+
+if (typeof desktopBridge?.startWindowMove === 'function') {
+    const titlebar = document.querySelector('.desktop-titlebar-drag');
+    if (titlebar) {
+        titlebar.addEventListener('mousedown', (e) => {
+            // Hanya drag dari area titlebar sendiri, bukan tombol window controls
+            if (e.target.closest('.desktop-window-control')) return;
+            if (e.button !== 0) return; // hanya left click
+            desktopBridge.startWindowMove();
+        });
+    }
+}
 if (accessToken) document.body.classList.add('access-granted');
 for (const control of windowControlButtons) {
     control.addEventListener('click', async () => {
