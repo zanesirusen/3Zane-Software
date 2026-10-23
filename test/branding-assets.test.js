@@ -91,7 +91,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /\.desktop-app \.app-sidebar \{ position: relative; top: auto; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto;/);
     assert.match(appHtml, /id="publish-user-account" class="creator-account-summary" hidden/);
     assert.match(appHtml, /appearance: none;[^}]*background-position: right 13px center/);
-    assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*inset: 0 138px auto 0/);
+    assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*inset: 0 0 auto 0/);
     assert.match(appHtml, /\.desktop-app\.custom-window-controls-ready \.desktop-titlebar-drag \{ right: 0; \}/);
     assert.match(appHtml, /\.desktop-app:not\(\.custom-window-controls-ready\) \.desktop-window-controls \{ display: none; \}/);
     assert.match(appHtml, /\.desktop-window-controls \{[^}]*-webkit-app-region: no-drag/);
