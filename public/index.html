@@ -28,10 +28,10 @@
         body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
-        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; pointer-events: none; }
         .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
-        .desktop-app .desktop-titlebar-drag, .desktop-app .desktop-titlebar-drag * { -webkit-app-region: drag; }
-        .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; }
+        .desktop-app .desktop-titlebar-drag, .desktop-app .desktop-titlebar-drag * { -webkit-app-region: drag; pointer-events: none; }
+        .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; pointer-events: auto; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
         .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-app-region: drag; pointer-events: none; }
         .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; -webkit-app-region: no-drag; }
@@ -93,13 +93,13 @@
         .sidebar-brand .brand-mark { width: 30px; height: 30px; }
         .sidebar-brand-name { min-width: 0; color: #f1f1f3; font-size: .76rem; font-weight: 750; line-height: 1.2; }
         .sidebar-brand-name span { display: block; margin-top: 3px; color: var(--muted); font-size: .64rem; font-weight: 500; }
-        .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; }
+        .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; flex: 1 1 auto; align-content: start; }
         .sidebar-nav button { display: flex; min-height: 40px; align-items: center; gap: 9px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #aeb0b8; font: inherit; font-size: .8rem; font-weight: 620; text-align: left; transition: background .18s, color .18s, border-color .18s; }
         .sidebar-nav button[hidden] { display: none; }
         .sidebar-nav button:hover { transform: none; box-shadow: none; background: rgba(255,255,255,.06); color: #fff; }
         .sidebar-nav button[aria-current="page"] { border-color: rgba(80,166,255,.28); background: linear-gradient(100deg, rgba(26,92,169,.28), rgba(90,176,255,.07)); color: #edf6ff; box-shadow: inset 2px 0 var(--accent-bright); }
         .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
-        .sidebar-status { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 8px 4px 4px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
+        .sidebar-status { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
         .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #81848d; transition: background .2s, box-shadow .2s; }
         .sidebar-status[data-state="online"] .live-dot { background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
         .sidebar-status[data-state="offline"] .live-dot { background: #e18484; box-shadow: 0 0 10px rgba(225,132,132,.5); }
@@ -647,7 +647,7 @@
                 <p class="field-note">For imported M.Collections playlists, use Full Collections module here after auto-publishing. It rebuilds the original playlist format with the new published SoundIds; unsuccessful publishes are left out. No file is saved automatically.</p>
                 <p class="library-status">Published assets are organized automatically by type; Audio speed tags are added when detected. You can edit folders and tags below.</p>
                 <label for="library-template">Custom template <span class="field-note">Placeholders: {id}, {uri}, {name}, {type}, {originalId}, {playbackSpeed}. Text values are escaped as Lua strings; playbackSpeed is a number or nil.</span></label>
-                <textarea id="library-template" class="library-template" spellcheck="false">["{name}"] = {uri},</textarea>
+                <textarea id="library-template" class="library-template" spellcheck="false">[{name}] = {uri},</textarea>
                 <p id="library-status" class="library-status" role="status" aria-live="polite"></p>
                 <div id="published-assets-list" class="library-list"></div>
             </div>

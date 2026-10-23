@@ -84,7 +84,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /class="sidebar-credit"[\s\S]*Profile\.png[\s\S]*Made by 3Zane/);
     assert.match(appHtml, /class="desktop-titlebar-drag"[\s\S]*class="desktop-titlebar-name">3Zane Asset Downloader/);
     assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*display: flex; align-items: center;[^}]*-webkit-app-region: drag/);
-    assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag, \.desktop-app \.desktop-titlebar-drag \* \{ -webkit-app-region: drag; \}/);
+    assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag, \.desktop-app \.desktop-titlebar-drag \* \{ -webkit-app-region: drag; pointer-events: none; \}/);
     assert.match(appHtml, /body\.desktop-app \{ height: 100vh; min-height: 0; overflow: hidden; \}/);
     assert.match(appHtml, /\.desktop-app main \{[^}]*inset: 36px 0 0;[^}]*overflow: hidden;/);
     assert.match(appHtml, /\.desktop-app \.app-main \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain/);
