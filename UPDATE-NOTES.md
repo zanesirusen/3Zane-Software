@@ -27,6 +27,21 @@
 - Full automated test suite: 72 tests passed.
 - Focused UI/branding checks and JavaScript syntax checks passed.
 
+## Update #10 — October 23, 2026
+
+### Fixed
+
+- Fixed sidebar bottom area (API Online, Made by 3Zane, Discord) tenggelam di desktop app — sidebar sekarang `overflow-y: auto` dengan `padding-bottom` yang cukup sehingga semua elemen terlihat.
+- Fixed desktop window drag — titlebar name sekarang punya `pointer-events: none` dan explicit `-webkit-app-region: drag` agar area drag lebih responsif.
+
+### Improved
+
+- Update check interval diperkecil dari 30 menit menjadi **2 menit** — notifikasi update muncul jauh lebih cepat setelah GitHub Actions selesai build (biasanya dalam 2 menit setelah download selesai).
+
+### Validation
+
+- Full automated test suite: 117 tests passed, 0 failures.
+
 ## Update #9 — October 23, 2026
 
 ### Fixed

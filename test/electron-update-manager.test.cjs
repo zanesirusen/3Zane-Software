@@ -61,7 +61,7 @@ test('checks on launch, on focus, and periodically, then prompts to restart', as
     assert.equal(autoUpdater.autoDownload, true);
     assert.equal(autoUpdater.autoInstallOnAppQuit, true);
     assert.equal(calls.checks, 1);
-    assert.equal(calls.scheduled.interval, 30 * 60 * 1000);
+    assert.equal(calls.scheduled.interval, 2 * 60 * 1000);
 
     app.emit('browser-window-focus');
     await new Promise((resolve) => setImmediate(resolve));
@@ -76,7 +76,7 @@ test('checks on launch, on focus, and periodically, then prompts to restart', as
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(calls.checks, 2, 'the periodic check respects the minimum check interval');
 
-    setCurrentTime(30 * 60 * 1000);
+    setCurrentTime(2 * 60 * 1000);
     calls.scheduled.callback();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(calls.checks, 3);

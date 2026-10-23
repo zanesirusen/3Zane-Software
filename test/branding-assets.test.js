@@ -88,7 +88,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /body\.desktop-app \{ height: 100vh; min-height: 0; overflow: hidden; \}/);
     assert.match(appHtml, /\.desktop-app main \{[^}]*inset: 36px 0 0;[^}]*overflow: hidden;/);
     assert.match(appHtml, /\.desktop-app \.app-main \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain/);
-    assert.match(appHtml, /\.desktop-app \.app-sidebar \{ position: relative; top: auto; height: 100%; min-height: 0; overflow: hidden; \}/);
+    assert.match(appHtml, /\.desktop-app \.app-sidebar \{ position: relative; top: auto; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto;/);
     assert.match(appHtml, /id="publish-user-account" class="creator-account-summary" hidden/);
     assert.match(appHtml, /appearance: none;[^}]*background-position: right 13px center/);
     assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*inset: 0 138px auto 0/);
@@ -232,7 +232,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(electronMain, /return \{ path: downloadFolderPath \}/);
 
     const updateManager = fs.readFileSync(path.join(root, 'electron', 'update-manager.cjs'), 'utf8');
-    assert.match(updateManager, /UPDATE_CHECK_INTERVAL_MS = 30 \* 60 \* 1000/);
+    assert.match(updateManager, /UPDATE_CHECK_INTERVAL_MS = 2 \* 60 \* 1000/);
     assert.match(updateManager, /app\.on\('browser-window-focus', checkForUpdates\)/);
     assert.match(updateManager, /buttons: \['Restart now', 'Later'\]/);
     assert.match(updateManager, /quitAndInstall\(false, true\)/);

@@ -1,6 +1,6 @@
 'use strict';
 
-const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL_MS = 2 * 60 * 1000;
 const MIN_UPDATE_CHECK_INTERVAL_MS = 60 * 1000;
 
 function createUpdateManager({
