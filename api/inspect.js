@@ -1,32 +1,10 @@
 'use strict';
 
-const { consumeLocalRateLimit } = require('./download');
+const { sendJson, sameOrigin, getClientIp } = require('./_helpers');
+const { consumeLocalRateLimit, MAX_ASSETS } = require('./download');
 const { isAccessAuthorized } = require('../pipeline/access-token');
 
-const MAX_ASSETS = 1000;
 const METADATA_CONCURRENCY = 12;
-
-function sendJson(res, status, body, extraHeaders = {}) {
-    const payload = Buffer.from(JSON.stringify(body));
-    res.writeHead(status, {
-        'content-type': 'application/json; charset=utf-8',
-        'content-length': payload.length,
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff',
-        ...extraHeaders,
-    });
-    res.end(payload);
-}
-
-function sameOrigin(req) {
-    const origin = req.headers.origin;
-    if (!origin) return true;
-    try {
-        return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
-    } catch {
-        return false;
-    }
-}
 
 function validIds(value) {
     if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ASSETS) return null;
@@ -79,13 +57,9 @@ function createInspectHandler({
                 'www-authenticate': 'Bearer',
             });
         }
-        const ip = req.headers['x-real-ip']
-            || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
-            || req.socket?.remoteAddress
-            || 'unknown';
         let rate;
         try {
-            rate = await consumeRateLimit(ip);
+            rate = await consumeRateLimit(getClientIp(req));
         } catch (error) {
             logger.error('[vercel-spoofer] Metadata rate limit failed:', error.message);
             return sendJson(res, 503, { error: 'Metadata inspection is temporarily unavailable.' });

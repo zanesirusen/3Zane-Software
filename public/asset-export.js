@@ -100,8 +100,8 @@
     }
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { formatPublishedAssetPreset };
+        module.exports = { formatPublishedAssetPreset, escapeLuaString };
     } else {
-        globalScope.zaneAssetExport = Object.freeze({ formatPublishedAssetPreset });
+        globalScope.zaneAssetExport = Object.freeze({ formatPublishedAssetPreset, escapeLuaString });
     }
 }(typeof window === 'undefined' ? globalThis : window));

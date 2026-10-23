@@ -7,7 +7,7 @@ const { pipeline } = require('node:stream/promises');
 const { createNeonPlaceCache } = require('../pipeline/neon-place-cache');
 const { isAccessAuthorized } = require('../pipeline/access-token');
 const { getHostname, verifyTurnstileToken } = require('./turnstile');
-
+const { sendJson, sameOrigin, getClientIp } = require('./_helpers');
 const MAX_ASSETS = 1000;
 const MAX_COOKIE_LENGTH = 4096;
 const MAX_CLIENT_PLACE_HINTS = 10;
@@ -28,19 +28,6 @@ class DownloadResponseError extends Error {
         this.headers = headers;
         this.jsonPayload = jsonPayload;
     }
-}
-
-function sendJson(res, status, body, extraHeaders = {}) {
-    if (res.headersSent) return;
-    const payload = Buffer.from(JSON.stringify(body));
-    res.writeHead(status, {
-        'content-type': 'application/json; charset=utf-8',
-        'content-length': payload.length,
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff',
-        ...extraHeaders,
-    });
-    res.end(payload);
 }
 
 function getRequestBody(req) {
@@ -79,24 +66,6 @@ function safeFilename(value, fallback) {
         .trim()
         .slice(0, 150);
     return clean || fallback;
-}
-
-function getClientIp(req) {
-    const realIp = req.headers['x-real-ip'];
-    if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
-    const forwarded = req.headers['x-forwarded-for'];
-    if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
-    return req.socket?.remoteAddress || 'unknown';
-}
-
-function sameOrigin(req) {
-    const origin = req.headers.origin;
-    if (!origin) return true;
-    try {
-        return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
-    } catch {
-        return false;
-    }
 }
 
 function createLocalRateLimiter({
@@ -495,7 +464,6 @@ function createDownloadHandler({
                     );
                 }
             }
-            throw new Error('Asset download retry loop ended unexpectedly.');
         };
         try {
             recentHints = await placeCache.getRecentPlaceHints();
@@ -539,7 +507,7 @@ function createDownloadHandler({
                     'cache-control': 'no-store',
                     'x-content-type-options': 'nosniff',
                 });
-                return res.end(error.body);
+                return res.end(error.body ?? undefined);
             }
             logger.error('[vercel-spoofer] Download request failed:', error.message);
             return sendJson(res, 502, { error: 'The authorized Roblox download could not be completed.' });
@@ -577,7 +545,9 @@ module.exports = async function vercelDownload(req, res) {
         const statusStore = databaseConnected ? createLiveStatusStore() : null;
         defaultHandler = createDownloadHandler({
             placeCache,
-            recordActivity: statusStore?.recordActivity,
+            recordActivity: statusStore
+                ? (s, f) => statusStore.recordActivity(s, f)
+                : async () => {},
             logger: console,
         });
     }
@@ -589,6 +559,7 @@ module.exports.parseHints = parseHints;
 module.exports.createLocalRateLimiter = createLocalRateLimiter;
 module.exports.consumeLocalRateLimit = consumeLocalRateLimit;
 module.exports.isDatabaseConfigured = isDatabaseConfigured;
+module.exports.MAX_ASSETS = MAX_ASSETS;
 module.exports.config = {
     api: {
         bodyParser: { sizeLimit: '64kb' },

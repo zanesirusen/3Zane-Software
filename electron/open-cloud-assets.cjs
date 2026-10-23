@@ -1,8 +1,8 @@
 'use strict';
 
-const ASSET_TYPES = new Set(['Audio', 'Model', 'Decal', 'Image', 'Mesh', 'Animation', 'Video']);
+const { ASSET_TYPES } = require('./asset-types.cjs');
 const MAX_ASSET_BYTES = 20_000_000;
-const REUPLOAD_DESCRIPTION = 'Reuploadt by 3Zane';
+const REUPLOAD_DESCRIPTION = 'Reuploaded by 3Zane';
 const API_ORIGIN = 'https://apis.roblox.com';
 const ROBLOX_COOKIE_PATTERN = /^\.ROBLOSECURITY\s*=/i;
 const PUBLISHABLE_ASSET_TYPES = Object.freeze({

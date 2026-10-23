@@ -486,35 +486,18 @@ async function expandUniverseCandidates(resolved, cookie, signal) {
 async function whoAmI(cookie, signal) {
   const headers = { "User-Agent": CLIENT_UA, Cookie: `.ROBLOSECURITY=${cookie}`, Accept: "application/json" };
   const out = { identified: false, userId: null, username: null, groups: [] };
-  const [authenticated, legacy] = await Promise.all([
-    json("https://users.roblox.com/v1/users/authenticated", headers, signal).catch(() => null),
-    json("https://auth.roblox.com/v1/users/0", headers, signal).catch(() => null),
-  ]);
+  const authenticated = await json("https://users.roblox.com/v1/users/authenticated", headers, signal).catch(() => null);
   throwIfAborted(signal);
-  const me = authenticated?.id ? authenticated : legacy;
-  if (!me?.id) return out;
+  if (!authenticated?.id) return out;
 
   out.identified = true;
-  out.userId = String(me.id);
-  out.username = me.name || me.displayName || null;
+  out.userId = String(authenticated.id);
+  out.username = authenticated.name || authenticated.displayName || null;
   out.groups = await publicUserGroups(out.userId, signal).catch(() => {
     throwIfAborted(signal);
     return [];
   });
   throwIfAborted(signal);
-  if (!out.groups.length) {
-    try {
-      const groups = await json("https://auth.roblox.com/v1/users/0/groups", headers, signal);
-      out.groups = (groups || []).map((g) => ({
-        id: String(g.id),
-        name: g.name,
-        role: g.role?.name,
-      }));
-    } catch {
-      throwIfAborted(signal);
-      /* group tidak wajib */
-    }
-  }
   return out;
 }
 

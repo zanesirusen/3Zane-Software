@@ -5,6 +5,12 @@
     },
     "api/download.js": {
       "maxDuration": 300
+    },
+    "api/access.js": {
+      "maxDuration": 30
+    },
+    "api/status.js": {
+      "maxDuration": 30
     }
   }
 }

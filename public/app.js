@@ -527,6 +527,10 @@ function selectedOrFilteredPublishedAssets() {
         : filteredPublishedAssets();
 }
 
+// escapeLuaString is provided by assetExport (window.zaneAssetExport) from asset-export.js
+const escapeLuaString = assetExport.escapeLuaString;
+
+// escapeLuaString: mirrors the same function in asset-export.js for use in app-level exports.
 function escapeLuaString(value) {
     const escaped = Array.from(String(value), (character) => {
         if (character === '\\') return '\\\\';

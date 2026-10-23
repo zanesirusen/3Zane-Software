@@ -220,16 +220,16 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.equal(uploads[0].file.type, 'audio/ogg');
         assert.equal(uploads[0].request.assetType, 'Audio');
         assert.equal(uploads[0].request.displayName, 'Gunz - Lawan Arus');
-        assert.equal(uploads[0].request.description, 'Reuploadt by 3Zane');
+        assert.equal(uploads[0].request.description, 'Reuploaded by 3Zane');
         assert.equal(uploads[1].file.size, 3);
         assert.equal(uploads[1].request.assetType, 'Decal');
         assert.equal(uploads[1].request.displayName, 'second');
-        assert.equal(uploads[1].request.description, 'Reuploadt by 3Zane');
+        assert.equal(uploads[1].request.description, 'Reuploaded by 3Zane');
         assert.deepEqual(results, [
             {
                 originalAssetId: '101',
                 originalName: 'First upload',
-                description: 'Reuploadt by 3Zane',
+                description: 'Reuploaded by 3Zane',
                 assetId: '7001',
                 pending: false,
                 operationId: 'op_1',
@@ -242,7 +242,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
             {
                 originalAssetId: '202',
                 originalName: 'Second upload',
-                description: 'Reuploadt by 3Zane',
+                description: 'Reuploaded by 3Zane',
                 assetId: '7002',
                 pending: false,
                 operationId: 'op_2',
@@ -297,7 +297,7 @@ test('surfaces Roblox errors without retrying or hiding the response', async () 
         assert.deepEqual(result[0], {
             originalAssetId: '303',
             originalName: 'Animation',
-            description: 'Reuploadt by 3Zane',
+            description: 'Reuploaded by 3Zane',
             assetId: '7303',
             pending: false,
             operationId: 'animation_303',

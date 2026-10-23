@@ -3,8 +3,7 @@
 const { mkdir, readFile, rename, unlink, writeFile } = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
-
-const ASSET_TYPES = new Set(['Audio', 'Model', 'Decal', 'Image', 'Mesh', 'Animation', 'Video']);
+const { ASSET_TYPES } = require('./asset-types.cjs');
 let mutationQueue = Promise.resolve();
 
 function cleanText(value, label, maxLength, { required = false } = {}) {

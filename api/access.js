@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { sendJson, sameOrigin, getClientIp } = require('./_helpers');
 const { createLocalRateLimiter } = require('./download');
 const { getBearerToken, signAccessToken, verifyAccessToken } = require('../pipeline/access-token');
 
@@ -8,28 +9,6 @@ const consumeAccessRateLimit = createLocalRateLimiter({
     windowMs: 15 * 60_000,
     maxRequests: 10,
 });
-
-function sendJson(res, statusCode, body, extraHeaders = {}) {
-    const payload = Buffer.from(JSON.stringify(body));
-    res.writeHead(statusCode, {
-        'content-type': 'application/json; charset=utf-8',
-        'content-length': payload.length,
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff',
-        ...extraHeaders,
-    });
-    res.end(payload);
-}
-
-function sameOrigin(req) {
-    const origin = req.headers.origin;
-    if (!origin) return true;
-    try {
-        return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
-    } catch {
-        return false;
-    }
-}
 
 function secureEquals(left, right) {
     const leftHash = crypto.createHash('sha256').update(left).digest();
@@ -71,11 +50,7 @@ function createAccessHandler({
 
         let rate;
         try {
-            const ip = req.headers['x-real-ip']
-                || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
-                || req.socket?.remoteAddress
-                || 'unknown';
-            rate = await consumeRateLimit(ip);
+            rate = await consumeRateLimit(getClientIp(req));
         } catch (error) {
             logger.error('[dashboard-access] Rate limit check failed:', error.message);
             return sendJson(res, 503, { error: 'Access verification is temporarily unavailable.' });

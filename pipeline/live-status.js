@@ -121,4 +121,4 @@ function createLiveStatusStore({
     };
 }
 
-module.exports = { createLiveStatusStore, MAX_RECENT_ACTIVITY };
+module.exports = { createLiveStatusStore };

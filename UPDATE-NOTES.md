@@ -27,6 +27,30 @@
 - Full automated test suite: 72 tests passed.
 - Focused UI/branding checks and JavaScript syntax checks passed.
 
+## Update #8 — October 23, 2026
+
+### Fixed
+
+- Fixed typo in the Roblox Open Cloud asset description: `"Reuploadt by 3Zane"` → `"Reuploaded by 3Zane"` — this string is sent publicly to the Roblox API on every publish.
+- Fixed `statusStore.recordActivity` being passed as a detached method, which caused `this` to be lost and activity recording to silently fail.
+- Fixed `app.whenReady()` promise chain in the Electron main process: the `activate` listener was being registered even after a startup error called `app.quit()`.
+- Fixed `dashboardReady` promise never settling if the main window was closed before `ready-to-show` fired, causing a potential memory leak and hanging awaits.
+- Fixed `res.end(null)` in the download error handler — replaced with `res.end(undefined)` to avoid undefined behavior in Node.js writable streams.
+- Removed unreachable `throw` at the end of the asset download retry loop (dead code).
+- Removed invalid fallback URL `auth.roblox.com/v1/users/0` from `whoAmI()` in the asset reader — user ID 0 is not a valid Roblox account.
+
+### Improved
+
+- Extracted shared `sendJson`, `sameOrigin`, and `getClientIp` helpers into `api/_helpers.js` — previously duplicated across all four API route handlers.
+- Extracted shared `ASSET_TYPES` constant into `electron/asset-types.cjs` — previously duplicated between `open-cloud-assets.cjs` and `published-asset-library.cjs`.
+- `MAX_ASSETS` in `api/inspect.js` is now imported from `api/download.js` instead of being a separate hardcoded copy.
+- Removed `MAX_RECENT_ACTIVITY` from the `pipeline/live-status.js` public exports — it is an internal constant and was not used by any production code outside that file.
+- Added explicit `maxDuration` configuration for `api/access.js` and `api/status.js` in `vercel.json` so all four serverless functions have documented timeout settings.
+
+### Validation
+
+- Full automated test suite: 117 tests passed, 0 failures.
+
 ## Update #7 — October 14, 2026
 
 ### Added

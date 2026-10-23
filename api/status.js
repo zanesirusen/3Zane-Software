@@ -1,29 +1,8 @@
 'use strict';
 
+const { sendJson, sameOrigin } = require('./_helpers');
 const { isAccessAuthorized } = require('../pipeline/access-token');
 const { createLiveStatusStore } = require('../pipeline/live-status');
-
-function sendJson(res, statusCode, body, extraHeaders = {}) {
-    const payload = Buffer.from(JSON.stringify(body));
-    res.writeHead(statusCode, {
-        'content-type': 'application/json; charset=utf-8',
-        'content-length': payload.length,
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff',
-        ...extraHeaders,
-    });
-    res.end(payload);
-}
-
-function sameOrigin(req) {
-    const origin = req.headers.origin;
-    if (!origin) return true;
-    try {
-        return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
-    } catch {
-        return false;
-    }
-}
 
 function createStatusHandler({
     statusStore,

@@ -291,8 +291,9 @@ function createWindow() {
             backgroundThrottling: false,
         },
     });
-    dashboardReady = new Promise((resolve) => {
+    dashboardReady = new Promise((resolve, reject) => {
         mainWindow.once('ready-to-show', resolve);
+        mainWindow.once('closed', () => reject(new Error('Window closed before it was ready.')));
     });
     mainWindow.removeMenu();
     mainWindow.once('closed', () => {
@@ -383,15 +384,11 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     nativeTheme.themeSource = 'dark';
     app.setAppUserModelId('com.zane.assetdownloader');
-    downloadFolderPath = app.getPath('downloads');
+    downloadFolderPath ||= app.getPath('downloads');
     checkForAppUpdates();
     startupTime = Date.now();
     createWindow();
     return Promise.all([createSplashWindow(), openDashboard()]);
-}).catch((error) => {
-    console.error('[3Zane] Could not start the application:', error);
-    dialog.showErrorBox('3Zane Asset Downloader', `Aplikasi gagal dijalankan.\n\n${error.message}`);
-    app.quit();
 }).then(() => {
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length !== 0) return;
@@ -403,6 +400,10 @@ app.whenReady().then(() => {
             app.quit();
         });
     });
+}).catch((error) => {
+    console.error('[3Zane] Could not start the application:', error);
+    dialog.showErrorBox('3Zane Asset Downloader', `Aplikasi gagal dijalankan.\n\n${error.message}`);
+    app.quit();
 });
 
 app.on('window-all-closed', () => {
