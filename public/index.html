@@ -99,14 +99,14 @@
         .sidebar-nav button:hover { transform: none; box-shadow: none; background: rgba(255,255,255,.06); color: #fff; }
         .sidebar-nav button[aria-current="page"] { border-color: rgba(80,166,255,.28); background: linear-gradient(100deg, rgba(26,92,169,.28), rgba(90,176,255,.07)); color: #edf6ff; box-shadow: inset 2px 0 var(--accent-bright); }
         .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
-        .sidebar-status { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 12px 4px 6px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
+        .sidebar-status { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 8px 4px 4px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; }
         .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #81848d; transition: background .2s, box-shadow .2s; }
         .sidebar-status[data-state="online"] .live-dot { background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
         .sidebar-status[data-state="offline"] .live-dot { background: #e18484; box-shadow: 0 0 10px rgba(225,132,132,.5); }
-        .sidebar-credit { display: flex; align-items: center; gap: 9px; margin: 11px 3px 0; padding: 10px 1px 2px; border-top: 1px solid rgba(129,157,194,.1); }
-        .sidebar-avatar { width: 32px; height: 32px; flex: none; border: 1px solid rgba(115,151,194,.34); border-radius: 50%; object-fit: cover; box-shadow: 0 0 12px rgba(50,96,151,.18); }
+        .sidebar-credit { display: flex; align-items: center; gap: 9px; margin: 6px 3px 0; padding: 6px 1px 2px; border-top: 1px solid rgba(129,157,194,.1); }
+        .sidebar-avatar { width: 28px; height: 28px; flex: none; border: 1px solid rgba(115,151,194,.34); border-radius: 50%; object-fit: cover; box-shadow: 0 0 12px rgba(50,96,151,.18); }
         .sidebar-credit span { color: #aebed0; font-size: .68rem; font-weight: 650; letter-spacing: .015em; }
-        .discord-link { display: flex; min-height: 34px; align-items: center; gap: 9px; margin: 10px 0 0; padding: 0 8px; border: 1px solid rgba(101,127,179,.18); border-radius: 9px; background: linear-gradient(100deg, rgba(74,91,145,.14), rgba(40,54,89,.08)); color: #aebbd0; font-size: .68rem; font-weight: 650; text-decoration: none; transition: border-color .2s, background .2s, color .2s, box-shadow .2s; }
+        .discord-link { display: flex; min-height: 30px; align-items: center; gap: 9px; margin: 6px 0 0; padding: 0 8px; border: 1px solid rgba(101,127,179,.18); border-radius: 9px; background: linear-gradient(100deg, rgba(74,91,145,.14), rgba(40,54,89,.08)); color: #aebbd0; font-size: .68rem; font-weight: 650; text-decoration: none; transition: border-color .2s, background .2s, color .2s, box-shadow .2s; }
         .discord-link:hover { border-color: rgba(117,141,198,.42); background: linear-gradient(100deg, rgba(74,91,145,.24), rgba(40,54,89,.14)); color: #d5dfec; box-shadow: 0 0 16px rgba(67,88,145,.15); }
         .discord-link svg { width: 17px; height: 17px; flex: none; fill: currentColor; }
         .app-main { min-width: 0; }
@@ -171,9 +171,9 @@
         .app-view > footer { margin: 16px 2px 0; }
         .desktop-app .app-sidebar { min-height: calc(100vh - 28px); }
         .desktop-app .app-shell { gap: 14px; }
-        .desktop-app .app-sidebar { top: 4px; padding: 12px 9px; }
-        .desktop-app .sidebar-nav { margin-top: 12px; }
-        .desktop-app .sidebar-nav button { min-height: 36px; }
+        .desktop-app .app-sidebar { top: 4px; padding: 10px 9px 8px; }
+        .desktop-app .sidebar-nav { margin-top: 8px; gap: 3px; }
+        .desktop-app .sidebar-nav button { min-height: 34px; }
         .desktop-app .sidebar-caption { font-size: .6rem; }
         .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 14px 0; }
         .desktop-app .app-sidebar { position: relative; top: auto; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; padding-bottom: 18px; }
