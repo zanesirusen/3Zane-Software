@@ -28,13 +28,13 @@
         body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
-        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; pointer-events: auto; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; app-region: drag; -webkit-app-region: drag; }
         .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
-        .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { pointer-events: auto; }
+        .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { app-region: no-drag; -webkit-app-region: no-drag; pointer-events: auto; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
-        .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-        .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; }
-        .desktop-window-control { display: grid; width: 44px; min-height: 0; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: #dce5f0; font: 15px/1 "Segoe UI", sans-serif; cursor: default; }
+        .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; app-region: no-drag; -webkit-app-region: no-drag; }
+        .desktop-window-control { display: grid; width: 44px; min-height: 0; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: #dce5f0; font: 15px/1 "Segoe UI", sans-serif; cursor: default; app-region: no-drag; -webkit-app-region: no-drag; }
         .desktop-window-control:hover { border-color: transparent; background: rgba(185,204,229,.14); box-shadow: none; }
         .desktop-window-control:active { background: rgba(185,204,229,.22); }
         .desktop-window-control-close:hover { background: #c42b1c; color: #fff; }
@@ -172,11 +172,11 @@
         .desktop-app .app-sidebar { min-height: 0; }
         .desktop-app .app-shell { gap: 14px; }
         .desktop-app .app-sidebar { top: 4px; padding: 10px 9px 8px; }
-        .desktop-app .sidebar-nav { margin-top: 8px; gap: 3px; overflow: hidden; flex-shrink: 1; }
+        .desktop-app .sidebar-nav { margin-top: 8px; gap: 3px; overflow-y: auto; flex: 1 1 0; min-height: 0; scrollbar-width: none; }
         .desktop-app .sidebar-nav button { min-height: 32px; padding-block: 0; }
         .desktop-app .sidebar-caption { font-size: .6rem; }
         .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 32px 0; }
-        .desktop-app .app-sidebar { position: relative; top: auto; height: 100%; min-height: 0; overflow: hidden; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; }
+        .desktop-app .app-sidebar { position: relative; top: auto; height: 100%; min-height: 0; overflow: visible; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; }
         .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
         .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
         .live-header h1 { margin-bottom: 8px; }

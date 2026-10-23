@@ -144,11 +144,6 @@ ipcMain.handle('window-control', (event, action) => {
     throw new Error('Unknown window control action.');
 });
 
-ipcMain.on('start-window-move', (event) => {
-    if (!isTrustedSender(event)) return;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.startWindowMove();
-});
-
 ipcMain.handle('get-credential-status', (event) => {
     requireTrustedSender(event);
     return getCredentialStorage().getStatus();
