@@ -1,5 +1,7 @@
 'use strict';
 
+const { sameOrigin } = require('./_helpers');
+
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 function getHostname(hostHeader) {
@@ -32,6 +34,10 @@ function createTurnstileConfigHandler({ siteKey = process.env.TURNSTILE_SITE_KEY
             res.setHeader?.('allow', 'GET');
             res.writeHead(405, { 'content-type': 'application/json; charset=utf-8' });
             return res.end(JSON.stringify({ error: 'Method not allowed.' }));
+        }
+        if (!sameOrigin(req)) {
+            res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ error: 'Browser origin is not allowed.' }));
         }
         if (!siteKey) {
             res.writeHead(503, { 'content-type': 'application/json; charset=utf-8' });

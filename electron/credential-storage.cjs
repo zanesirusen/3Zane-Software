@@ -40,7 +40,7 @@ function createCredentialStorage({ filePath, safeStorage }) {
 
     function ensureEncryptionAvailable() {
         if (!safeStorage.isEncryptionAvailable()) {
-            throw new Error('Windows secure storage is unavailable. Credentials were not saved.');
+            throw new Error('Secure storage is unavailable. Credentials were not saved.');
         }
     }
 

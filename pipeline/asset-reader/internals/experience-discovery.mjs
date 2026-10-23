@@ -62,7 +62,7 @@ export async function creatorGames(
       cursor = data.nextPageCursor;
       if (!cursor) break;
       if (seenCursors.has(cursor)) {
-        console.error(`[ROBLOX DOWNLOAD] Repeated game pagination cursor for ${kind}/${creatorId} (accessFilter=${accessFilter}); stopping this filter.`);
+        console.error(`[3Zane] Repeated game pagination cursor for ${kind}/${creatorId} (accessFilter=${accessFilter}); stopping this filter.`);
         break;
       }
       seenCursors.add(cursor);

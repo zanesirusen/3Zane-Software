@@ -19,10 +19,10 @@ function sendJson(res, status, body, extraHeaders = {}) {
 }
 
 function sameOrigin(req) {
-    const origin = req.headers.origin;
+    const origin = req.headers?.origin;
     if (!origin) return true;
     try {
-        return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
+        return new URL(origin).host.toLowerCase() === String(req.headers?.host || '').toLowerCase();
     } catch {
         return false;
     }

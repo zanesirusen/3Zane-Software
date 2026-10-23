@@ -317,11 +317,24 @@ function createWindow() {
 }
 
 async function openDashboard() {
+    const LOAD_TIMEOUT_MS = 30_000;
     while (mainWindow && !mainWindow.isDestroyed()) {
         try {
             updateSplash(1, 'Menghubungkan ke website resmi 3Zane…');
-            await mainWindow.loadURL(APP_URL);
-            await dashboardReady;
+            const loadWithTimeout = Promise.race([
+                mainWindow.loadURL(APP_URL),
+                new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Koneksi ke website 3Zane melebihi batas waktu (30 detik).')), LOAD_TIMEOUT_MS),
+                ),
+            ]);
+            await loadWithTimeout;
+            const readyWithTimeout = Promise.race([
+                dashboardReady,
+                new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('Dashboard tidak merespons dalam batas waktu yang ditentukan.')), LOAD_TIMEOUT_MS),
+                ),
+            ]);
+            await readyWithTimeout;
             updateSplash(3, 'Dashboard siap. Membuka aplikasi…');
             await new Promise((resolve) => {
                 const remaining = Math.max(0, MIN_SPLASH_DURATION_MS - (Date.now() - startupTime));
@@ -350,6 +363,13 @@ async function openDashboard() {
             if (response !== 0) {
                 app.quit();
                 return;
+            }
+            // Reset dashboardReady for the next attempt
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                dashboardReady = new Promise((resolve, reject) => {
+                    mainWindow.once('ready-to-show', resolve);
+                    mainWindow.once('closed', () => reject(new Error('Window closed before it was ready.')));
+                });
             }
         }
     }

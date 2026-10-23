@@ -31,6 +31,7 @@ class DownloadResponseError extends Error {
 }
 
 function getRequestBody(req) {
+    if (req.body instanceof Buffer) return null;
     if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) return req.body;
     return null;
 }

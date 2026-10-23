@@ -4,6 +4,9 @@ const { mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } = requ
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 
+// Max asset entries per folder in the index — prevents unbounded growth over time.
+const MAX_INDEX_ENTRIES_PER_FOLDER = 10_000;
+
 function validateFilename(filename) {
     if (typeof filename !== 'string' || !filename || filename.length > 240
         || filename !== path.win32.basename(filename)
@@ -106,6 +109,12 @@ async function recordDownloadedAsset(indexPath, folderPath, assetId, filename) {
         throw new Error('The downloaded asset index has invalid folder data; it was not changed.');
     }
     folderAssets[assetId] = filename;
+    // Trim oldest entries if the folder index exceeds the limit.
+    const allIds = Object.keys(folderAssets);
+    if (allIds.length > MAX_INDEX_ENTRIES_PER_FOLDER) {
+        const toRemove = allIds.slice(0, allIds.length - MAX_INDEX_ENTRIES_PER_FOLDER);
+        for (const id of toRemove) delete folderAssets[id];
+    }
     index.folders[folderKey] = folderAssets;
     await writeDownloadedAssetIndex(indexPath, index);
 }

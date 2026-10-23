@@ -29,7 +29,7 @@ jobs:
       - name: Set unique update version
         run: npm version "0.1.$env:GITHUB_RUN_NUMBER" --no-git-tag-version
       - run: npm run desktop:package
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2.3.2
         with:
           token: ${{ secrets.DESKTOP_RELEASE_TOKEN }}
           repository: zanesirusen/3Zane-Asset-Downloader-Release

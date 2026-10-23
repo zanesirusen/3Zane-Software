@@ -27,6 +27,33 @@
 - Full automated test suite: 72 tests passed.
 - Focused UI/branding checks and JavaScript syntax checks passed.
 
+## Update #9 — October 23, 2026
+
+### Fixed
+
+- Fixed splash screen stuck di "Menyiapkan aplikasi…" ketika koneksi ke website lambat atau timeout. `openDashboard()` sekarang punya timeout 30 detik untuk `loadURL` dan `ready-to-show` — jika melewati batas, dialog error muncul dengan opsi "Coba Lagi / Keluar".
+- Fixed `dashboardReady` promise tidak di-reset saat user memilih "Coba Lagi" di dialog error, menyebabkan retry loop hang selamanya.
+
+### Security
+
+- Added same-origin check to the Turnstile site key endpoint (`api/turnstile-config.js`) — previously returned the public site key to any origin without validation.
+
+### Improved
+
+- Renamed internal package name from `3zane-api-spoofer-roblox` to `3zane-asset-downloader` in `package.json` — the old name was exposed in error logs.
+- Update check interval changed from 5 minutes to 30 minutes — reduces unnecessary GitHub API requests when user frequently alt-tabs.
+- Error message for unavailable secure storage changed from "Windows secure storage" to "Secure storage" for platform-agnostic clarity.
+- Added `Buffer` body guard to `getRequestBody()` in `api/download.js` to prevent silent failures when Vercel parses the request body as a raw Buffer.
+- Added `MAX_INDEX_ENTRIES_PER_FOLDER` limit (10,000) to the downloaded asset index in `electron/file-storage.cjs` to prevent unbounded file growth over long-term use.
+- Updated `softprops/action-gh-release` to `v2.3.2` in the GitHub Actions workflow.
+- Log prefix in `experience-discovery.mjs` changed from `[ROBLOX DOWNLOAD]` to `[3Zane]` for consistency with the rest of the codebase.
+- Added `"notes"` field and `"$schema"` to `vercel.json` to document that `maxDuration: 300` requires Vercel Pro/Enterprise.
+- Used optional chaining on `req.headers` in shared `sameOrigin()` helper to prevent throws when `headers` is absent.
+
+### Validation
+
+- Full automated test suite: 117 tests passed, 0 failures.
+
 ## Update #8 — October 23, 2026
 
 ### Fixed

@@ -12,5 +12,7 @@
     "api/status.js": {
       "maxDuration": 30
     }
-  }
+  },
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "notes": "maxDuration 300s requires Vercel Pro/Enterprise; Hobby plan caps at 60s"
 }
