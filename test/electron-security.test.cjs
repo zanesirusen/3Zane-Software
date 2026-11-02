@@ -15,7 +15,7 @@ test('limits Electron credential access to trusted download-form submissions', (
     assert.match(preload, /event\.isTrusted && event\.target\?\.id === 'download-form'/);
     assert.match(preload, /authorize-download-cookie/);
     assert.match(preload, /getRobloxCookieForDownload/);
-    assert.match(main, /senderUrl\.origin === APP_ORIGIN && senderUrl\.pathname === '\/'/);
+    assert.match(main, /senderUrl\.origin === APP_ORIGIN && senderUrl\.pathname === '\/app\.html'/);
     assert.match(main, /downloadAuthorization\.consume\(event\.sender\.id\)/);
     assert.match(main, /setPermissionRequestHandler\([\s\S]*callback\(permission === 'clipboard-sanitized-write'\)/);
     assert.match(main, /setPermissionCheckHandler\([\s\S]*permission === 'clipboard-sanitized-write'/);

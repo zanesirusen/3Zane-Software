@@ -27,7 +27,7 @@ const {
 const { createUpdateManager } = require('./update-manager.cjs');
 const { createDownloadAuthorization } = require('./download-authorization.cjs');
 
-const APP_URL = 'https://3zane.vercel.app/';
+const APP_URL = 'https://3zane.vercel.app/app.html';
 const APP_ORIGIN = new URL(APP_URL).origin;
 const MIN_SPLASH_DURATION_MS = 4500;
 let mainWindow;
@@ -58,7 +58,7 @@ function isTrustedSender(event) {
     if (!mainWindow || event.sender.id !== mainWindow.webContents.id || !event.senderFrame) return false;
     try {
         const senderUrl = new URL(event.senderFrame.url);
-        return senderUrl.origin === APP_ORIGIN && senderUrl.pathname === '/';
+        return senderUrl.origin === APP_ORIGIN && senderUrl.pathname === '/app.html';
     } catch {
         return false;
     }
@@ -316,7 +316,10 @@ function createWindow() {
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', (event, url) => {
         try {
-            if (new URL(url).origin !== APP_ORIGIN) event.preventDefault();
+            const destination = new URL(url);
+            if (destination.origin !== APP_ORIGIN || destination.pathname !== '/app.html') {
+                event.preventDefault();
+            }
         } catch {
             event.preventDefault();
         }

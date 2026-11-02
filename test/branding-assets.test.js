@@ -10,7 +10,8 @@ const root = path.join(__dirname, '..');
 test('web and desktop startup logos resolve to the packaged brand asset', () => {
     const logoPath = path.join(root, 'public', '3Zane.png');
     const profilePath = path.join(root, 'public', 'Profile.png');
-    const webHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const webHtml = fs.readFileSync(path.join(root, 'public', 'app.html'), 'utf8');
+    const landingHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
     const startupHtml = fs.readFileSync(path.join(root, 'electron', 'startup.html'), 'utf8');
     const webLogoSources = [...webHtml.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)]
         .map(([, src]) => src)
@@ -20,12 +21,16 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     assert.ok(fs.existsSync(logoPath), 'brand logo asset must exist');
     assert.ok(fs.existsSync(profilePath), 'sidebar profile image must exist');
     assert.deepEqual(webLogoSources, Array(9).fill('3Zane.png'));
+    assert.match(landingHtml, /3Zane Asset Downloader/);
+    assert.match(landingHtml, /Download untuk Windows/);
+    assert.match(landingHtml, /https:\/\/github\.com\/zanesirusen\/3Zane-Asset-Downloader-Release\/releases\/latest/);
+    assert.doesNotMatch(landingHtml, /id="access-key"|id="asset-ids"|<script\b/);
     assert.equal(path.resolve(root, 'public', webLogoSources[0]), logoPath);
     assert.equal(path.resolve(root, 'electron', startupLogoSource), logoPath);
 });
 
 test('desktop app loads the same hosted dashboard and global live-status UI', () => {
-    const appHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const appHtml = fs.readFileSync(path.join(root, 'public', 'app.html'), 'utf8');
     const appScript = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
     const assetIdImport = fs.readFileSync(path.join(root, 'public', 'asset-id-import.js'), 'utf8');
     const assetExport = fs.readFileSync(path.join(root, 'public', 'asset-export.js'), 'utf8');
@@ -73,8 +78,12 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /inspectedAssets = await inspectAssetMetadata\(assetIds, operationController\.signal\)/);
     assert.match(appScript, /form\.addEventListener\('submit', async \(event\) =>/);
     assert.match(appScript, /selectView\('direct-id'\);\s+if \(preparedJob\) startLogQueue\(assetIds, namesById\)/);
-    assert.match(appScript, /const DOWNLOAD_BATCH_SIZE = 20/);
+    assert.match(appScript, /const DOWNLOAD_BATCH_SIZE = 50/);
     assert.match(appScript, /for \(let start = 0; start < assetIds\.length; start \+= DOWNLOAD_BATCH_SIZE\)/);
+    assert.match(appScript, /Continuing automatically with the remaining IDs/);
+    assert.doesNotMatch(appScript, /Starting batch|Preparing asset batch|Downloading asset batch|Could not resume batch/);
+    assert.match(appHtml, /Jobs can include up to 1,000 IDs and continue automatically until all selected assets are processed/);
+    assert.doesNotMatch(appHtml, /mix batches|budget across chunks/);
     assert.match(appScript, /getRemainingByteBudget: \(\) => MAX_JOB_DOWNLOAD_BYTES - downloadedJobBytes/);
     assert.match(appScript, /downloadedJobBytes \+= receivedBytes/);
     assert.doesNotMatch(appScript, /downloadedJobBytes \+= file\.blob\.size/);
@@ -117,7 +126,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /@keyframes process-pulse/);
     assert.match(appScript, /toLocaleString\(\)} \/ \$\{MAX_ASSET_IDS\.toLocaleString\(\)\} IDs/);
     assert.match(appScript, /results\.dataset\.processing = String\(isLoading\)/);
-    assert.match(electronMain, /const APP_URL = 'https:\/\/3zane\.vercel\.app\/'/);
+    assert.match(electronMain, /const APP_URL = 'https:\/\/3zane\.vercel\.app\/app\.html'/);
+    assert.match(electronMain, /senderUrl\.origin === APP_ORIGIN && senderUrl\.pathname === '\/app\.html'/);
     assert.match(electronMain, /backgroundThrottling:\s*false/);
     assert.match(appHtml, /id="api-status"[^>]*data-state="checking"/);
     assert.match(appHtml, /id="api-status-text">Checking API…/);

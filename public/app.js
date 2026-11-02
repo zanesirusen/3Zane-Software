@@ -117,7 +117,7 @@ const MAX_ASSET_IDS = 1000;
 const MAX_IMPORT_BYTES = 1024 * 1024;
 const MAX_JOB_DOWNLOAD_BYTES = 128 * 1024 * 1024;
 const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
-const DOWNLOAD_BATCH_SIZE = 20;
+const DOWNLOAD_BATCH_SIZE = 50;
 const METADATA_BATCH_SIZE = 25;
 const METADATA_REQUEST_CONCURRENCY = 3;
 const LOG_HISTORY_PAGE_SIZE = 50;
@@ -2126,7 +2126,7 @@ async function downloadIndividualAssetBatch({
                 error.resumeAttempts = attempt;
                 throw error;
             }
-            status.textContent = `Security check for batch ${pendingAssetIds[0]}…`;
+            status.textContent = 'Verifying the next part of your download…';
             turnstileChallenge = await requestTurnstileToken(operationController.signal);
             if (operationController.signal.aborted) throw operationController.signal.reason;
 
@@ -2135,7 +2135,7 @@ async function downloadIndividualAssetBatch({
             operationController.signal.addEventListener('abort', abortRequest, { once: true });
             requestTimeout = window.setTimeout(() => {
                 requestController.abort(new DOMException(
-                    'The server took too long to prepare this batch.',
+                    'The server took too long to prepare the download request.',
                     'TimeoutError',
                 ));
             }, DOWNLOAD_REQUEST_TIMEOUT_MS);
@@ -2193,7 +2193,7 @@ async function downloadIndividualAssetBatch({
             if (attempt < DOWNLOAD_RESUME_ATTEMPTS) {
                 const remaining = assetIds.filter((assetId) => !savedAssetIds.has(assetId)).length;
                 logEvent(
-                    `Batch connection stopped; resuming ${remaining} unfinished asset(s) (resume ${attempt}/${DOWNLOAD_RESUME_ATTEMPTS - 1}).`,
+                    `Connection interrupted; automatically resuming ${remaining} unfinished asset(s) (attempt ${attempt}/${DOWNLOAD_RESUME_ATTEMPTS - 1}).`,
                     'error',
                 );
             }
@@ -2207,7 +2207,7 @@ async function downloadIndividualAssetBatch({
     if (lastError && typeof lastError === 'object') {
         lastError.resumeAttempts = DOWNLOAD_RESUME_ATTEMPTS;
     }
-    throw lastError || new Error('The download batch could not be resumed.');
+    throw lastError || new Error('The download request could not be resumed.');
 }
 
 function updateDownloadedAsset(assetId, filename, size) {
@@ -2553,7 +2553,6 @@ form.addEventListener('submit', async (event) => {
 
             for (let start = 0; start < assetIds.length; start += DOWNLOAD_BATCH_SIZE) {
                 const batchAssetIds = assetIds.slice(start, start + DOWNLOAD_BATCH_SIZE);
-                const batchNumber = Math.floor(start / DOWNLOAD_BATCH_SIZE) + 1;
                 const retryableAssetIds = new Set();
                 let retryRound = 0;
                 if (operationController.signal.aborted) throw operationController.signal.reason;
@@ -2567,10 +2566,9 @@ form.addEventListener('submit', async (event) => {
                     break;
                 }
                 for (const assetId of batchAssetIds) {
-                    updateLogQueueAsset(assetId, { status: 'downloading', message: `Downloading asset batch ${batchNumber}.` });
+                    updateLogQueueAsset(assetId, { status: 'downloading', message: 'Downloading as part of this job.' });
                 }
-                status.textContent = `Preparing asset batch ${batchNumber}…`;
-                logEvent(`Starting batch ${batchNumber} of ${Math.ceil(assetIds.length / DOWNLOAD_BATCH_SIZE)} (${batchAssetIds.length} assets).`);
+                status.textContent = `Downloading ${assetIds.length} assets; ${savedAssetIds.size} saved so far…`;
                 try {
                     const downloadAssetBatch = (assetIdsForBatch) => downloadIndividualAssetBatch({
                         assetIds: assetIdsForBatch,
@@ -2653,14 +2651,14 @@ form.addEventListener('submit', async (event) => {
                         if (savedAssetIds.has(assetId) || failedFiles.has(assetId)) continue;
                         const failure = {
                             assetId,
-                            message: error instanceof Error ? error.message : 'The batch could not be resumed.',
+                            message: error instanceof Error ? error.message : 'The download request could not be resumed.',
                             attempts: error?.resumeAttempts || DOWNLOAD_RESUME_ATTEMPTS,
                         };
                         failedFiles.set(assetId, failure);
                         updateLogQueueAsset(assetId, { status: 'failed', message: failure.message });
                         updateFailedAsset(failure.assetId, failure.message, failure.attempts);
                     }
-                    logEvent(`Could not resume batch ${batchNumber}: ${error.message || 'download failed'}. Continuing with the next batch.`, 'error');
+                    logEvent(`Could not download ${batchAssetIds.length} asset(s) in this request: ${error.message || 'download failed'}. Continuing automatically with the remaining IDs.`, 'error');
                 }
             }
 

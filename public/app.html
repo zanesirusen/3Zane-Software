@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#050910">
+    <title>3Zane Asset Downloader</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font: 15px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #050910;
+            color: #edf5ff;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+            --muted: #8695aa;
+            --line: rgba(129, 157, 194, .13);
+            --panel: rgba(9, 17, 29, .94);
+            --accent: #2868b8;
+            --accent-bright: #5793d1;
+            --silver: #c8d3e1;
+        }
+        .creator-account-summary { min-height: 44px; padding: 11px 12px; overflow: hidden; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #cbd8e8; text-overflow: ellipsis; white-space: nowrap; }
+        * { box-sizing: border-box; }
+        html { min-height: 100%; background: #050910; }
+        body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: transparent; }
+        body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; }
+        .desktop-app { -webkit-app-region: no-drag; }
+        .desktop-titlebar-drag { display: none; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
+        .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
+        .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; pointer-events: auto; }
+        .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
+        .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; -webkit-app-region: no-drag; }
+        .desktop-window-control { display: grid; width: 44px; min-height: 0; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: #dce5f0; font: 15px/1 "Segoe UI", sans-serif; cursor: default; -webkit-app-region: no-drag; }
+        .desktop-window-control:hover { border-color: transparent; background: rgba(185,204,229,.14); box-shadow: none; }
+        .desktop-window-control:active { background: rgba(185,204,229,.22); }
+        .desktop-window-control-close:hover { background: #c42b1c; color: #fff; }
+        .desktop-window-control-close:active { background: #a52116; }
+        .desktop-window-control:focus-visible { outline: 1px solid #9cc8f5; outline-offset: -3px; }
+        body:not(.app-ready) main, body:not(.app-ready) #particle-field { visibility: hidden; }
+        body:not(.access-granted) main { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .32s ease, visibility 0s linear .32s; }
+        body:not(.access-granted) #particle-field { visibility: hidden; }
+        body.access-granted main { opacity: 1; visibility: visible; transition: opacity .32s ease, visibility 0s; }
+        .startup-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: #050910; opacity: 1; transition: opacity .45s ease, visibility 0s linear .45s; }
+        .startup-exiting .startup-screen { opacity: 0; pointer-events: none; }
+        .app-ready .startup-screen { visibility: hidden; opacity: 0; pointer-events: none; }
+        .startup-content { display: grid; justify-items: center; text-align: center; }
+        .startup-logo { width: clamp(112px, 22vw, 176px); aspect-ratio: 1; border: 1px solid rgba(87,138,204,.32); border-radius: 50%; object-fit: cover; box-shadow: 0 0 24px rgba(24,91,174,.16), 0 0 72px rgba(24,91,174,.08); animation: startup-pulse 1.8s ease-in-out infinite alternate; }
+        .startup-title { margin: 22px 0 2px; color: #d5deea; font-size: 1.1rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+        .startup-status { margin: 0; color: #8491a4; font-size: .86rem; }
+        .startup-track { width: min(240px, 60vw); height: 3px; margin-top: 22px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.1); }
+        .startup-progress { width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2868b8, #aebed2); box-shadow: 0 0 10px rgba(39,106,183,.4); animation: startup-load 1.3s ease-in-out infinite; }
+        .access-gate { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: rgba(3,7,13,.98); backdrop-filter: blur(18px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .32s ease, visibility 0s linear .32s; }
+        .app-ready:not(.access-granted) .access-gate { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+        .access-card { width: min(100%, 420px); padding: clamp(24px, 6vw, 38px); border: 1px solid rgba(80,138,204,.17); border-radius: 18px; background: linear-gradient(145deg, rgba(9,20,34,.99), rgba(4,10,18,.99)); box-shadow: 0 24px 90px rgba(0,0,0,.62), 0 0 32px rgba(36,94,164,.07); opacity: 0; transform: translateY(10px) scale(.99); transition: opacity .36s ease, transform .36s ease; }
+        .app-ready:not(.access-granted) .access-card { opacity: 1; transform: translateY(0) scale(1); transition-delay: .04s; }
+        .access-card .brand-mark { width: 54px; height: 54px; margin-bottom: 16px; }
+        .access-card h1 { margin: 0 0 10px; font-size: 1.8rem; letter-spacing: -.045em; white-space: normal; }
+        .access-card p { margin: 0; color: var(--muted); font-size: .9rem; }
+        .access-card label { display: block; margin: 22px 0 7px; color: #c4cedb; font-size: .83rem; font-weight: 650; }
+        .access-card input { width: 100%; }
+        .access-card button { width: 100%; margin-top: 16px; }
+        .access-error { min-height: 1.5em; margin-top: 10px !important; color: #edb4b4 !important; }
+        .desktop-app .access-card { -webkit-app-region: no-drag; }
+        @keyframes startup-pulse { from { transform: scale(.985); filter: brightness(.92); } to { transform: scale(1.015); filter: brightness(1.05); } }
+        @keyframes startup-load { from { transform: translateX(-110%); } to { transform: translateX(250%); } }
+        .desktop-app:not(.startup-complete) main, .desktop-app:not(.startup-complete) #particle-field { visibility: hidden !important; }
+        .desktop-app:not(.startup-complete) .access-gate { opacity: 0 !important; visibility: hidden !important; }
+        .desktop-app:not(.startup-complete) .access-card { opacity: 0 !important; transform: translateY(10px) scale(.99); }
+        .startup-complete.access-granted main { animation: dashboard-arrive .52s cubic-bezier(.2,.75,.25,1) both; }
+        @keyframes dashboard-arrive { from { opacity: 0; transform: translateY(12px) scale(.995); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        body::before {
+            position: fixed; inset: 0; z-index: -2; content: "";
+            background: radial-gradient(ellipse at 50% -20%, rgba(30, 82, 150, .1), transparent 54%),
+                radial-gradient(ellipse at 85% 55%, rgba(30, 79, 123, .045), transparent 45%),
+                linear-gradient(145deg, #04070d, #080e18 55%, #05080e);
+        }
+        body::after { position: fixed; inset: -25%; z-index: -1; pointer-events: none; content: ""; opacity: .2; background: radial-gradient(ellipse at 28% 42%, rgba(30,91,168,.1), transparent 36%), radial-gradient(ellipse at 76% 63%, rgba(55,125,177,.055), transparent 34%); filter: blur(54px); animation: ambient-drift 22s ease-in-out infinite alternate; }
+        @keyframes ambient-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 1.5%, 0) scale(1.06); } }
+        #particle-field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; opacity: .6; }
+        main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 34px 0 48px; }
+        .desktop-app { font-size: clamp(12px, 1.1vw, 14px); }
+        .desktop-app main, .desktop-app main * { -webkit-app-region: no-drag; }
+        .app-shell { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 20px; }
+        .desktop-app main { position: fixed; inset: 36px 0 0; width: min(100% - 24px, 1360px); height: calc(100vh - 36px); margin: 0 auto; padding: 10px 0 12px; overflow: hidden; }
+        .desktop-app .app-shell { height: 100%; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 14px; overflow: hidden; }
+        .app-sidebar { position: sticky; top: 8px; display: flex; min-height: min(690px, calc(100vh - 28px)); flex-direction: column; padding: 14px 11px 18px; border: 1px solid var(--line); border-radius: 16px; background: rgba(8,17,30,.94); box-shadow: 0 18px 50px rgba(0,0,0,.3), 0 0 35px rgba(36,124,255,.06); }
+        .sidebar-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px 15px; border-bottom: 1px solid var(--line); }
+        .sidebar-brand .brand-mark { width: 30px; height: 30px; }
+        .sidebar-brand-name { min-width: 0; color: #f1f1f3; font-size: .76rem; font-weight: 750; line-height: 1.2; }
+        .sidebar-brand-name span { display: block; margin-top: 3px; color: var(--muted); font-size: .64rem; font-weight: 500; }
+        .sidebar-nav { display: grid; gap: 6px; margin-top: 15px; flex: 1 1 auto; align-content: start; overflow: visible; }
+        .sidebar-nav button { display: flex; min-height: 40px; align-items: center; gap: 9px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #aeb0b8; font: inherit; font-size: .8rem; font-weight: 620; text-align: left; transition: background .18s, color .18s, border-color .18s; }
+        .sidebar-nav button[hidden] { display: none; }
+        .sidebar-nav button:hover { transform: none; box-shadow: none; background: rgba(255,255,255,.06); color: #fff; }
+        .sidebar-nav button[aria-current="page"] { border-color: rgba(80,166,255,.28); background: linear-gradient(100deg, rgba(26,92,169,.28), rgba(90,176,255,.07)); color: #edf6ff; box-shadow: inset 2px 0 var(--accent-bright); }
+        .nav-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #c7c9d0; font-size: 1rem; }
+        .sidebar-status { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--line); color: #c5c7ce; font-size: .7rem; flex-shrink: 0; margin-top: auto; }
+        .live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #81848d; transition: background .2s, box-shadow .2s; }
+        .sidebar-status[data-state="online"] .live-dot { background: #87c99a; box-shadow: 0 0 10px rgba(104,211,133,.55); }
+        .sidebar-status[data-state="offline"] .live-dot { background: #e18484; box-shadow: 0 0 10px rgba(225,132,132,.5); }
+        .sidebar-credit { display: flex; align-items: center; gap: 9px; margin: 6px 3px 0; padding: 6px 1px 2px; border-top: 1px solid rgba(129,157,194,.1); flex-shrink: 0; }
+        .sidebar-avatar { width: 28px; height: 28px; flex: none; border: 1px solid rgba(115,151,194,.34); border-radius: 50%; object-fit: cover; box-shadow: 0 0 12px rgba(50,96,151,.18); }
+        .sidebar-credit span { color: #aebed0; font-size: .68rem; font-weight: 650; letter-spacing: .015em; }
+        .discord-link { display: flex; min-height: 30px; align-items: center; gap: 9px; margin: 6px 0 0; padding: 0 8px; border: 1px solid rgba(101,127,179,.18); border-radius: 9px; background: linear-gradient(100deg, rgba(74,91,145,.14), rgba(40,54,89,.08)); color: #aebbd0; font-size: .68rem; font-weight: 650; text-decoration: none; transition: border-color .2s, background .2s, color .2s, box-shadow .2s; flex-shrink: 0; }
+        .discord-link:hover { border-color: rgba(117,141,198,.42); background: linear-gradient(100deg, rgba(74,91,145,.24), rgba(40,54,89,.14)); color: #d5dfec; box-shadow: 0 0 16px rgba(67,88,145,.15); }
+        .discord-link svg { width: 17px; height: 17px; flex: none; fill: currentColor; }
+        .app-main { min-width: 0; }
+        .creator-account-summary { min-height: 44px; padding: 11px 12px; overflow: hidden; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #cbd8e8; text-overflow: ellipsis; white-space: nowrap; }
+        .app-view[hidden] { display: none; }
+        .app-main > .app-view > header h1 { font-size: clamp(1.9rem, 4vw, 3.2rem); letter-spacing: -.06em; }
+        .dashboard-cards, .account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-top: 18px; }
+        .dashboard-card, .account-card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(145deg, rgba(17,37,62,.86), rgba(8,17,29,.96)); box-shadow: inset 0 1px rgba(220,236,255,.035); }
+        .active-account-card { position: relative; margin-top: 18px; padding: 14px; overflow: hidden; border: 1px solid rgba(102,145,198,.2); border-radius: 13px; background: linear-gradient(115deg, rgba(25,43,68,.96), rgba(15,28,47,.98)); box-shadow: inset 0 1px rgba(220,236,255,.035); }
+        .active-account-card::before { position: absolute; inset: 0 0 auto; height: 1px; content: ""; background: linear-gradient(90deg, transparent, rgba(138,183,235,.36), transparent); }
+        .active-account-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .active-account-avatar-wrap { position: relative; display: grid; width: 38px; height: 38px; flex: none; place-items: center; overflow: hidden; border: 1px solid rgba(155,188,226,.27); border-radius: 10px; background: linear-gradient(145deg, #35465f, #1a2639); color: #d9e9fb; font-size: .86rem; font-weight: 750; }
+        .active-account-avatar { width: 100%; height: 100%; object-fit: cover; }
+        .active-account-avatar[hidden] { display: none; }
+        .active-account-meta { display: grid; min-width: 0; gap: 2px; }
+        .active-account-label { color: #899bb3; font-size: .58rem; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+        .active-account-name { overflow: hidden; color: #edf5ff; font-size: .83rem; font-weight: 760; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+        .active-account-username { overflow: hidden; color: #9aabc1; font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
+        .active-account-action { margin-left: auto; min-height: 29px; padding: 0 10px; border-color: rgba(135,166,205,.2); background: rgba(119,151,192,.1); color: #c6d6e9; font-size: .62rem; }
+        .active-account-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); margin-top: 11px; border-top: 1px solid rgba(135,157,188,.12); }
+        .active-account-metric { min-width: 0; padding: 9px 10px 1px 0; }
+        .active-account-metric + .active-account-metric { padding-left: 10px; border-left: 1px solid rgba(135,157,188,.12); }
+        .active-account-metric-label { display: block; color: #8293aa; font-size: .55rem; font-weight: 650; }
+        .active-account-metric-value { display: block; overflow: hidden; margin-top: 2px; color: #d7e4f4; font-size: .68rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+        .active-account-metric-value[data-state="ready"] { color: #9bd4ab; }
+        .active-account-metric-value[data-state="missing"] { color: #d7bf8a; }
+        .active-account-empty { margin: 12px 0 0; color: var(--muted); font-size: .76rem; }
+        .active-account-empty button { min-height: 30px; margin-left: 8px; padding: 0 10px; font-size: .68rem; }
+        @media (max-width: 700px) {
+            .active-account-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .active-account-metric:nth-child(3) { padding-left: 0; border-left: 0; }
+            .active-account-metric:nth-child(n+3) { border-top: 1px solid rgba(135,157,188,.12); }
+        }
+        .dashboard-card h2, .account-card h2 { margin-bottom: 7px; }
+        .dashboard-card p, .account-card p { margin: 0; color: var(--muted); font-size: .8rem; }
+        .dashboard-card button { margin-top: 14px; }
+        .account-card { padding: clamp(16px, 2vw, 24px); }
+        .account-grid .wide { grid-column: 1 / -1; }
+        .account-status { min-height: 1.5em; margin: 10px 0 0; color: #aebed0; font-size: .78rem; overflow-wrap: anywhere; }
+        .account-status[data-state="error"] { color: #efaaaa; }
+        .creator-detection { margin-top: 12px !important; }
+        .creator-detection-status { min-height: 1.5em; margin: 8px 0 0 !important; color: #aebed0 !important; font-size: .74rem !important; overflow-wrap: anywhere; }
+        .credential-note { margin-top: 8px !important; font-size: .72rem !important; }
+        .settings-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .roblox-profile-card { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 16px; margin: 16px 0 20px; padding: 18px; border: 1px solid rgba(102,145,198,.2); border-radius: 13px; background: linear-gradient(115deg, rgba(25,43,68,.96), rgba(15,28,47,.98)); }
+        .roblox-profile-avatar-wrap { display: grid; width: 72px; height: 72px; place-items: center; overflow: hidden; border: 1px solid rgba(155,188,226,.27); border-radius: 50%; background: linear-gradient(145deg, #35465f, #1a2639); color: #d9e9fb; font-size: 1.5rem; font-weight: 750; }
+        .roblox-profile-avatar { width: 100%; height: 100%; object-fit: cover; }
+        .roblox-profile-avatar[hidden] { display: none; }
+        .roblox-profile-meta { display: grid; min-width: 0; gap: 3px; }
+        .roblox-profile-label { color: #899bb3; font-size: .62rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+        .roblox-profile-name { overflow: hidden; color: #edf5ff; font-size: 1rem; font-weight: 760; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+        .roblox-profile-username, .roblox-profile-id { color: #9aabc1; font-size: .76rem; overflow-wrap: anywhere; }
+        .credential-statuses { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 8px; }
+        .credential-status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid rgba(135,157,188,.16); border-radius: 999px; background: rgba(4,10,18,.42); color: #9aabc1; font-size: .66rem; }
+        .credential-status-pill::before { width: 7px; height: 7px; border-radius: 50%; background: #69788c; content: ""; }
+        .credential-status-pill[data-state="ready"] { color: #a9d9b5; }
+        .credential-status-pill[data-state="ready"]::before { background: #60bf7c; box-shadow: 0 0 8px rgba(96,191,124,.45); }
+        .creator-settings { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(135,157,188,.14); }
+        .creator-settings h3 { margin: 0 0 10px; color: #e1eaf5; font-size: .86rem; }
+        .access-state { display: flex; align-items: center; gap: 10px; margin: 16px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.03); }
+        .desktop-only-note { padding: 12px; border: 1px solid rgba(216,175,102,.24); border-radius: 10px; background: rgba(120,81,20,.1); color: #d6c295 !important; }
+        .app-view > footer { margin: 16px 2px 0; }
+        .desktop-app .app-view > footer { margin: 14px 2px 8px; padding-bottom: 4px; }
+        .desktop-app .app-sidebar { min-height: 0; }
+        .desktop-app .app-shell { gap: 14px; align-items: start; }
+        .desktop-app .app-sidebar { top: 4px; padding: 10px 9px 8px; }
+        .desktop-app .sidebar-nav { margin-top: 8px; gap: 3px; overflow-y: auto; flex: 1 1 auto; min-height: 0; scrollbar-width: none; }
+        .desktop-app .sidebar-nav button { min-height: 32px; padding-block: 0; }
+        .desktop-app .sidebar-caption { font-size: .6rem; }
+        .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 32px 0; }
+        .desktop-app .app-sidebar { position: relative; top: auto; height: calc(100vh - 62px); min-height: 0; overflow: hidden; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; align-self: flex-start; }
+        .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
+        .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+        .live-header h1 { margin-bottom: 8px; }
+        .live-refresh { flex: none; margin-top: 8px; color: #8e919a; font-size: .7rem; }
+        .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+        .live-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(145deg, rgba(17,37,62,.92), rgba(8,17,29,.96)); box-shadow: inset 0 1px rgba(220,236,255,.035); }
+        .live-card-label { color: #989ba4; font-size: .72rem; }
+        .live-card-value { margin-top: 5px; color: #f2f2f4; font-size: clamp(1.25rem, 2.8vw, 1.9rem); font-weight: 760; line-height: 1.2; letter-spacing: -.04em; }
+        .live-card-note { margin-top: 5px; color: #747780; font-size: .66rem; }
+        .live-activity { margin-top: 16px; padding: 18px; border: 1px solid rgba(100,143,197,.17); border-radius: 15px; background: radial-gradient(ellipse at 8% 0%, rgba(36,83,139,.14), transparent 58%), linear-gradient(145deg, rgba(10,21,36,.96), rgba(6,13,23,.97)); box-shadow: inset 0 1px rgba(194,214,239,.025), 0 12px 34px rgba(0,0,0,.18); }
+        .live-activity h2 { margin-bottom: 4px; }
+        .live-activity-intro { margin: 0; color: var(--muted); font-size: .75rem; }
+        .activity-list { display: grid; gap: 5px; margin: 14px 0 0; padding: 0; list-style: none; }
+        .activity-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 43px; padding: 0 10px; border: 1px solid rgba(100,143,197,.1); border-radius: 9px; background: linear-gradient(100deg, rgba(16,32,52,.52), rgba(8,17,29,.42)); color: #c0ccda; font-size: .76rem; transition: border-color .2s, background .2s, transform .2s; }
+        .activity-row:hover { transform: translateX(2px); border-color: rgba(100,143,197,.23); background: linear-gradient(100deg, rgba(24,47,74,.65), rgba(10,20,34,.55)); }
+        .activity-indicator { width: 7px; height: 7px; border-radius: 50%; background: #83b99a; box-shadow: 0 0 8px rgba(104,181,139,.32); }
+        .activity-row[data-kind="mixed"] .activity-indicator { background: #c4a46a; box-shadow: 0 0 8px rgba(196,164,106,.3); }
+        .activity-row[data-kind="failed"] .activity-indicator { background: #c7777c; box-shadow: 0 0 8px rgba(199,119,124,.28); }
+        .activity-time { color: #8192a8; font-size: .68rem; white-space: nowrap; }
+        .activity-empty { padding: 18px 0; color: #8798ad; font-size: .76rem; text-align: center; }
+        .desktop-app .live-grid { gap: 8px; margin-top: 15px; }
+        .desktop-app .live-card { padding: 12px; }
+        .desktop-app .live-activity { margin-top: 12px; padding: 14px; }
+        .desktop-app footer { padding-top: 12px; }
+        .desktop-app h1 { margin-top: 12px; font-size: clamp(1.45rem, 3.2vw, 2.35rem); }
+        .desktop-app .intro { font-size: .9rem; }
+        .desktop-app .notice { margin-top: 14px; padding: 8px 11px; font-size: .78rem; }
+        .desktop-app .workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin-top: 14px; }
+        .desktop-app .panel-inner { padding: clamp(14px, 2vw, 20px); }
+        .desktop-app .section-heading { margin-bottom: 11px; }
+        .desktop-app h2 { font-size: 1rem; }
+        .desktop-app label { margin: 11px 0 5px; font-size: .8rem; }
+        .desktop-app input { min-height: 40px; padding-inline: 11px; }
+        .desktop-app textarea { min-height: 68px; padding: 9px 11px; }
+        .desktop-app .folder-picker { margin-top: 11px; }
+        .desktop-app .actions { gap: 9px; margin-top: 13px; }
+        .desktop-app button { min-height: 39px; padding-inline: 15px; font-size: .86rem; }
+        .desktop-app .privacy-note { margin-top: 11px; font-size: .72rem; }
+        .desktop-app .results .panel-inner { max-height: min(600px, calc(100vh - 24px)); }
+        .desktop-app .workspace > .results .panel-inner { position: static; max-height: none; overflow: visible; }
+        .desktop-app .asset-list { max-height: 210px; }
+        .desktop-app .log-list { max-height: 190px; }
+        .queue-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+        .queue-summary { color: var(--muted); font-size: .76rem; }
+        .queue-toolbar button { min-height: 34px; padding: 0 11px; font-size: .7rem; }
+        .queue-filters, .preflight-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 10px 0; }
+        .queue-filters input, .queue-filters select, .preflight-controls select { min-width: 150px; min-height: 36px; flex: 1 1 180px; }
+        .preflight-controls label { margin: 0; }
+        .preflight-controls span, .list-pagination span { color: var(--muted); font-size: .72rem; }
+        .download-preflight { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid rgba(103,157,219,.2); border-radius: 10px; background: rgba(14,32,53,.64); }
+        #download-preflight[hidden], #asset-list-pagination[hidden] { display: none; }
+        .download-preflight h3 { margin: 0; color: #e5eef9; font-size: .84rem; }
+        .download-preflight p { margin: 0; color: #b6c4d6; font-size: .72rem; }
+        .preflight-size-note { color: #cbb98e !important; }
+        .preflight-controls button, .list-pagination button { min-height: 34px; padding-inline: 10px; font-size: .7rem; }
+        .list-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 10px 0; }
+        .queue-filters + .queue-list + .list-pagination { margin-bottom: 0; }
+        .queue-list { display: grid; gap: 9px; max-height: min(680px, calc(100vh - 240px)); overflow: auto; scrollbar-color: #263b55 transparent; scrollbar-width: thin; }
+        .queue-row { display: grid; gap: 9px; min-width: 0; padding: 12px; border: 1px solid rgba(129,157,194,.12); border-radius: 10px; background: rgba(3,10,19,.42); }
+        .queue-row-head { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .queue-name { min-width: 0; overflow-wrap: anywhere; color: #e3edf9; font-size: .8rem; font-weight: 700; }
+        .queue-state { flex: none; padding: 3px 8px; border: 1px solid rgba(129,157,194,.18); border-radius: 99px; color: #aab9cc; font-size: .63rem; }
+        .queue-row[data-state="published"] .queue-state { border-color: rgba(91,174,127,.32); color: #a9d9b5; }
+        .queue-row[data-state="failed"] .queue-state, .queue-row[data-state="cancelled"] .queue-state { border-color: rgba(225,132,132,.32); color: #efaaaa; }
+        .queue-row[data-state="skipped"] .queue-state { border-color: rgba(240,190,99,.32); color: #f0c66d; }
+        .queue-row[data-state="downloading"] .queue-state, .queue-row[data-state="publishing"] .queue-state, .queue-row[data-state="inspecting"] .queue-state { border-color: rgba(83,134,195,.32); color: #9db8d7; }
+        .queue-ids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .queue-id { min-width: 0; padding: 7px 8px; border-radius: 7px; background: rgba(15,29,47,.72); }
+        .queue-id-label { display: block; color: #8494aa; font-size: .61rem; text-transform: uppercase; letter-spacing: .06em; }
+        .queue-id-value { display: block; margin-top: 2px; overflow-wrap: anywhere; color: #c6d4e5; font: .72rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .queue-message { margin: 0; color: #98a8bd; font-size: .7rem; overflow-wrap: anywhere; }
+        .queue-time { color: #71839a; font-size: .64rem; }
+        .queue-empty { padding: 24px 12px; border: 1px dashed rgba(129,157,194,.18); border-radius: 10px; color: var(--muted); font-size: .78rem; text-align: center; }
+        .eyebrow { display: flex; align-items: center; gap: 10px; color: #c5c7cd; font-size: .76rem; font-weight: 750; letter-spacing: .18em; text-transform: uppercase; }
+        .brand-mark { display: block; width: 38px; height: 38px; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; object-fit: cover; }
+        .desktop-app .brand-mark { width: 34px; height: 34px; }
+        .asset-count { display: block; margin-top: 6px; color: var(--muted); font-size: .75rem; font-weight: 450; letter-spacing: 0; text-transform: none; }
+        .asset-count[data-over-limit="true"] { color: #edb4b4; }
+        .asset-import { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; margin-top: 8px; padding: 0 12px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; background: rgba(255,255,255,.055); color: #d6d7dc; font-size: .76rem; font-weight: 650; cursor: pointer; }
+        .asset-import:hover { background: rgba(255,255,255,.1); }
+        .asset-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        h1 { max-width: none; margin: 22px 0 12px; font-size: clamp(2.7rem, 7vw, 5.6rem); line-height: .99; letter-spacing: -.075em; white-space: nowrap; }
+        .title-shine { color: transparent; background: linear-gradient(100deg, #cbd5e2 4%, #9aafc9 46%, #789bc2 70%, #b9c6d6 100%); background-clip: text; -webkit-background-clip: text; }
+        .intro { max-width: 650px; margin: 0; color: #a4a6ad; font-size: 1rem; }
+        .notice { display: flex; gap: 12px; align-items: flex-start; margin-top: 26px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.035); color: #b6b7bd; font-size: .86rem; }
+        .notice-icon { color: #dedee1; font-weight: 800; }
+        .panel {
+            position: relative; isolation: isolate; margin-top: 24px; padding: 1px; overflow: hidden;
+            border-radius: 19px; background: linear-gradient(135deg, rgba(68,151,255,.32), rgba(220,236,255,.045) 35%, rgba(43,123,224,.2) 68%, rgba(220,236,255,.06));
+            box-shadow: 0 24px 90px rgba(0,0,0,.36), 0 0 42px rgba(38,126,255,.08);
+        }
+        .panel::before { position: absolute; inset: -80%; z-index: -1; content: ""; opacity: 0; background: conic-gradient(from 0deg, transparent 0 72%, rgba(66,200,255,.18) 79%, transparent 88%); transition: opacity .35s ease; }
+        .panel:hover::before { opacity: .65; animation: border-turn 9s linear infinite; }
+        .panel-inner { padding: clamp(20px, 5vw, 34px); border-radius: 18px; background: linear-gradient(145deg, rgba(10,23,40,.98), rgba(6,14,25,.98) 62%, rgba(12,26,45,.98)); backdrop-filter: blur(16px); }
+        .results.panel { background: linear-gradient(145deg, rgba(41,119,212,.22), rgba(220,236,255,.035) 35%, rgba(39,105,184,.16)); }
+        .results.panel::before { display: none; }
+        @keyframes border-turn { to { transform: rotate(360deg); } }
+        .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+        h2 { margin: 0; font-size: 1.12rem; letter-spacing: -.025em; }
+        .private-badge { padding: 4px 9px; border: 1px solid var(--line); border-radius: 99px; color: #b9bbc1; font-size: .72rem; }
+        #result-count:empty { display: none; }
+        label { display: block; margin: 19px 0 7px; color: #dedfe3; font-size: .84rem; font-weight: 650; }
+        input, textarea, select { width: 100%; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; outline: none; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #dce5f0; font: inherit; transition: border-color .22s, box-shadow .22s, background .22s; }
+        input { min-height: 48px; padding: 0 14px; }
+        textarea { min-height: 104px; padding: 12px 14px; resize: vertical; }
+        select { min-height: 44px; padding: 0 34px 0 12px; appearance: none; color-scheme: dark; background-color: #0b1422; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23aebed0' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; background-size: 12px 8px; }
+        select option, select optgroup { background-color: #0b1422; color: #e5edf8; }
+        select option:checked { background: #1d4169; color: #f4f8ff; }
+        select:disabled { border-color: rgba(129,157,194,.1); background-color: #0a111c; color: #8b9ab0; opacity: 1; }
+        #asset-ids { min-height: 168px; padding: 16px; border-color: rgba(87,138,204,.24); background: radial-gradient(ellipse at 100% 0%, rgba(33,77,129,.13), transparent 48%), linear-gradient(145deg, rgba(4,8,15,.98), rgba(8,15,25,.96)); font-size: 1rem; line-height: 1.7; }
+        #asset-ids:hover { border-color: rgba(100,149,207,.38); }
+        .desktop-app #asset-ids { min-height: 148px; }
+        input::placeholder, textarea::placeholder { color: #74849a; opacity: 1; }
+        input:focus, textarea:focus, select:focus { border-color: rgba(102,157,221,.66); background: linear-gradient(145deg, rgba(6,12,21,.99), rgba(10,20,33,.98)); box-shadow: 0 0 0 3px rgba(50,103,166,.16), 0 0 24px rgba(42,99,163,.12); }
+        #asset-ids:focus { background: radial-gradient(ellipse at 100% 0%, rgba(43,96,157,.2), transparent 52%), linear-gradient(145deg, rgba(5,10,18,.99), rgba(9,18,30,.98)); }
+        .field-note { color: var(--muted); font-size: .75rem; font-weight: 450; }
+        .field-optional { display: inline-block; margin-left: 4px; color: #f1f1f3; font-size: .84rem; font-weight: 750; }
+        .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 22px; }
+        .workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; margin-top: 24px; }
+        .workspace > .panel { min-width: 0; margin-top: 0; }
+        .folder-picker { margin-top: 18px; }
+        .folder-picker label { margin-top: 0; }
+        .folder-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+        .folder-controls input { min-width: 0; min-height: 42px; font-size: .8rem; }
+        .folder-controls button { min-height: 42px; padding: 0 13px; background: linear-gradient(135deg, #173454, #0c1c30); color: #dcecff; font-size: .78rem; white-space: nowrap; }
+        .folder-picker button:disabled { cursor: not-allowed; }
+        .folder-note { display: block; margin-top: 6px; color: var(--muted); font-size: .7rem; line-height: 1.45; }
+        .auto-publish-setting { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 10px; margin-top: 16px; }
+        .auto-publish-setting[hidden] { display: none; }
+        .auto-publish-setting input { width: 17px; min-height: 17px; height: 17px; margin: 2px 0 0; accent-color: #69aaff; }
+        .auto-publish-setting label { margin: 0; font-size: .8rem; }
+        .auto-publish-setting .field-note { grid-column: 2; line-height: 1.5; }
+        #turnstile-container { margin-top: 16px; }
+        #turnstile-container[hidden] { display: none; }
+        button { min-height: 46px; padding: 0 20px; border: 1px solid rgba(118,190,255,.55); border-radius: 10px; background: linear-gradient(120deg, #b9dcff, #4ea0ff 42%, #247cff 72%, #9edcff); color: #061222; font: inherit; font-weight: 750; cursor: pointer; white-space: nowrap; transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
+        button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(36,124,255,.24); filter: brightness(1.08); }
+        button:disabled { cursor: wait; opacity: .55; }
+        .button-secondary { border-color: rgba(129,177,236,.22); background: linear-gradient(135deg, #17304d, #0c1a2c); color: #dcecff; }
+        .actions #cancel-process[hidden] { display: none; }
+        .action-hint, .privacy-note { color: var(--muted); font-size: .76rem; }
+        .action-hint { flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+        .privacy-note { margin: 19px 0 0; }
+        .results { display: block; margin-top: 0; }
+        .results.visible { animation: appear .35s ease both; }
+        @keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .asset-list { display: grid; gap: 10px; max-height: 300px; margin-top: 13px; overflow: auto; overscroll-behavior: contain; scrollbar-color: #484a50 transparent; scrollbar-width: thin; }
+        .asset-card { padding: 15px 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,37,62,.34); transition: border-color .2s, background .2s, transform .2s; }
+        .asset-card:hover { transform: translateY(-1px); border-color: rgba(80,166,255,.35); background: rgba(24,52,84,.48); }
+        .asset-card[data-state="failed"] { border-color: rgba(225,132,132,.35); background: rgba(64,25,35,.22); }
+        .asset-error { margin: 10px 0 0; color: #efaaaa; font-size: .74rem; }
+        .asset-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+        .asset-name { overflow-wrap: anywhere; font-weight: 700; }
+        .asset-id { color: var(--muted); font: .73rem ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .asset-state { flex: none; color: #b8bac1; font-size: .7rem; }
+        .preflight-selection { display: none; align-items: center; gap: 6px; margin: 0; color: #a9c5e5; font-size: .68rem; white-space: nowrap; }
+        .preflight-selection input { min-height: 0; width: 15px; height: 15px; margin: 0; }
+        .asset-list[data-preflight="true"] .preflight-selection { display: inline-flex; }
+        .asset-meta { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin: 14px 0 0; }
+        .asset-meta div { min-width: 0; }
+        .asset-meta dt { color: #777a82; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+        .asset-meta dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #c8c9ce; font-size: .78rem; }
+        .asset-meta [data-field="description"] { grid-column: 1 / -1; }
+        .library-panel { margin-top: 18px; }
+        .library-toolbar, .library-export, .library-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+        .library-toolbar > input, .library-toolbar > select { flex: 1 1 160px; min-width: 130px; min-height: 40px; }
+        .library-toolbar button, .library-export button { min-height: 38px; padding: 0 12px; font-size: .74rem; }
+        .library-summary { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0; color: var(--muted); font-size: .74rem; }
+        .library-list { display: grid; gap: 10px; }
+        .library-entry { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,37,62,.34); }
+        .library-entry-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 11px; }
+        .library-entry-top input[type="checkbox"] { width: 17px; min-height: 17px; height: 17px; margin: 3px 0 0; accent-color: #69aaff; }
+        .library-entry-name { overflow-wrap: anywhere; font-weight: 720; }
+        .library-entry-meta { margin-top: 4px; color: var(--muted); font-size: .7rem; overflow-wrap: anywhere; }
+        .library-entry-state { align-self: start; padding: 3px 8px; border: 1px solid rgba(129,157,194,.2); border-radius: 99px; color: #b9c9dd; font-size: .62rem; white-space: nowrap; }
+        .library-entry-state[data-state="duplicate"] { border-color: rgba(240,190,99,.4); color: #f0c66d; }
+        .library-entry-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 9px; margin: 12px 0 0 28px; }
+        .library-entry-fields input { min-width: 0; min-height: 36px; padding: 0 10px; font-size: .72rem; }
+        .library-entry-fields button { min-height: 36px; padding: 0 10px; font-size: .68rem; }
+        .library-export { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--line); }
+        .library-template { width: 100%; min-height: 72px; margin-top: 10px; font: .72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .library-empty { padding: 24px 12px; border: 1px dashed rgba(129,157,194,.2); border-radius: 12px; color: var(--muted); font-size: .8rem; text-align: center; }
+        .library-status { min-height: 1.4em; margin: 10px 0 0; color: #aebed0; font-size: .73rem; overflow-wrap: anywhere; }
+        .library-status[data-state="error"] { color: #efaaaa; }
+        .preset-export { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 10px; }
+        .preset-export select { flex: 1 1 220px; min-width: 170px; }
+        @media (max-width: 700px) {
+            .library-entry-fields { grid-template-columns: minmax(0, 1fr); margin-left: 0; }
+            .library-entry-state { white-space: normal; }
+        }
+        .meter { display: none; height: 4px; margin-top: 16px; overflow: hidden; border-radius: 5px; background: rgba(255,255,255,.09); }
+        .meter.visible { display: block; }
+        .meter-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#315f9a,#6e94bf,#c2d0e0); box-shadow: 0 0 12px rgba(62,112,172,.42); transition: width .15s ease; }
+        .meter.indeterminate .meter-fill { width: 34%; animation: sweep 1.25s ease-in-out infinite alternate; }
+        @keyframes sweep { to { transform: translateX(195%); } }
+        .status { min-height: 1.6em; margin: 12px 0 0; color: #c9cacf; font-size: .83rem; overflow-wrap: anywhere; }
+        .status[data-loading="true"]::before { display: inline-block; width: .8em; height: .8em; margin-right: 8px; border: 2px solid rgba(151,177,210,.2); border-top-color: #9db8d7; border-radius: 50%; content: ""; vertical-align: -1px; animation: status-spin .8s linear infinite; }
+        @keyframes status-spin { to { transform: rotate(360deg); } }
+        .log { position: relative; margin-top: 20px; overflow: hidden; border: 1px solid rgba(105,143,190,.18); border-radius: 13px; background: radial-gradient(ellipse at 8% 0%, rgba(43,86,137,.13), transparent 54%), linear-gradient(145deg, rgba(4,8,15,.98), rgba(8,14,23,.97)); box-shadow: inset 0 1px rgba(194,214,239,.025), 0 8px 26px rgba(0,0,0,.14); transition: border-color .25s ease, box-shadow .25s ease; }
+        .log summary { display: flex; min-height: 43px; align-items: center; gap: 9px; padding: 10px 14px; color: #c4d1e0; font-size: .78rem; font-weight: 700; cursor: pointer; list-style: none; }
+        .log summary::-webkit-details-marker { display: none; }
+        .log summary::before { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #75859a; box-shadow: 0 0 8px rgba(117,133,154,.28); content: ""; transition: background .2s, box-shadow .2s; }
+        .log summary::after { margin-left: auto; padding: 3px 8px; border: 1px solid rgba(129,157,194,.14); border-radius: 99px; color: #8291a5; content: "Ready"; font-size: .62rem; font-weight: 650; letter-spacing: .04em; }
+        .results[data-processing="true"] .log { border-color: rgba(83,134,195,.38); box-shadow: inset 0 1px rgba(194,214,239,.04), 0 0 24px rgba(37,88,148,.12); }
+        .results[data-processing="true"] .log summary::before { background: #83a9d2; box-shadow: 0 0 6px rgba(111,160,215,.65), 0 0 15px rgba(62,119,181,.55); animation: process-pulse 1.5s ease-in-out infinite; }
+        .results[data-processing="true"] .log summary::after { border-color: rgba(83,134,195,.25); background: rgba(37,76,123,.16); color: #9db8d7; content: "Processing"; }
+        @keyframes process-pulse { 50% { opacity: .52; box-shadow: 0 0 3px rgba(111,160,215,.4), 0 0 8px rgba(62,119,181,.3); } }
+        .log-list { display: grid; gap: 0; max-height: 220px; margin: 0; padding: 0 14px 10px; overflow: auto; list-style: none; scrollbar-color: #263b55 transparent; scrollbar-width: thin; }
+        .log-list li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(129,157,194,.09); color: #aebed0; font: .72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; animation: log-arrive .34s ease both; animation-delay: min(calc(var(--log-index, 0) * 75ms), 600ms); }
+        @keyframes log-arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .log-list .log-empty { display: block; min-height: 76px; padding: 22px 0; border-top: 1px solid rgba(129,157,194,.09); color: #8291a5; font: .78rem/1.6 Inter, ui-sans-serif, system-ui, sans-serif; text-align: center; }
+        .log-time { color: #71839a; }
+        .results .panel-inner { position: sticky; top: 18px; max-height: min(640px, calc(100vh - 36px)); overflow: auto; overscroll-behavior: contain; scrollbar-color: #484a50 transparent; scrollbar-width: thin; }
+        #turnstile-container { min-height: 65px; }
+        .log-list li[data-kind="error"] { color: #edb4b4; }
+        .log-list li[data-kind="success"] { color: #a9c9bc; }
+        footer { padding-top: 22px; color: #666970; text-align: center; font-size: .72rem; }
+        @media (max-width: 820px) {
+            .workspace { grid-template-columns: minmax(0, 1fr); }
+            .results .panel-inner { position: static; }
+        }
+        @media (max-width: 700px) {
+            .desktop-app .workspace { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 520px) {
+            .queue-ids { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 940px) {
+            .desktop-app .results .panel-inner { position: static; }
+            .desktop-app h1 { white-space: normal; }
+            .desktop-app .app-shell { grid-template-columns: 132px minmax(0, 1fr); gap: 10px; }
+            .desktop-app main { padding: 10px 0 12px; }
+            .desktop-app .sidebar-nav button { gap: 6px; padding-inline: 7px; font-size: .72rem; }
+            .desktop-app .app-sidebar { padding-inline: 7px; }
+            .desktop-app .sidebar-brand { gap: 6px; }
+            .desktop-app .sidebar-brand-name { font-size: .67rem; }
+            .desktop-app .live-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        }
+        @media (max-width: 560px) {
+            main { padding-top: 36px; }
+            .app-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+            .app-sidebar, .desktop-app .app-sidebar { position: static; min-height: 0; padding: 9px; }
+            .sidebar-brand, .sidebar-status, .sidebar-credit, .discord-link { display: none; }
+            .sidebar-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+            .sidebar-nav button { justify-content: center; }
+            .live-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+            .live-card { padding: 12px; }
+            .live-header { display: block; }
+            .live-refresh { margin-top: 0; }
+            h1 { white-space: normal; }
+            .asset-meta { grid-template-columns: repeat(2, minmax(0,1fr)); }
+            .actions { align-items: flex-start; flex-direction: column; }
+            .action-hint { white-space: normal; }
+            .folder-controls { grid-template-columns: minmax(0, 1fr); }
+            .folder-controls button { justify-self: start; }
+            .section-heading { align-items: flex-start; }
+            .dashboard-cards, .account-grid, .settings-row { grid-template-columns: minmax(0, 1fr); }
+            .account-grid .wide { grid-column: auto; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
+    </style>
+    <script src="/asset-id-import.js" defer></script>
+    <script src="/asset-export.js" defer></script>
+    <script src="/app.js" defer></script>
+</head>
+<body>
+<div class="desktop-titlebar-drag">
+    <span class="desktop-titlebar-name">3Zane Asset Downloader</span>
+    <div class="desktop-window-controls" role="group" aria-label="Window controls">
+        <button class="desktop-window-control" type="button" data-window-control="minimize" aria-label="Minimize window" title="Minimize">−</button>
+        <button class="desktop-window-control" type="button" data-window-control="toggle-maximize" aria-label="Maximize window" title="Maximize">□</button>
+        <button class="desktop-window-control desktop-window-control-close" type="button" data-window-control="close" aria-label="Close window" title="Close">×</button>
+    </div>
+</div>
+<div id="startup-screen" class="startup-screen" role="status" aria-live="polite">
+    <div class="startup-content">
+        <img class="startup-logo" src="3Zane.png" alt="3Zane">
+        <p class="startup-title">3Zane Asset Downloader</p>
+        <p id="startup-status" class="startup-status">Menyiapkan aplikasi…</p>
+        <div class="startup-track" aria-hidden="true"><div class="startup-progress"></div></div>
+    </div>
+</div>
+<section id="access-gate" class="access-gate" role="dialog" aria-modal="true" aria-labelledby="access-heading">
+    <form id="access-form" class="access-card">
+        <img class="brand-mark" src="3Zane.png" alt="3Zane">
+        <h1 id="access-heading">Dashboard access</h1>
+        <p>Enter your access key to continue to the 3Zane dashboard.</p>
+        <label for="access-key">Access key</label>
+        <input id="access-key" type="password" autocomplete="off" required maxlength="256" placeholder="Enter your access key">
+        <button id="access-submit" type="submit">Unlock dashboard</button>
+        <p id="access-error" class="access-error" role="status" aria-live="polite"></p>
+    </form>
+</section>
+<canvas id="particle-field" aria-hidden="true"></canvas>
+<main class="app-shell">
+    <aside class="app-sidebar" aria-label="Main navigation">
+        <div class="sidebar-brand">
+            <img class="brand-mark" src="3Zane.png" alt="">
+            <div class="sidebar-brand-name">3Zane<span>Roblox tools</span></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Dashboard tabs">
+            <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
+            <button type="button" data-view="direct-id"><span class="nav-icon" aria-hidden="true">#</span>Direct ID</button>
+            <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Published</button>
+            <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Log History</button>
+            <button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">◇</span>Access</button>
+            <button type="button" data-view="accounts"><span class="nav-icon" aria-hidden="true">◎</span>Accounts</button>
+            <button type="button" data-view="live-status"><span class="nav-icon" aria-hidden="true">◷</span>Live status</button>
+        </nav>
+        <div id="api-status" class="sidebar-status" data-state="checking" role="status" aria-live="polite"><span class="live-dot" aria-hidden="true"></span><span id="api-status-text">Checking API…</span></div>
+        <div class="sidebar-credit"><img class="sidebar-avatar" src="Profile.png" alt=""><span>Made by 3Zane</span></div>
+        <a class="discord-link" href="https://discord.gg/XjnXXj3JDf" target="_blank" rel="noopener noreferrer" aria-label="Join the 3Zane Discord server">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.27 5.34A18.1 18.1 0 0 0 14.82 4a12.8 12.8 0 0 0-.57 1.18 16.8 16.8 0 0 0-4.5 0A12.8 12.8 0 0 0 9.18 4a18.1 18.1 0 0 0-4.45 1.34C1.91 9.5 1.15 13.56 1.53 17.57a18.3 18.3 0 0 0 5.47 2.76c.44-.6.83-1.24 1.17-1.91-.64-.24-1.25-.54-1.82-.9.15-.11.3-.23.44-.35 3.51 1.64 7.32 1.64 10.79 0 .14.12.29.24.44.35-.58.36-1.19.66-1.83.9.34.67.73 1.31 1.17 1.91a18.3 18.3 0 0 0 5.48-2.76c.45-4.65-.77-8.67-3.57-12.23ZM8.5 14.93c-1.06 0-1.93-.98-1.93-2.18s.85-2.19 1.93-2.19c1.09 0 1.95.99 1.93 2.19 0 1.2-.86 2.18-1.93 2.18Zm7 0c-1.06 0-1.93-.98-1.93-2.18s.85-2.19 1.93-2.19c1.09 0 1.95.99 1.93 2.19 0 1.2-.85 2.18-1.93 2.18Z"/></svg>
+            <span>Join our Discord</span>
+        </a>
+    </aside>
+    <div class="app-main">
+    <section id="dashboard-view" class="app-view" aria-labelledby="dashboard-heading">
+        <header>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Workspace</div>
+            <h1 id="dashboard-heading"><span class="title-shine">Dashboard</span></h1>
+            <p class="intro">Workspace overview</p>
+        </header>
+        <section class="active-account-card" aria-label="Active Roblox account">
+            <div class="active-account-head">
+                <span id="active-account-avatar-wrap" class="active-account-avatar-wrap" aria-hidden="true">
+                    <img id="active-account-avatar" class="active-account-avatar" alt="" hidden>
+                    <span id="active-account-initial">?</span>
+                </span>
+                <div class="active-account-meta">
+                    <span class="active-account-label">Active account</span>
+                    <span id="active-account-name" class="active-account-name">Roblox account not connected</span>
+                    <span id="active-account-username" class="active-account-username">Set your Roblox cookie in Accounts</span>
+                </div>
+                <button type="button" class="active-account-action" data-view-link="accounts">Account</button>
+            </div>
+            <div class="active-account-metrics">
+                <div class="active-account-metric"><span class="active-account-metric-label">Access</span><span class="active-account-metric-value">FREEMIUM</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Roblox session</span><span id="active-cookie-state" class="active-account-metric-value" data-state="missing">NOT CONNECTED</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Open Cloud</span><span id="active-api-key-state" class="active-account-metric-value" data-state="missing">NOT SET</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Mode</span><span id="active-mode-state" class="active-account-metric-value">SETUP</span></div>
+            </div>
+        </section>
+        <p id="active-account-status" class="active-account-empty">Connect your Roblox account in Accounts to show your profile and account details.</p>
+        <div id="active-account-shortcuts" class="dashboard-cards">
+            <article class="dashboard-card">
+                <h2>Direct ID</h2>
+                <p>Inspect metadata and download one or many Roblox asset IDs.</p>
+                <button type="button" class="button-secondary" data-view-link="direct-id">Open downloader</button>
+            </article>
+            <article class="dashboard-card">
+                <h2>Automatic republishing</h2>
+                <p>Republish downloaded assets to your Roblox user or a selected group.</p>
+                <button type="button" class="button-secondary" data-view-link="accounts">Open Accounts</button>
+            </article>
+            <article class="dashboard-card">
+                <h2>Log History</h2>
+                <p>Track downloaded assets and their published IDs in the processing queue.</p>
+                <button type="button" class="button-secondary" data-view-link="logs">View history</button>
+            </article>
+            <article class="dashboard-card">
+                <h2>Account security</h2>
+                <p>Manage local credentials and check dashboard access status.</p>
+                <button type="button" class="button-secondary" data-view-link="access">Access settings</button>
+            </article>
+        </div>
+        <footer>Use only assets you own or are authorized to download and publish. Roblox validates permissions and asset rules.</footer>
+    </section>
+    <section id="direct-id-view" class="app-view" hidden aria-labelledby="direct-id-heading">
+    <header>
+        <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Downloader</div>
+        <h1 id="direct-id-heading"><span class="title-shine">Direct ID</span></h1>
+        <p class="intro">Inspect asset metadata and download files using a Roblox session you are authorized to use.</p>
+    </header>
+    <p class="notice"><span class="notice-icon">i</span><span>Roblox checks access using your own session cookie. Desktop stores it encrypted on this device and sends it to the existing download service only when you request a download. The server does not store the cookie or downloaded files.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>On desktop, choose whether to automatically republish downloaded assets. When enabled, the app can also use files it previously downloaded for the asset IDs you enter. Choose a user or group in Accounts first. Roblox checks publish permission; unsupported formats are reported in Log History. Each enabled run creates new assets and may create duplicates.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>Starting a new download clears all locally saved entries from Published Assets so the list does not mix jobs. This does not delete assets from Roblox.</span></p>
+    <div class="workspace">
+        <section class="panel" aria-labelledby="form-heading">
+            <div class="panel-inner">
+                <div class="section-heading">
+                    <h2 id="form-heading">Prepare a download</h2>
+                </div>
+                <form id="download-form">
+                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs per job; separate with commas or new lines. The app inspects and downloads them in small requests automatically. Luau M.Collections playlists read SoundId/SoundIds only (ImageId is ignored) and retain SongName, playlist images, and PlaybackSpeed. Download names include [PlaybackSpeed 0.47]; publishing removes that suffix and exports keep PlaybackSpeed.</span></label>
+                    <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
+                    <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 IDs</span>
+                    <input id="asset-file-input" class="asset-file-input" type="file" accept="*/*" multiple>
+                    <label class="asset-import" for="asset-file-input">Import text files (TXT / JSON / CSV / XML / Lua / Luau and more)</label>
+                    <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span></label>
+                    <input id="place-id" autocomplete="off" placeholder="One or more Place IDs, e.g. 123456789">
+                    <div class="folder-picker">
+                        <label for="folder-path">File Locations</label>
+                        <div class="folder-controls">
+                            <input id="folder-path" type="text" readonly placeholder="Default Downloads folder">
+                            <button id="choose-folder" type="button">Browse Files…</button>
+                        </div>
+                        <span id="folder-status" class="folder-note" aria-live="polite"></span>
+                    </div>
+                    <div id="auto-publish-setting" class="auto-publish-setting">
+                        <input id="auto-publish-enabled" type="checkbox" checked>
+                        <label for="auto-publish-enabled">Automatically publish downloaded assets</label>
+                        <span class="field-note">Includes matching files previously downloaded by this app. Older files may need one download before they can be matched. Desktop only.</span>
+                    </div>
+                    <div class="actions">
+                        <button id="submit" type="submit">Inspect &amp; review</button>
+                        <button id="cancel-process" class="button-secondary" type="button" hidden>Cancel process</button>
+                        <button id="clear-all" class="button-secondary" type="button">Clear all</button>
+                        <span class="action-hint">Complete security check to continue.</span>
+                    </div>
+                    <div id="turnstile-container" hidden aria-label="Security verification"></div>
+                    <section id="download-preflight" class="download-preflight" hidden aria-labelledby="preflight-heading">
+                        <h3 id="preflight-heading">Preflight review</h3>
+                        <p id="preflight-summary" role="status" aria-live="polite"></p>
+                        <p class="preflight-size-note">Jobs can include up to 1,000 IDs and continue automatically until all selected assets are processed. Roblox metadata does not report file sizes; the app enforces a 128 MiB total-job budget and a 64 MiB per-asset limit while streaming.</p>
+                        <div class="preflight-controls">
+                            <label for="preflight-filter">Show</label>
+                            <select id="preflight-filter">
+                                <option value="">All assets</option>
+                                <option value="confirmed">Metadata confirmed</option>
+                                <option value="unconfirmed">Metadata unconfirmed</option>
+                            </select>
+                            <button id="preflight-select-visible" class="button-secondary" type="button">Select visible</button>
+                            <button id="preflight-select-none" class="button-secondary" type="button">Select none</button>
+                            <span id="preflight-selection-count" aria-live="polite">0 selected</span>
+                        </div>
+                        <button id="preflight-start" type="submit" hidden>Download selected assets</button>
+                    </section>
+                </form>
+                <p class="privacy-note">The shared cache stores Place ID hints and creator IDs only—never cookies, API keys, or asset files.</p>
+            </div>
+        </section>
+        <section id="results" class="panel results ready" aria-labelledby="results-heading" aria-live="polite">
+            <div class="panel-inner">
+                <div class="section-heading">
+                    <h2 id="results-heading">Execution progress</h2>
+                    <span id="result-count" class="private-badge"></span>
+                </div>
+                <div id="asset-list" class="asset-list"></div>
+                <div id="asset-list-pagination" class="list-pagination" hidden>
+                    <button id="asset-list-previous" class="button-secondary" type="button" aria-label="Previous asset page">Previous</button>
+                    <span id="asset-list-page-label" aria-live="polite"></span>
+                    <button id="asset-list-next" class="button-secondary" type="button" aria-label="Next asset page">Next</button>
+                </div>
+                <div id="meter" class="meter"><div id="meter-fill" class="meter-fill"></div></div>
+                <p id="status" class="status" role="status"></p>
+                <details class="log" open>
+                    <summary>Live process events</summary>
+                    <ol id="execution-log" class="log-list">
+                        <li class="log-empty">Belum ada proses. Log aktual akan tampil setelah kamu mulai inspeksi.</li>
+                    </ol>
+                </details>
+            </div>
+        </section>
+    </div>
+    <footer>Set up your Roblox cookie in Accounts before downloading. Browser mode keeps a pasted cookie only in memory for this tab.</footer>
+    </section>
+    <section id="published-assets-view" class="app-view" hidden aria-labelledby="published-assets-heading">
+        <header>
+            <div class="eyebrow">3Zane · Asset library</div>
+            <h1 id="published-assets-heading"><span class="title-shine">Published Assets</span></h1>
+            <p class="intro">Search, organize, copy, and export assets that Roblox successfully published for your account or group.</p>
+        </header>
+        <section class="panel library-panel" aria-label="Published asset library">
+            <div class="panel-inner">
+                <div class="library-toolbar">
+                    <input id="library-search" type="search" autocomplete="off" aria-label="Search published assets" placeholder="Search name, asset ID, source ID, creator, tags…">
+                    <select id="library-type-filter" aria-label="Filter by asset type">
+                        <option value="">All asset types</option>
+                        <option>Audio</option><option>Animation</option><option>Decal</option><option>Image</option>
+                        <option>Mesh</option><option>Model</option><option>Video</option>
+                    </select>
+                    <select id="library-folder-filter" aria-label="Filter by folder"><option value="">All folders</option></select>
+                    <input id="library-tag-filter" type="search" autocomplete="off" aria-label="Filter by tag" placeholder="Filter tag">
+                </div>
+                <div class="library-summary">
+                    <span id="library-count" aria-live="polite">Loading published assets…</span>
+                    <span id="library-selection-count" aria-live="polite">0 selected</span>
+                </div>
+                <div class="library-toolbar">
+                    <button id="library-select-visible" type="button" class="button-secondary">Select filtered</button>
+                    <button id="library-clear-selection" type="button" class="button-secondary">Clear selection</button>
+                    <button id="library-copy-ids" type="button" class="button-secondary">Copy IDs</button>
+                    <button id="library-copy-uris" type="button" class="button-secondary">Copy rbxassetid://</button>
+                    <button id="library-remove-records" type="button" class="button-secondary">Remove from library</button>
+                </div>
+                <div class="library-export" aria-label="Export formats">
+                    <button id="library-export-csv" type="button" class="button-secondary">Export CSV</button>
+                    <button id="library-export-txt" type="button" class="button-secondary">Export TXT</button>
+                    <button id="library-export-named-txt" type="button" class="button-secondary">Export TXT (names + IDs)</button>
+                    <button id="library-export-luau" type="button" class="button-secondary">Export Luau</button>
+                    <button id="library-export-custom" type="button" class="button-secondary">Export custom format</button>
+                </div>
+                <div class="preset-export">
+                    <label for="library-export-preset">Roblox Studio preset</label>
+                    <select id="library-export-preset">
+                        <option value="dances">Dances table</option>
+                        <option value="sounds">Sounds with PlaybackSpeed</option>
+                        <option value="keyed">Name-to-ID table</option>
+                        <option value="collections">Full Collections module (imported playlists / PlaybackSpeed assets)</option>
+                    </select>
+                    <button id="library-export-preset-button" type="button" class="button-secondary">Export preset</button>
+                </div>
+                <p class="field-note">For imported M.Collections playlists, use Full Collections module here after auto-publishing. It rebuilds the original playlist format with the new published SoundIds; unsuccessful publishes are left out. No file is saved automatically.</p>
+                <p class="library-status">Published assets are organized automatically by type; Audio speed tags are added when detected. You can edit folders and tags below.</p>
+                <label for="library-template">Custom template <span class="field-note">Placeholders: {id}, {uri}, {name}, {type}, {originalId}, {playbackSpeed}. Text values are escaped as Lua strings; playbackSpeed is a number or nil.</span></label>
+                <textarea id="library-template" class="library-template" spellcheck="false">[{name}] = {uri},</textarea>
+                <p id="library-status" class="library-status" role="status" aria-live="polite"></p>
+                <div id="published-assets-list" class="library-list"></div>
+            </div>
+        </section>
+        <footer>Only assets with a confirmed Roblox asset ID appear here. Removing a record only removes it from this local library; it does not delete the Roblox asset.</footer>
+    </section>
+    <section id="logs-view" class="app-view" hidden aria-labelledby="logs-heading">
+        <header>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Activity</div>
+            <h1 id="logs-heading"><span class="title-shine">Log History</span></h1>
+            <p class="intro">A persistent asset queue showing download and publish results, including original and new Roblox asset IDs.</p>
+        </header>
+        <section class="panel library-panel" aria-labelledby="queue-heading">
+            <div class="panel-inner">
+                <div class="section-heading">
+                    <h2 id="queue-heading">Asset processing queue</h2>
+                </div>
+                <div class="queue-toolbar">
+                    <span id="queue-summary" class="queue-summary" aria-live="polite"></span>
+                    <button id="resume-queue" type="button" class="button-secondary">No unfinished assets</button>
+                    <button id="clear-log-history" type="button" class="button-secondary">Clear history</button>
+                </div>
+                <div class="queue-filters">
+                    <input id="queue-search" type="search" autocomplete="off" aria-label="Search asset history" placeholder="Search name or asset ID">
+                    <select id="queue-status-filter" aria-label="Filter asset history by status">
+                        <option value="">All statuses</option>
+                        <option value="queued">Queued</option>
+                        <option value="inspecting">Inspecting</option>
+                        <option value="downloading">Downloading</option>
+                        <option value="downloaded">Downloaded</option>
+                        <option value="publishing">Publishing</option>
+                        <option value="published">Published</option>
+                        <option value="pending">Roblox processing</option>
+                        <option value="failed">Failed</option>
+                        <option value="skipped">Skipped</option>
+                        <option value="cancelled">Interrupted</option>
+                    </select>
+                </div>
+                <ol id="log-history-list" class="queue-list" aria-live="off"></ol>
+                <div class="list-pagination">
+                    <button id="queue-previous" class="button-secondary" type="button" aria-label="Previous history page">Previous</button>
+                    <span id="queue-page-label" aria-live="polite">0 of 0</span>
+                    <button id="queue-next" class="button-secondary" type="button" aria-label="Next history page">Next</button>
+                </div>
+            </div>
+        </section>
+    </section>
+    <section id="access-view" class="app-view" hidden aria-labelledby="access-page-heading">
+        <header>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Security</div>
+            <h1 id="access-page-heading"><span class="title-shine">Access</span></h1>
+            <p class="intro">Manage the dashboard session and review how account credentials are handled.</p>
+        </header>
+        <section class="account-card" aria-labelledby="access-status-heading">
+            <h2 id="access-status-heading">Dashboard access</h2>
+            <div class="access-state"><span class="live-dot" aria-hidden="true"></span><span id="dashboard-access-status">Checking dashboard session…</span></div>
+            <p>The dashboard access key is separate from Roblox credentials. It only unlocks this 3Zane dashboard.</p>
+            <button id="lock-dashboard" type="button" class="button-secondary">Lock dashboard</button>
+        </section>
+        <section class="account-card" aria-labelledby="credential-security-heading">
+            <h2 id="credential-security-heading">Credential handling</h2>
+            <p>In the desktop app, the Roblox cookie and Open Cloud API key are encrypted with Windows secure storage. They are not stored by the dashboard server. Browser mode does not persist credentials.</p>
+        </section>
+    </section>
+    <section id="accounts-view" class="app-view" hidden aria-labelledby="accounts-heading">
+        <header>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Roblox</div>
+            <h1 id="accounts-heading"><span class="title-shine">Accounts</span></h1>
+            <p class="intro">Connect your Roblox cookie and Open Cloud API key, view your profile, and choose where downloaded assets are republished.</p>
+        </header>
+        <div class="account-grid">
+            <section class="account-card" aria-labelledby="credentials-heading">
+                <h2 id="credentials-heading">Account credentials</h2>
+                <p>Credentials stay on this device. The desktop app encrypts them with Windows secure storage.</p>
+                <form id="account-form">
+                    <label for="roblox-cookie">.ROBLOSECURITY cookie</label>
+                    <input id="roblox-cookie" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your own Roblox session cookie">
+                    <p class="credential-note">Used for downloads and to detect your Roblox profile and groups. Only use your own cookie.</p>
+                    <label for="open-cloud-key">Roblox Open Cloud API key</label>
+                    <input id="open-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your scoped Open Cloud key">
+                    <p class="credential-note">For publishing, add <strong>Assets</strong> under Access Permissions and enable both <strong>Read</strong> and <strong>Write</strong> operations for the key. Group publishing also requires the appropriate group permissions. <a href="https://create.roblox.com/docs/cloud/guides/usage-assets" target="_blank" rel="noopener noreferrer">Roblox API key setup</a>.</p>
+                    <div class="actions">
+                        <button id="save-credentials" type="submit">Save credentials</button>
+                        <button id="clear-credentials" type="button" class="button-secondary">Remove saved credentials</button>
+                    </div>
+                </form>
+                <p id="account-status" class="account-status" role="status" aria-live="polite"></p>
+            </section>
+            <section class="account-card" aria-labelledby="roblox-profile-heading">
+                <h2 id="roblox-profile-heading">Roblox profile</h2>
+                <p>Your profile is detected from the saved Roblox cookie.</p>
+                <div class="roblox-profile-card" aria-live="polite">
+                    <div class="roblox-profile-avatar-wrap">
+                        <span id="roblox-profile-initial" aria-hidden="true">?</span>
+                        <img id="roblox-profile-avatar" class="roblox-profile-avatar" alt="Roblox profile avatar" hidden>
+                    </div>
+                    <div class="roblox-profile-meta">
+                        <span class="roblox-profile-label">Cookie account</span>
+                        <strong id="roblox-profile-name" class="roblox-profile-name">Not connected</strong>
+                        <span id="roblox-profile-username" class="roblox-profile-username">Add your Roblox cookie</span>
+                        <span class="roblox-profile-id">User ID: <strong id="roblox-profile-id">—</strong></span>
+                    </div>
+                    <div class="credential-statuses" aria-label="Credential status">
+                        <span id="roblox-cookie-state" class="credential-status-pill">Cookie not connected</span>
+                        <span id="open-cloud-key-state" class="credential-status-pill">Open Cloud key not set</span>
+                    </div>
+                </div>
+                <button id="detect-creators" type="button" class="button-secondary creator-detection">Refresh Roblox profile and groups</button>
+                <p id="creator-detection-status" class="creator-detection-status" role="status" aria-live="polite">Save your cookie to detect your profile and groups.</p>
+                <div class="creator-settings">
+                    <h3>Republish downloaded assets to</h3>
+                    <div class="settings-row">
+                        <div>
+                            <label for="publish-creator-type">Publish for</label>
+                            <select id="publish-creator-type">
+                                <option value="user">My user</option>
+                                <option value="group">Group</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="publish-creator-id">Creator account</label>
+                            <select id="publish-creator-id" disabled>
+                                <option value="">Detect your Roblox account first</option>
+                            </select>
+                            <div id="publish-user-account" class="creator-account-summary" hidden></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <p class="desktop-only-note wide" id="desktop-credential-note">Secure credential storage and Open Cloud publishing are available only in the desktop app. Browser mode does not save credentials.</p>
+        </div>
+    </section>
+    <section id="live-status-view" class="app-view" hidden aria-labelledby="live-status-heading">
+        <header class="live-header">
+            <div>
+                <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Community</div>
+                <h1 id="live-status-heading"><span class="title-shine">Live status</span></h1>
+                <p class="intro">Global activity across all users of the website and desktop app.</p>
+            </div>
+            <span id="live-status-updated" class="live-refresh" aria-live="polite">Connecting…</span>
+        </header>
+        <div class="live-grid" aria-live="polite">
+            <article class="live-card"><div class="live-card-label">Total Assets Processed</div><div id="live-total" class="live-card-value">—</div><div class="live-card-note">Since tracking began</div></article>
+            <article class="live-card"><div class="live-card-label">Successful</div><div id="live-success" class="live-card-value">—</div><div class="live-card-note">Delivered by Roblox to the server</div></article>
+            <article class="live-card"><div class="live-card-label">Failed</div><div id="live-failed" class="live-card-value">—</div><div class="live-card-note">Denied or failed to process</div></article>
+            <article class="live-card"><div class="live-card-label">Success Rate</div><div id="live-rate" class="live-card-value">—</div><div class="live-card-note">Across all processed assets</div></article>
+        </div>
+        <section class="live-activity" aria-labelledby="activity-heading">
+            <h2 id="activity-heading">Recent activity</h2>
+            <p class="live-activity-intro">Latest activity from all users. Accounts, cookies, and asset IDs are never shown.</p>
+            <ol id="live-activity-list" class="activity-list"><li class="activity-empty">Loading recent activity…</li></ol>
+        </section>
+        <footer>Global stats and recent activity refresh automatically every 3 seconds.</footer>
+    </section>
+    </div>
+</main>
+</body>
+</html>

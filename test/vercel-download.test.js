@@ -738,7 +738,7 @@ test('streams requested multi-asset files separately without creating a ZIP', as
     assert.deepEqual(lines, [{ type: 'done', count: 2, cacheStatus: 'not-applicable' }]);
 });
 
-test('streams the maximum 20 assets from one individual-format server request', async () => {
+test('streams the maximum 50 assets from one individual-format server request', async () => {
     const downloadedAssetIds = new Set();
     const handler = createHandler({
         placeCache: {
@@ -755,7 +755,7 @@ test('streams the maximum 20 assets from one individual-format server request', 
         },
     });
     const response = createResponse();
-    const assetIds = Array.from({ length: 20 }, (_, index) => String(index + 1));
+    const assetIds = Array.from({ length: 50 }, (_, index) => String(index + 1));
 
     await handler(createRequest({
         body: {
@@ -766,12 +766,12 @@ test('streams the maximum 20 assets from one individual-format server request', 
 
     const { files, lines } = parseIndividualAssetStream(response.body());
     assert.equal(response.statusCode, 200);
-    assert.equal(files.length, 20);
-    assert.equal(downloadedAssetIds.size, 20);
-    assert.deepEqual(lines, [{ type: 'done', count: 20, cacheStatus: 'not-applicable' }]);
+    assert.equal(files.length, 50);
+    assert.equal(downloadedAssetIds.size, 50);
+    assert.deepEqual(lines, [{ type: 'done', count: 50, cacheStatus: 'not-applicable' }]);
 });
 
-test('rejects streamed requests above 20 assets before starting downloads', async () => {
+test('rejects streamed requests above 50 assets before starting downloads', async () => {
     let downloadCalls = 0;
     const handler = createHandler({
         placeCache: {
@@ -784,7 +784,7 @@ test('rejects streamed requests above 20 assets before starting downloads', asyn
         },
     });
     const response = createResponse();
-    const assetIds = Array.from({ length: 21 }, (_, index) => String(index + 1));
+    const assetIds = Array.from({ length: 51 }, (_, index) => String(index + 1));
 
     await handler(createRequest({
         body: { assetIds, responseFormat: 'individual' },
@@ -792,7 +792,7 @@ test('rejects streamed requests above 20 assets before starting downloads', asyn
 
     assert.equal(response.statusCode, 400);
     assert.equal(downloadCalls, 0);
-    assert.match(JSON.parse(response.body()).error, /limited to 20 assets/);
+    assert.match(JSON.parse(response.body()).error, /limited to 50 assets/);
 });
 
 test('rejects legacy multi-asset and ZIP responses', async () => {
