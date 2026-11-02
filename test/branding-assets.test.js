@@ -38,7 +38,11 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     assert.deepEqual([...landingHtml.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag), ['<script src="landing.js" defer>']);
     assert.match(landingScript, /pointermove/);
     assert.match(landingScript, /pointerleave/);
+    assert.match(landingScript, /pointerdown/);
+    assert.match(landingScript, /event\.pointerType !== 'touch'/);
     assert.match(landingScript, /prefers-reduced-motion/);
+    assert.match(landingHtml, /\.preview-number span \{[^}]*font-size: 1\.15rem;[^}]*font-weight: 700;/);
+    assert.match(landingHtml, /@keyframes preview-enter \{ from \{ opacity: 0; translate:/);
     assert.match(landingHtml, /\.preview-badge\s*\{[^}]*right: 12px;[^}]*bottom: 12px;[^}]*z-index: 2;/);
     assert.doesNotMatch(landingHtml, /href="https:\/\/github\.com\/zanesirusen\/3Zane-Asset-Downloader-Release\/releases\/latest"/);
     assert.doesNotMatch(landingHtml, /id="access-key"|id="asset-ids"/);
