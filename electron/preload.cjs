@@ -2,6 +2,12 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+document.addEventListener('submit', (event) => {
+    if (event.isTrusted && event.target?.id === 'download-form') {
+        ipcRenderer.send('authorize-download-cookie');
+    }
+}, true);
+
 contextBridge.exposeInMainWorld('zaneDesktop', Object.freeze({
     getDownloadFolder: () => ipcRenderer.invoke('get-download-folder'),
     selectDownloadFolder: () => ipcRenderer.invoke('select-download-folder'),
@@ -10,7 +16,7 @@ contextBridge.exposeInMainWorld('zaneDesktop', Object.freeze({
     windowControl: (action) => ipcRenderer.invoke('window-control', action),
     startWindowMove: null,
     getCredentialStatus: () => ipcRenderer.invoke('get-credential-status'),
-    getRobloxCookie: () => ipcRenderer.invoke('get-roblox-cookie'),
+    getRobloxCookieForDownload: () => ipcRenderer.invoke('get-roblox-cookie-for-download'),
     discoverRobloxCreators: () => ipcRenderer.invoke('discover-roblox-creators'),
     saveCredential: (field, value) => ipcRenderer.invoke('save-credential', field, value),
     clearCredential: (field) => ipcRenderer.invoke('clear-credential', field),

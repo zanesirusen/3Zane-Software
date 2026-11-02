@@ -26,6 +26,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Run test suite
+        run: npm test
       - name: Set unique update version
         run: npm version "0.1.$env:GITHUB_RUN_NUMBER" --no-git-tag-version
       - run: npm run desktop:package

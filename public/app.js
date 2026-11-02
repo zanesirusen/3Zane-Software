@@ -12,6 +12,12 @@ const logList = document.querySelector('#execution-log');
 const logHistoryList = document.querySelector('#log-history-list');
 const logHistorySummary = document.querySelector('#queue-summary');
 const clearLogHistoryButton = document.querySelector('#clear-log-history');
+const logHistorySearch = document.querySelector('#queue-search');
+const logHistoryStatusFilter = document.querySelector('#queue-status-filter');
+const logHistoryPageLabel = document.querySelector('#queue-page-label');
+const logHistoryPrevious = document.querySelector('#queue-previous');
+const logHistoryNext = document.querySelector('#queue-next');
+const resumeQueueButton = document.querySelector('#resume-queue');
 const meter = document.querySelector('#meter');
 const meterFill = document.querySelector('#meter-fill');
 const turnstileContainer = document.querySelector('#turnstile-container');
@@ -20,6 +26,17 @@ const folderStatus = document.querySelector('#folder-status');
 const folderPath = document.querySelector('#folder-path');
 const assetInput = document.querySelector('#asset-ids');
 const assetIdCount = document.querySelector('#asset-id-count');
+const preflightPanel = document.querySelector('#download-preflight');
+const preflightSummary = document.querySelector('#preflight-summary');
+const preflightFilter = document.querySelector('#preflight-filter');
+const preflightSelectionCount = document.querySelector('#preflight-selection-count');
+const preflightSelectVisible = document.querySelector('#preflight-select-visible');
+const preflightSelectNone = document.querySelector('#preflight-select-none');
+const preflightStartButton = document.querySelector('#preflight-start');
+const assetListPageLabel = document.querySelector('#asset-list-page-label');
+const assetListPrevious = document.querySelector('#asset-list-previous');
+const assetListNext = document.querySelector('#asset-list-next');
+const assetListPagination = document.querySelector('#asset-list-pagination');
 const assetFileInput = document.querySelector('#asset-file-input');
 const autoPublishSetting = document.querySelector('#auto-publish-setting');
 const autoPublishCheckbox = document.querySelector('#auto-publish-enabled');
@@ -71,7 +88,13 @@ const activeAccountModeState = document.querySelector('#active-mode-state');
 const activeAccountStatus = document.querySelector('#active-account-status');
 const desktopBridge = window.zaneDesktop;
 const windowControlButtons = [...document.querySelectorAll('[data-window-control]')];
-const desktopCredentialMethods = ['getCredentialStatus', 'discoverRobloxCreators', 'saveCredential', 'clearCredential'];
+const desktopCredentialMethods = [
+    'getCredentialStatus',
+    'getRobloxCookieForDownload',
+    'discoverRobloxCreators',
+    'saveCredential',
+    'clearCredential',
+];
 const desktopCredentialBridgeAvailable = Boolean(desktopBridge
     && desktopCredentialMethods.every((method) => typeof desktopBridge[method] === 'function'));
 const desktopAutoPublishAvailable = typeof desktopBridge?.publishDownloadedAssets === 'function'
@@ -92,8 +115,13 @@ const appViews = {
 };
 const MAX_ASSET_IDS = 1000;
 const MAX_IMPORT_BYTES = 1024 * 1024;
+const MAX_JOB_DOWNLOAD_BYTES = 128 * 1024 * 1024;
 const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
 const DOWNLOAD_BATCH_SIZE = 20;
+const METADATA_BATCH_SIZE = 25;
+const METADATA_REQUEST_CONCURRENCY = 3;
+const LOG_HISTORY_PAGE_SIZE = 50;
+const ASSET_LIST_PAGE_SIZE = 50;
 const DOWNLOAD_RESUME_ATTEMPTS = 3;
 const ASSET_RETRY_ROUNDS = 2;
 const LIVE_STATUS_REFRESH_MS = 3_000;
@@ -111,6 +139,12 @@ try {
 }
 let logHistory = readLogHistory();
 let activeLogBatchId = '';
+let pendingDownloadPreflight = null;
+let logHistoryPage = 0;
+let inspectedAssetRecords = [];
+let assetListPage = 0;
+let preflightSelectedAssetIds = new Set();
+const assetProcessingStates = new Map();
 let logHistoryStorageError = '';
 let logHistoryRenderTimer = null;
 let logHistorySaveTimer = null;
@@ -695,22 +729,70 @@ function persistLogHistory(immediate = false) {
     renderLogHistory();
 }
 
+function getResumableAssetIds() {
+    const latestByAssetId = new Map();
+    for (const entry of logHistory) {
+        if (!latestByAssetId.has(entry.originalAssetId)) {
+            latestByAssetId.set(entry.originalAssetId, entry);
+        }
+    }
+    return [...latestByAssetId.values()]
+        .filter((entry) => ['failed', 'cancelled'].includes(entry.status))
+        .map((entry) => entry.originalAssetId)
+        .slice(0, MAX_ASSET_IDS);
+}
+
 function renderLogHistory() {
     logHistoryList.replaceChildren();
     const activeCount = logHistory.filter((entry) => ['queued', 'inspecting', 'downloading', 'publishing', 'pending'].includes(entry.status)).length;
     const publishedCount = logHistory.filter((entry) => entry.status === 'published').length;
     const failedCount = logHistory.filter((entry) => ['failed', 'cancelled'].includes(entry.status)).length;
     logHistorySummary.textContent = `${logHistory.length} asset(s) · ${activeCount} processing · ${publishedCount} published · ${failedCount} failed${logHistoryStorageError ? ` · History not saved: ${logHistoryStorageError}` : ''}`;
+    const resumableIds = getResumableAssetIds();
+    resumeQueueButton.disabled = resumableIds.length === 0;
+    resumeQueueButton.textContent = resumableIds.length
+        ? `Load ${resumableIds.length} unfinished ID(s)`
+        : 'No unfinished assets';
 
     if (!logHistory.length) {
         const empty = document.createElement('li');
         empty.className = 'queue-empty';
         empty.textContent = 'Belum ada proses. Asset yang diproses akan muncul di sini bersama ID asal dan ID hasil publish.';
         logHistoryList.append(empty);
+        logHistoryPageLabel.textContent = '0 of 0';
+        logHistoryPrevious.disabled = true;
+        logHistoryNext.disabled = true;
         return;
     }
 
-    for (const entry of logHistory) {
+    const query = logHistorySearch.value.trim().toLowerCase();
+    const selectedStatus = logHistoryStatusFilter.value;
+    const filteredEntries = logHistory.filter((entry) => {
+        if (selectedStatus && entry.status !== selectedStatus) return false;
+        if (!query) return true;
+        return [entry.name, entry.originalAssetId, entry.publishedAssetId, entry.status, entry.message]
+            .some((value) => String(value || '').toLowerCase().includes(query));
+    });
+    const pageCount = Math.max(1, Math.ceil(filteredEntries.length / LOG_HISTORY_PAGE_SIZE));
+    logHistoryPage = Math.min(logHistoryPage, pageCount - 1);
+    const pageEntries = filteredEntries.slice(
+        logHistoryPage * LOG_HISTORY_PAGE_SIZE,
+        (logHistoryPage + 1) * LOG_HISTORY_PAGE_SIZE,
+    );
+    logHistoryPageLabel.textContent = filteredEntries.length
+        ? `${logHistoryPage + 1} of ${pageCount} · ${filteredEntries.length} matching`
+        : '0 of 0';
+    logHistoryPrevious.disabled = logHistoryPage === 0;
+    logHistoryNext.disabled = logHistoryPage >= pageCount - 1;
+    if (!pageEntries.length) {
+        const empty = document.createElement('li');
+        empty.className = 'queue-empty';
+        empty.textContent = 'No assets match the current search or status filter.';
+        logHistoryList.append(empty);
+        return;
+    }
+
+    for (const entry of pageEntries) {
         const row = document.createElement('li');
         row.className = 'queue-row';
         row.dataset.state = entry.status;
@@ -840,6 +922,34 @@ clearLogHistoryButton.addEventListener('click', () => {
     logHistory = [];
     persistLogHistory(true);
 });
+for (const filter of [logHistorySearch, logHistoryStatusFilter]) {
+    filter.addEventListener(filter instanceof HTMLInputElement ? 'input' : 'change', () => {
+        logHistoryPage = 0;
+        renderLogHistory();
+    });
+}
+logHistoryPrevious.addEventListener('click', () => {
+    logHistoryPage = Math.max(0, logHistoryPage - 1);
+    renderLogHistory();
+});
+logHistoryNext.addEventListener('click', () => {
+    logHistoryPage += 1;
+    renderLogHistory();
+});
+resumeQueueButton.addEventListener('click', () => {
+    const assetIds = getResumableAssetIds();
+    if (!assetIds.length) return;
+    pendingDownloadPreflight = null;
+    preflightPanel.hidden = true;
+    button.hidden = false;
+    preflightStartButton.hidden = true;
+    assetInput.value = assetIds.join('\n');
+    importedAssetNames.clear();
+    updateAssetIdCount();
+    selectView('direct-id');
+    assetInput.focus();
+    status.textContent = `Loaded ${assetIds.length} unfinished asset ID(s). Review the list and choose Inspect & review to resume them.`;
+});
 renderLogHistory();
 window.addEventListener('pagehide', () => {
     if (logHistorySaveTimer !== null) persistLogHistory(true);
@@ -849,23 +959,49 @@ if (typeof desktopBridge?.onPublishAssetProgress === 'function') {
 }
 
 async function inspectAssetMetadata(assetIds, signal) {
-    const response = await apiFetch('/api/inspect', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ assetIds }),
-        cache: 'no-store',
-        signal,
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(result?.error || `Metadata inspection failed (HTTP ${response.status}).`);
-    if (!Array.isArray(result?.assets) || result.assets.length !== assetIds.length) {
-        throw new Error('Metadata endpoint returned an invalid response.');
+    const inspected = new Array(assetIds.length);
+    const waveSize = METADATA_BATCH_SIZE * METADATA_REQUEST_CONCURRENCY;
+    for (let waveStart = 0; waveStart < assetIds.length; waveStart += waveSize) {
+        if (signal.aborted) throw signal.reason;
+        const batchStarts = Array.from(
+            { length: Math.min(METADATA_REQUEST_CONCURRENCY, Math.ceil((assetIds.length - waveStart) / METADATA_BATCH_SIZE)) },
+            (_value, index) => waveStart + index * METADATA_BATCH_SIZE,
+        );
+        await Promise.all(batchStarts.map(async (start) => {
+            const batch = assetIds.slice(start, start + METADATA_BATCH_SIZE);
+            try {
+                const response = await apiFetch('/api/inspect', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ assetIds: batch }),
+                    cache: 'no-store',
+                    signal,
+                });
+                const result = await response.json().catch(() => null);
+                if (!response.ok) throw new Error(result?.error || `Metadata inspection failed (HTTP ${response.status}).`);
+                if (!Array.isArray(result?.assets) || result.assets.length !== batch.length) {
+                    throw new Error('Metadata endpoint returned an invalid response.');
+                }
+                const assetsById = new Map(result.assets.map((asset) => [asset.assetId, asset]));
+                if (assetsById.size !== batch.length || batch.some((assetId) => !assetsById.has(assetId))) {
+                    throw new Error('Metadata endpoint returned mismatched asset IDs.');
+                }
+                batch.forEach((assetId, index) => {
+                    inspected[start + index] = assetsById.get(assetId);
+                });
+            } catch (error) {
+                if (signal.aborted) throw signal.reason || error;
+                batch.forEach((assetId, index) => {
+                    inspected[start + index] = {
+                        assetId,
+                        metadata: null,
+                        metadataError: error.message || 'Metadata request failed.',
+                    };
+                });
+            }
+        }));
     }
-    const assetsById = new Map(result.assets.map((asset) => [asset.assetId, asset]));
-    if (assetsById.size !== assetIds.length || assetIds.some((assetId) => !assetsById.has(assetId))) {
-        throw new Error('Metadata endpoint returned mismatched asset IDs.');
-    }
-    return assetIds.map((assetId) => assetsById.get(assetId));
+    return inspected;
 }
 
 for (const input of [librarySearchInput, libraryTypeFilter, libraryFolderFilter, libraryTagFilter]) {
@@ -1354,6 +1490,16 @@ clearAllButton.addEventListener('click', () => {
         activeOperationController.abort(new DOMException('Process cancelled by Clear all.', 'AbortError'));
     }
     form.reset();
+    pendingDownloadPreflight = null;
+    preflightPanel.hidden = true;
+    preflightStartButton.hidden = true;
+    button.hidden = false;
+    preflightFilter.value = '';
+    inspectedAssetRecords = [];
+    assetProcessingStates.clear();
+    preflightSelectedAssetIds.clear();
+    assetListPagination.hidden = true;
+    assetList.dataset.preflight = 'false';
     folderPath.value = desktopBridge
         ? downloadFolderPath || 'Loading default Downloads folder…'
         : 'Browser default location (path hidden)';
@@ -1555,6 +1701,7 @@ assetFileInput.addEventListener('change', async () => {
         if (combined.length > MAX_ASSET_IDS) {
             throw new Error(`Total input berisi ${combined.length.toLocaleString()} asset ID unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString()}. File tidak ditambahkan.`);
         }
+        clearPreflight();
         assetInput.value = [...new Set([...parseList(assetInput.value), ...importedIds])].join('\n');
         updateAssetIdCount();
         status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; hanya ID unik yang dimasukkan. Total ${combined.length.toLocaleString()} ID siap.`;
@@ -1612,12 +1759,49 @@ function logEvent(message, kind = 'info') {
 }
 
 function renderAssets(assets) {
+    inspectedAssetRecords = assets;
+    assetListPage = 0;
+    preflightSelectedAssetIds = new Set(assets.map((asset) => asset.assetId));
+    assetProcessingStates.clear();
+    renderAssetPage();
+    results.classList.add('visible');
+    resultCount.textContent = `${assets.length} ${assets.length === 1 ? 'asset' : 'assets'}`;
+}
+
+function filteredAssetRecords() {
+    if (preflightPanel.hidden || !preflightFilter.value) return inspectedAssetRecords;
+    const confirmed = preflightFilter.value === 'confirmed';
+    return inspectedAssetRecords.filter((asset) => Boolean(asset.metadata) === confirmed);
+}
+
+function updatePreflightSelectionCount() {
+    preflightSelectionCount.textContent = `${preflightSelectedAssetIds.size} selected`;
+    preflightStartButton.disabled = preflightSelectedAssetIds.size === 0;
+}
+
+function renderAssetPage() {
     assetList.replaceChildren();
-    for (const asset of assets) {
+    const filteredAssets = filteredAssetRecords();
+    const pageCount = Math.max(1, Math.ceil(filteredAssets.length / ASSET_LIST_PAGE_SIZE));
+    assetListPage = Math.min(assetListPage, pageCount - 1);
+    const pageAssets = filteredAssets.slice(
+        assetListPage * ASSET_LIST_PAGE_SIZE,
+        (assetListPage + 1) * ASSET_LIST_PAGE_SIZE,
+    );
+    const firstItem = filteredAssets.length ? assetListPage * ASSET_LIST_PAGE_SIZE + 1 : 0;
+    const lastItem = Math.min(filteredAssets.length, (assetListPage + 1) * ASSET_LIST_PAGE_SIZE);
+    assetListPageLabel.textContent = `${firstItem}–${lastItem} of ${filteredAssets.length}`;
+    assetListPrevious.disabled = assetListPage === 0;
+    assetListNext.disabled = assetListPage >= pageCount - 1;
+    assetList.dataset.preflight = String(!preflightPanel.hidden);
+    assetListPagination.hidden = inspectedAssetRecords.length <= ASSET_LIST_PAGE_SIZE && preflightPanel.hidden;
+
+    for (const asset of pageAssets) {
         const metadata = asset.metadata;
         const card = document.createElement('article');
         card.className = 'asset-card';
         card.dataset.assetId = asset.assetId;
+        card.dataset.metadataConfirmed = String(Boolean(metadata));
         const top = document.createElement('div');
         top.className = 'asset-top';
         const title = document.createElement('div');
@@ -1632,8 +1816,24 @@ function renderAssets(assets) {
         title.append(name, id);
         const state = document.createElement('span');
         state.className = 'asset-state';
-        state.textContent = metadata ? 'Roblox metadata verified' : 'Not confirmed by Roblox metadata';
+        state.textContent = metadata
+            ? 'Roblox metadata verified'
+            : asset.metadataError ? 'Metadata unavailable' : 'Not confirmed by Roblox metadata';
         top.append(title, state);
+        const selection = document.createElement('label');
+        selection.className = 'preflight-selection';
+        selection.hidden = preflightPanel.hidden;
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = preflightSelectedAssetIds.has(asset.assetId);
+        checkbox.setAttribute('aria-label', `Include asset ${asset.assetId} in this download`);
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) preflightSelectedAssetIds.add(asset.assetId);
+            else preflightSelectedAssetIds.delete(asset.assetId);
+            updatePreflightSelectionCount();
+        });
+        selection.append(checkbox, document.createTextNode('Include'));
+        top.prepend(selection);
 
         const details = document.createElement('dl');
         details.className = 'asset-meta';
@@ -1658,11 +1858,78 @@ function renderAssets(assets) {
             details.append(wrapper);
         }
         card.append(top, details);
+        const processing = assetProcessingStates.get(asset.assetId);
+        if (processing) {
+            card.dataset.state = processing.status;
+            if (processing.status === 'downloaded') {
+                state.textContent = 'Downloaded';
+                const actualSize = [...details.children].find((field) => field.querySelector('dt')?.textContent === 'Actual size');
+                if (actualSize) actualSize.querySelector('dd').textContent = formatBytes(processing.size);
+                const filenameField = [...details.children].find((field) => field.querySelector('dt')?.textContent === 'Filename preview');
+                if (filenameField) {
+                    filenameField.querySelector('dt').textContent = 'Downloaded filename';
+                    filenameField.querySelector('dd').textContent = processing.filename;
+                }
+            } else if (processing.status === 'failed') {
+                state.textContent = `Failed after ${processing.attempts} attempts`;
+                const error = document.createElement('p');
+                error.className = 'asset-error';
+                error.textContent = processing.message;
+                card.append(error);
+            }
+        }
         assetList.append(card);
     }
-    results.classList.add('visible');
-    resultCount.textContent = `${assets.length} ${assets.length === 1 ? 'asset' : 'assets'}`;
+    updatePreflightSelectionCount();
 }
+
+function updatePreflightSummary(assets, rawIds) {
+    const confirmed = assets.filter((asset) => asset.metadata).length;
+    const duplicates = Math.max(0, rawIds.length - new Set(rawIds).size);
+    const unconfirmed = assets.length - confirmed;
+    preflightSummary.textContent = `${assets.length.toLocaleString()} unique ID(s) · ${duplicates.toLocaleString()} duplicate(s) removed · ${confirmed.toLocaleString()} metadata-confirmed · ${unconfirmed.toLocaleString()} unconfirmed · file sizes unknown until transfer.`;
+}
+
+function clearPreflight() {
+    if (activeOperationController) return;
+    pendingDownloadPreflight = null;
+    preflightPanel.hidden = true;
+    preflightStartButton.hidden = true;
+    button.hidden = false;
+    button.disabled = false;
+    preflightFilter.value = '';
+    assetListPagination.hidden = true;
+    assetList.dataset.preflight = 'false';
+}
+
+for (const input of [assetInput, document.querySelector('#place-id')]) {
+    input.addEventListener('input', clearPreflight);
+}
+preflightFilter.addEventListener('change', () => {
+    assetListPage = 0;
+    renderAssetPage();
+});
+assetListPrevious.addEventListener('click', () => {
+    assetListPage = Math.max(0, assetListPage - 1);
+    renderAssetPage();
+});
+assetListNext.addEventListener('click', () => {
+    assetListPage += 1;
+    renderAssetPage();
+});
+preflightSelectVisible.addEventListener('click', () => {
+    for (const card of assetList.children) {
+        const checkbox = card.querySelector('.preflight-selection input');
+        if (!checkbox) continue;
+        checkbox.checked = true;
+        preflightSelectedAssetIds.add(card.dataset.assetId);
+    }
+    updatePreflightSelectionCount();
+});
+preflightSelectNone.addEventListener('click', () => {
+    preflightSelectedAssetIds.clear();
+    renderAssetPage();
+});
 
 function filenameFromDisposition(value) {
     const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(value || '');
@@ -1674,7 +1941,7 @@ function filenameFromDisposition(value) {
         }
     }
     const basic = /filename="?([^";]+)"?/i.exec(value || '');
-    return basic?.[1] || 'roblox-assets.zip';
+    return basic?.[1] || 'roblox-asset.bin';
 }
 
 async function readResponseBlob(response, contentLength) {
@@ -1740,7 +2007,7 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
         if (length) throw new Error('The server returned an incomplete asset header.');
         return null;
     };
-    const readBlob = async (size, contentType, index, total) => {
+    const readBlob = async (size, contentType, assetId, index, total) => {
         const parts = [];
         let received = 0;
         while (received < size) {
@@ -1750,7 +2017,7 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
             parts.push(part);
             received += part.length;
             offset = end;
-            onProgress(index, received, size, total);
+            onProgress(assetId, received, size, index, total);
         }
         return new Blob(parts, { type: contentType });
     };
@@ -1784,10 +2051,13 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
                     || typeof frame.error !== 'string'
                     || !Number.isSafeInteger(frame.attempts)
                     || frame.attempts < 1
-                    || frame.attempts > 3) {
+                    || frame.attempts > 3
+                    || (frame.statusCode !== undefined
+                        && frame.statusCode !== null
+                        && (!Number.isInteger(frame.statusCode) || frame.statusCode < 400 || frame.statusCode > 599))) {
                     throw new Error('The server returned invalid asset failure details.');
                 }
-                await onError(frame.assetId, frame.error, frame.attempts, processed, expectedAssetIds.length);
+                await onError(frame.assetId, frame.error, frame.attempts, processed, expectedAssetIds.length, frame.statusCode || null);
                 processed += 1;
                 continue;
             }
@@ -1810,7 +2080,7 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
                 || frame.size > 64 * 1024 * 1024) {
                 throw new Error('The server returned invalid asset file details.');
             }
-            const blob = await readBlob(frame.size, frame.contentType, processed, expectedAssetIds.length);
+            const blob = await readBlob(frame.size, frame.contentType, frame.assetId, processed, expectedAssetIds.length);
             await onFile({
                 assetId: frame.assetId,
                 filename: frame.filename,
@@ -1830,6 +2100,7 @@ async function downloadIndividualAssetBatch({
     placeIdHints,
     operationController,
     savedAssetIds,
+    getRemainingByteBudget,
     onFile,
     onProgress,
     onError,
@@ -1846,7 +2117,15 @@ async function downloadIndividualAssetBatch({
         let requestController;
         let requestTimeout;
         let abortRequest;
+        const receivedByAsset = new Map();
         try {
+            const maxTotalBytes = getRemainingByteBudget();
+            if (!Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1) {
+                const error = new Error('The 128 MiB total download-job limit has been reached.');
+                error.statusCode = 413;
+                error.resumeAttempts = attempt;
+                throw error;
+            }
             status.textContent = `Security check for batch ${pendingAssetIds[0]}…`;
             turnstileChallenge = await requestTurnstileToken(operationController.signal);
             if (operationController.signal.aborted) throw operationController.signal.reason;
@@ -1873,6 +2152,7 @@ async function downloadIndividualAssetBatch({
                     placeIdHints,
                     turnstileToken: turnstileChallenge.token,
                     responseFormat: 'individual',
+                    maxTotalBytes,
                 }),
                 cache: 'no-store',
                 signal: requestController.signal,
@@ -1890,7 +2170,11 @@ async function downloadIndividualAssetBatch({
                 response,
                 pendingAssetIds,
                 onFile,
-                onProgress,
+                (assetId, received, size, index, total) => {
+                    const previousReceived = receivedByAsset.get(assetId) || 0;
+                    receivedByAsset.set(assetId, received);
+                    onProgress(assetId, received - previousReceived, size, received, index, total);
+                },
                 onError,
             );
             return cacheStatus;
@@ -1927,6 +2211,7 @@ async function downloadIndividualAssetBatch({
 }
 
 function updateDownloadedAsset(assetId, filename, size) {
+    assetProcessingStates.set(assetId, { status: 'downloaded', filename, size });
     const card = [...assetList.children].find((item) => item.dataset.assetId === assetId);
     if (!card) return;
     card.dataset.state = 'downloaded';
@@ -1945,11 +2230,12 @@ function updateDownloadedAsset(assetId, filename, size) {
 }
 
 function updateFailedAsset(assetId, message, attempts) {
+    assetProcessingStates.set(assetId, { status: 'failed', message, attempts });
     const card = [...assetList.children].find((item) => item.dataset.assetId === assetId);
     if (!card) return;
     card.dataset.state = 'failed';
     const state = card.querySelector('.asset-state');
-    state.textContent = `Failed after ${attempts} attempts`;
+    state.textContent = attempts > 0 ? `Failed after ${attempts} attempts` : 'Not downloaded · job byte limit';
     let details = card.querySelector('.asset-error');
     if (!details) {
         details = document.createElement('p');
@@ -2087,12 +2373,12 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const assetIds = [...new Set(parseList(assetInput.value))];
+    const enteredIds = [...new Set(parseList(assetInput.value))];
     updateAssetIdCount();
     const placeIdValues = document.querySelector('#place-id').value.trim();
     const placeIdParts = placeIdValues ? placeIdValues.split(/[\s,;]+/) : [];
     const placeIdHints = [...new Set(placeIdParts)];
-    if (assetIds.length < 1 || assetIds.length > MAX_ASSET_IDS || assetIds.some((id) => !/^\d{1,20}$/.test(id))) {
+    if (enteredIds.length < 1 || enteredIds.length > MAX_ASSET_IDS || enteredIds.some((id) => !/^\d{1,20}$/.test(id))) {
         status.textContent = `Enter 1–${MAX_ASSET_IDS.toLocaleString()} unique numeric asset IDs (up to 20 digits each). Duplicates are removed automatically.`;
         results.classList.add('visible');
         return;
@@ -2102,79 +2388,102 @@ form.addEventListener('submit', async (event) => {
         results.classList.add('visible');
         return;
     }
-    const namesById = requestedAssetNames();
+    const preflightKey = JSON.stringify({ assetIds: enteredIds, placeIdHints });
+    const preparedJob = pendingDownloadPreflight?.key === preflightKey ? pendingDownloadPreflight : null;
+    if (pendingDownloadPreflight && !preparedJob) clearPreflight();
+    let assetIds = preparedJob
+        ? enteredIds.filter((assetId) => preflightSelectedAssetIds.has(assetId))
+        : enteredIds;
+    if (!assetIds.length) {
+        status.textContent = 'Select at least one asset in the preflight review before starting the download.';
+        return;
+    }
+    const namesById = preparedJob?.namesById || requestedAssetNames();
     if (desktopBridge && !downloadFolderPath) {
         status.textContent = 'Choose a download folder to show its full path and save the file there.';
         folderStatus.textContent = 'Choose a destination folder before starting the download.';
         results.classList.add('visible');
         return;
     }
-    let cookie;
-    try {
-        cookie = desktopBridge
-            ? (await desktopBridge.getRobloxCookie()).trim()
-            : browserRobloxCookie;
-    } catch (error) {
-        accountStatus.textContent = `Could not read the saved Roblox cookie: ${error.message || 'unknown error'}.`;
-        accountStatus.dataset.state = 'error';
-        selectView('accounts');
-        return;
-    }
-    if (!cookie) {
-        accountStatus.textContent = 'Add your own Roblox cookie in Accounts before requesting a download.';
-        accountStatus.dataset.state = 'error';
-        selectView('accounts');
-        return;
+    let cookie = '';
+    if (preparedJob) {
+        try {
+            cookie = desktopBridge
+                ? (await desktopBridge.getRobloxCookieForDownload()).trim()
+                : browserRobloxCookie;
+        } catch (error) {
+            accountStatus.textContent = `Could not read the saved Roblox cookie: ${error.message || 'unknown error'}.`;
+            accountStatus.dataset.state = 'error';
+            selectView('accounts');
+            return;
+        }
+        if (!cookie) {
+            accountStatus.textContent = 'Add your own Roblox cookie in Accounts before requesting a download.';
+            accountStatus.dataset.state = 'error';
+            selectView('accounts');
+            return;
+        }
     }
 
-    let clearedPublishedCount;
-    try {
-        clearedPublishedCount = await clearPublishedAssetsForNewDownload();
-    } catch (error) {
-        status.textContent = `Could not clear the local Published library: ${error.message || 'unknown error'}. No download was started.`;
-        results.classList.add('visible');
-        return;
+    let clearedPublishedCount = null;
+    if (preparedJob) {
+        try {
+            clearedPublishedCount = await clearPublishedAssetsForNewDownload();
+        } catch (error) {
+            status.textContent = `Could not clear the local Published library: ${error.message || 'unknown error'}. No download was started.`;
+            results.classList.add('visible');
+            return;
+        }
     }
 
     selectView('direct-id');
-    startLogQueue(assetIds, namesById);
+    if (preparedJob) startLogQueue(assetIds, namesById);
     if (clearedPublishedCount !== null) {
         logEvent(`Cleared ${clearedPublishedCount} locally saved Published asset record(s) before this download. Roblox assets were not deleted.`);
     }
-    updateLogQueueBatch({ status: 'inspecting', message: 'Checking Roblox asset metadata.' }, ['queued']);
+    if (preparedJob) updateLogQueueBatch({ status: 'inspecting', message: 'Starting the reviewed download.' }, ['queued']);
     button.disabled = true;
+    preflightStartButton.disabled = true;
     clearAfterCancel = false;
     activeOperationController = new AbortController();
     const operationController = activeOperationController;
     results.classList.remove('ready');
     results.classList.add('visible');
     logList.replaceChildren();
-    assetList.replaceChildren();
+    if (!preparedJob) assetList.replaceChildren();
     meter.classList.add('visible', 'indeterminate');
     meterFill.style.width = '';
     setLoading(true);
-    status.textContent = 'Requesting asset metadata…';
-    logEvent(`Checking ${assetIds.length} numeric asset ID(s); this format check does not prove that Roblox recognizes them.`);
-    logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
+    status.textContent = preparedJob ? 'Preparing the reviewed assets…' : 'Requesting asset metadata…';
+    if (!preparedJob) {
+        logEvent(`Checking ${enteredIds.length} numeric asset ID(s); this format check does not prove that Roblox recognizes them.`);
+        logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
+    }
 
-    let inspectedAssets = assetIds.map((assetId) => ({ assetId, metadata: null }));
+    let inspectedAssets = preparedJob
+        ? preparedJob.inspectedAssets.filter((asset) => assetIds.includes(asset.assetId))
+        : assetIds.map((assetId) => ({ assetId, metadata: null }));
     const downloadedAssets = [];
     const downloadFailedIds = new Set(assetIds);
     try {
-        inspectedAssets = await inspectAssetMetadata(assetIds, operationController.signal);
+        if (!preparedJob) inspectedAssets = await inspectAssetMetadata(assetIds, operationController.signal);
         const known = inspectedAssets.filter((asset) => asset.metadata).length;
-        logEvent(`Metadata response received: ${known}/${assetIds.length} asset(s) resolved.`, known ? 'success' : 'error');
-        for (const asset of inspectedAssets) {
-            if (asset.metadata) {
-                const creator = asset.metadata.creator;
-                logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; description: ${asset.metadata.description || 'none'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
-            } else {
-                logEvent(`Asset ${asset.assetId}: Roblox metadata did not confirm this ID; name, creator, and type are unknown. Roblox will make the final decision during download.`, 'error');
+        if (!preparedJob) {
+            logEvent(`Metadata response received: ${known}/${assetIds.length} asset(s) resolved.`, known ? 'success' : 'error');
+            for (const asset of inspectedAssets) {
+                if (asset.metadata) {
+                    const creator = asset.metadata.creator;
+                    logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; description: ${asset.metadata.description || 'none'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
+                } else {
+                    logEvent(`Asset ${asset.assetId}: Roblox metadata did not confirm this ID; name, creator, and type are unknown. Roblox will make the final decision during download.`, 'error');
+                }
             }
         }
     } catch (error) {
         if (operationController.signal.aborted) {
-            updateLogQueueBatch({ status: 'cancelled', message: 'Cancelled before metadata inspection completed.' }, ['queued', 'inspecting']);
+            if (preparedJob) {
+                updateLogQueueBatch({ status: 'cancelled', message: 'Cancelled before metadata inspection completed.' }, ['queued', 'inspecting']);
+            }
             if (!clearAfterCancel) {
                 status.textContent = 'Process cancelled. Any files already saved remain in the destination folder.';
                 logEvent('Process cancelled before the download request.', 'error');
@@ -2189,16 +2498,48 @@ form.addEventListener('submit', async (event) => {
     }
     for (const asset of inspectedAssets) {
         const metadata = asset.metadata;
-        updateLogQueueAsset(asset.assetId, {
-            name: namesById.get(asset.assetId)?.name || metadata?.name || `Asset ${asset.assetId}`,
-            status: 'downloading',
-            message: metadata
-                ? 'Metadata confirmed; waiting for download.'
-                : 'Metadata could not be confirmed; attempting download.',
-        });
+        if (preparedJob) {
+            updateLogQueueAsset(asset.assetId, {
+                name: namesById.get(asset.assetId)?.name || metadata?.name || `Asset ${asset.assetId}`,
+                status: 'downloading',
+                message: metadata
+                    ? 'Metadata confirmed; waiting for download.'
+                    : 'Metadata could not be confirmed; attempting download.',
+            });
+        }
     }
     renderAssets(inspectedAssets);
-    logEvent('Metadata phase complete; preparing the authorized download request.');
+    if (!preparedJob) {
+        updatePreflightSummary(inspectedAssets, parseList(assetInput.value));
+        pendingDownloadPreflight = {
+            key: preflightKey,
+            assetIds: enteredIds,
+            namesById,
+            inspectedAssets,
+        };
+        preflightPanel.hidden = false;
+        button.hidden = true;
+        preflightStartButton.hidden = false;
+        assetListPage = 0;
+        renderAssetPage();
+        status.textContent = 'Preflight complete. Review metadata, choose assets to include, then start the download. File sizes are checked while streaming.';
+        meter.classList.remove('visible', 'indeterminate');
+        meterFill.style.width = '0%';
+        setLoading(false);
+        button.disabled = false;
+        updatePreflightSelectionCount();
+        if (activeOperationController === operationController) activeOperationController = null;
+        return;
+    }
+    pendingDownloadPreflight = null;
+    preflightPanel.hidden = true;
+    preflightStartButton.hidden = true;
+    button.hidden = false;
+    preflightFilter.value = '';
+    assetList.dataset.preflight = 'false';
+    assetListPagination.hidden = inspectedAssets.length <= ASSET_LIST_PAGE_SIZE;
+    renderAssetPage();
+    logEvent('Metadata review confirmed; preparing the authorized download request.');
 
     let turnstileChallenge;
     let downloadTimeout;
@@ -2207,6 +2548,7 @@ form.addEventListener('submit', async (event) => {
             const savedFiles = [];
             const savedAssetIds = new Set();
             const failedFiles = new Map();
+            let downloadedJobBytes = 0;
             let cacheStatus = 'not-applicable';
 
             for (let start = 0; start < assetIds.length; start += DOWNLOAD_BATCH_SIZE) {
@@ -2215,6 +2557,15 @@ form.addEventListener('submit', async (event) => {
                 const retryableAssetIds = new Set();
                 let retryRound = 0;
                 if (operationController.signal.aborted) throw operationController.signal.reason;
+                if (downloadedJobBytes >= MAX_JOB_DOWNLOAD_BYTES) {
+                    for (const assetId of assetIds.slice(start)) {
+                        const message = 'The 128 MiB total download-job limit was reached before this asset was requested.';
+                        failedFiles.set(assetId, { assetId, message, attempts: 0 });
+                        updateLogQueueAsset(assetId, { status: 'failed', message });
+                        updateFailedAsset(assetId, message, 0);
+                    }
+                    break;
+                }
                 for (const assetId of batchAssetIds) {
                     updateLogQueueAsset(assetId, { status: 'downloading', message: `Downloading asset batch ${batchNumber}.` });
                 }
@@ -2227,6 +2578,7 @@ form.addEventListener('submit', async (event) => {
                         placeIdHints,
                         operationController,
                         savedAssetIds,
+                        getRemainingByteBudget: () => MAX_JOB_DOWNLOAD_BYTES - downloadedJobBytes,
                         onFile: async (file) => {
                             const filename = filenameForAsset(
                                 file.assetId,
@@ -2255,19 +2607,22 @@ form.addEventListener('submit', async (event) => {
                             updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
                             logEvent(`Saved ${savedFiles.length}/${assetIds.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
                         },
-                        onProgress: (_index, received, size) => {
+                        onProgress: (_assetId, receivedBytes, size, received) => {
+                            downloadedJobBytes += receivedBytes;
                             const progress = size ? received / size : 1;
                             meter.classList.remove('indeterminate');
                             meterFill.style.width = `${Math.min(100, ((savedAssetIds.size + progress) / assetIds.length) * 100)}%`;
                             status.textContent = `Receiving assets… ${savedAssetIds.size} of ${assetIds.length} complete · ${formatBytes(received)} / ${formatBytes(size)}`;
                         },
-                        onError: async (assetId, message, attempts) => {
+                        onError: async (assetId, message, attempts, _processed, _total, statusCode) => {
                             const totalAttempts = attempts + retryRound * 3;
-                            retryableAssetIds.add(assetId);
+                            if (statusCode !== 413) retryableAssetIds.add(assetId);
                             failedFiles.set(assetId, { assetId, message, attempts: totalAttempts });
                             updateLogQueueAsset(assetId, {
                                 status: 'failed',
-                                message: `Download failed after ${totalAttempts} attempts: ${message}`,
+                                message: statusCode === 413
+                                    ? `Download stopped at the job/server byte limit: ${message}`
+                                    : `Download failed after ${totalAttempts} attempts: ${message}`,
                             });
                             updateFailedAsset(assetId, message, totalAttempts);
                             logEvent(`Asset ${assetId} failed after ${totalAttempts} server attempts: ${message}`, 'error');
@@ -2426,6 +2781,7 @@ form.addEventListener('submit', async (event) => {
         if (downloadTimeout) window.clearTimeout(downloadTimeout);
         setLoading(false);
         button.disabled = false;
+        updatePreflightSelectionCount();
         meter.classList.remove('indeterminate');
         if (activeOperationController === operationController) activeOperationController = null;
         void refreshLiveStatus();

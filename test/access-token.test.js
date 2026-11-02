@@ -11,8 +11,8 @@ const {
 
 const TOKEN_SECRET = 'test-secret-long-enough-for-signing';
 
-test('keeps saved dashboard sessions valid for the lifetime of an installation', () => {
-    assert.equal(ACCESS_TOKEN_TTL_SECONDS, 100 * 365 * 24 * 60 * 60);
+test('limits saved dashboard sessions to 30 days', () => {
+    assert.equal(ACCESS_TOKEN_TTL_SECONDS, 30 * 24 * 60 * 60);
 });
 
 test('signs access sessions and validates their expiry', () => {

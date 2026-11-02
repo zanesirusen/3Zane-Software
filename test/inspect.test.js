@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { Writable } = require('node:stream');
 const test = require('node:test');
-const { createInspectHandler, inspectIds, validIds } = require('../api/inspect');
+const { createInspectHandler, inspectIds, validIds, MAX_INSPECT_ASSETS } = require('../api/inspect');
 
 function createResponse() {
     const chunks = [];
@@ -26,14 +26,14 @@ function createResponse() {
     return response;
 }
 
-test('validates up to one thousand distinct numeric asset IDs', () => {
+test('validates at most 25 distinct numeric asset IDs per inspection request', () => {
     assert.deepEqual(validIds(['123', '123', '456']), ['123', '456']);
     assert.equal(validIds([]), null);
     assert.equal(validIds(['123x']), null);
     assert.equal(validIds(['123456789012345678901']), null);
-    const maxIds = Array.from({ length: 1000 }, (_, index) => String(index + 1));
-    assert.equal(validIds(maxIds).length, 1000);
-    assert.equal(validIds([...maxIds, '1001']), null);
+    const maxIds = Array.from({ length: MAX_INSPECT_ASSETS }, (_, index) => String(index + 1));
+    assert.equal(validIds(maxIds).length, MAX_INSPECT_ASSETS);
+    assert.equal(validIds([...maxIds, '26']), null);
 });
 
 test('inspects large ID lists with bounded concurrency and stable order', async () => {

@@ -113,7 +113,29 @@ function readJsonBody(req, limit = MAX_BODY) {
 
 /* ------------------------------ download ------------------------------- */
 
-async function fetchAsset({ assetId, cookie, placeId, signal }) {
+async function fetchAsset({
+  assetId,
+  cookie,
+  placeId,
+  signal,
+  acquireAssetBudget,
+  reserveBytes,
+  releaseBytes,
+  commitBytes,
+  maxBytes = MAX_BYTES,
+}) {
+  const byteLease = acquireAssetBudget ? await acquireAssetBudget(MAX_BYTES) : null;
+  const effectiveMaxBytes = byteLease?.maxBytes ?? maxBytes;
+  let leaseSettled = false;
+  const releaseLease = () => {
+    if (leaseSettled || !byteLease) return;
+    leaseSettled = true;
+    byteLease.release();
+  };
+  if (effectiveMaxBytes <= 0) {
+    releaseLease();
+    return { ok: false, status: 413, message: "File melebihi batas ukuran server", code: "TOO_LARGE" };
+  }
   const headers = {
     "User-Agent": CLIENT_UA,
     Cookie: `.ROBLOSECURITY=${cookie}`,
@@ -148,37 +170,55 @@ async function fetchAsset({ assetId, cookie, placeId, signal }) {
       } catch {
         /* body bukan JSON, pakai statusText */
       }
+      releaseLease();
       return { ok: false, status: upstream.status, ...detail };
     }
 
     const declared = Number(upstream.headers.get("content-length") || 0);
-    if (declared > MAX_BYTES) {
+    if (declared > effectiveMaxBytes) {
       await upstream.body?.cancel().catch(() => {});
+      releaseLease();
       return { ok: false, status: 413, message: "File melebihi batas ukuran server", code: "TOO_LARGE" };
     }
 
     const chunks = [];
     let size = 0;
+    let reservedSize = 0;
     const reader = upstream.body?.getReader();
     if (reader) {
       try {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          size += value.byteLength;
-          if (size > MAX_BYTES) {
+          if (size + value.byteLength > effectiveMaxBytes
+            || (reserveBytes && !(await reserveBytes(value.byteLength, reservedSize)))) {
             await reader.cancel().catch(() => {});
+            if (reservedSize && releaseBytes) releaseBytes(reservedSize);
+            releaseLease();
             return { ok: false, status: 413, message: "File melebihi batas ukuran server", code: "TOO_LARGE" };
           }
+          size += value.byteLength;
+          if (reserveBytes) reservedSize += value.byteLength;
           chunks.push(Buffer.from(value));
         }
+      } catch (error) {
+        if (reservedSize && releaseBytes) releaseBytes(reservedSize);
+        releaseLease();
+        throw error;
       } finally {
         reader.releaseLock();
       }
     }
 
     const buffer = Buffer.concat(chunks, size);
+    if (byteLease) {
+      leaseSettled = true;
+      byteLease.commit(size);
+    } else if (reservedSize && commitBytes) commitBytes(reservedSize);
     return { ok: true, buffer };
+  } catch (error) {
+    releaseLease();
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -605,10 +645,10 @@ async function probeAsset({ assetId, cookie, placeId, signal }) {
   }
 }
 
-async function attemptDownload({ assetId, cookie, placeId, signal }) {
+async function attemptDownload({ assetId, cookie, placeId, signal, byteBudget }) {
   throwIfAborted(signal);
   try {
-    return await fetchAsset({ assetId, cookie, placeId, signal });
+    return await fetchAsset({ assetId, cookie, placeId, signal, ...byteBudget });
   } catch (err) {
     throwIfAborted(signal);
     return {
@@ -626,7 +666,7 @@ async function attemptDownload({ assetId, cookie, placeId, signal }) {
  * Probe kandidat secara paralel, lalu verifikasi yang lolos dengan unduhan
  * penuh. Bila unduhan penuh ditolak, lanjutkan ke kandidat berikutnya.
  */
-async function downloadFromPlaces(assetId, cookie, places, batchSize = 10, signal) {
+async function downloadFromPlaces(assetId, cookie, places, batchSize = 10, signal, byteBudget) {
   let lastAttempt = null;
 
   for (let i = 0; i < places.length; i += batchSize) {
@@ -638,10 +678,10 @@ async function downloadFromPlaces(assetId, cookie, places, batchSize = 10, signa
 
     for (let j = 0; j < batch.length; j++) {
       if (!results[j].ok) continue;
-      const result = await attemptDownload({ assetId, cookie, placeId: batch[j].id, signal });
+      const result = await attemptDownload({ assetId, cookie, placeId: batch[j].id, signal, byteBudget });
       lastAttempt = { placeId: batch[j].id, result };
       lastAttempt.place = batch[j];
-      if (result.ok || result.status === 429) return lastAttempt;
+      if (result.ok || result.status === 429 || result.status === 413) return lastAttempt;
     }
 
     // 429 = kena rate limit Roblox, lanjutkan cuma memperburuk
@@ -654,12 +694,12 @@ async function downloadFromPlaces(assetId, cookie, places, batchSize = 10, signa
   const last = places[places.length - 1];
   return {
     placeId: last.id,
-    result: await attemptDownload({ assetId, cookie, placeId: last.id, signal }),
+    result: await attemptDownload({ assetId, cookie, placeId: last.id, signal, byteBudget }),
     place: last,
   };
 }
 
-async function handleDownload(req, res, cachedAssetDetails = null, signal) {
+async function handleDownload(req, res, cachedAssetDetails = null, signal, byteBudget) {
   let body;
   try {
     body = await readJsonBody(req);
@@ -692,19 +732,19 @@ async function handleDownload(req, res, cachedAssetDetails = null, signal) {
   let auto = null;
 
   if (explicitPlace) {
-    result = await attemptDownload({ assetId, cookie, placeId: explicitPlace, signal });
+    result = await attemptDownload({ assetId, cookie, placeId: explicitPlace, signal, byteBudget });
   }
 
   // This reader only tries hints supplied by the server; it owns no cross-asset cache.
-  if (!result?.ok) {
+  if (!result?.ok && result?.status !== 413) {
     if (!explicitPlace && !result?.ok) {
-      result = await attemptDownload({ assetId, cookie, placeId: "", signal });
+      result = await attemptDownload({ assetId, cookie, placeId: "", signal, byteBudget });
     }
     if (!result?.ok) {
       const hintedPlaces = [...new Set(placeIdHints)]
         .filter((placeId) => placeId !== explicitPlace)
         .map((id) => ({ id }));
-      const hintedDownload = await downloadFromPlaces(assetId, cookie, hintedPlaces, 10, signal);
+      const hintedDownload = await downloadFromPlaces(assetId, cookie, hintedPlaces, 10, signal, byteBudget);
       if (hintedDownload) {
         result = hintedDownload.result;
         result.place = hintedDownload.place;
@@ -715,10 +755,10 @@ async function handleDownload(req, res, cachedAssetDetails = null, signal) {
 
   // Search every account/group experience visible to the authenticated session,
   // including every place inside each discovered universe.
-  if (!result?.ok) {
+  if (!result?.ok && result?.status !== 413) {
     let resolved = await gatherCandidates(assetId, cookie, assetDetails, signal);
     resolved = await expandUniverseCandidates(resolved, cookie, signal);
-    let downloaded = await downloadFromPlaces(assetId, cookie, resolved.places, 10, signal);
+    let downloaded = await downloadFromPlaces(assetId, cookie, resolved.places, 10, signal, byteBudget);
     auto = {
       asset: resolved.assetMeta?.name || null,
       assetTypeId: resolved.assetMeta?.assetTypeId ?? null,
@@ -740,7 +780,7 @@ async function handleDownload(req, res, cachedAssetDetails = null, signal) {
     if (!result?.ok) {
       const fallbackPlaces = await gatherPublicFallbackPlaces(resolved, cookie, signal);
       auto.publicFallbackCandidates = fallbackPlaces.length;
-      downloaded = await downloadFromPlaces(assetId, cookie, fallbackPlaces, 10, signal);
+      downloaded = await downloadFromPlaces(assetId, cookie, fallbackPlaces, 10, signal, byteBudget);
       auto.candidates = resolved.places.length;
       auto.experiences = resolved.universes.length;
       auto.groups = resolved.sources
@@ -854,6 +894,8 @@ export async function downloadAssetForServerless({
   placeIdHints = [],
   assetDetails = null,
   signal,
+  reserveBytes,
+  releaseBytes,
 }) {
   const body = Buffer.from(JSON.stringify({ assetId, cookie, placeId, placeIdHints }));
   const chunks = [];
@@ -880,6 +922,9 @@ export async function downloadAssetForServerless({
     },
   };
 
-  await handleDownload(req, res, assetDetails, signal);
+  await handleDownload(req, res, assetDetails, signal, {
+    reserveBytes,
+    releaseBytes,
+  });
   return { statusCode, headers, body: Buffer.concat(chunks) };
 }

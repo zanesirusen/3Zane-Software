@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, session } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const { open } = require('node:fs/promises');
@@ -25,6 +25,7 @@ const {
     updatePublishedAsset,
 } = require('./published-asset-library.cjs');
 const { createUpdateManager } = require('./update-manager.cjs');
+const { createDownloadAuthorization } = require('./download-authorization.cjs');
 
 const APP_URL = 'https://3zane.vercel.app/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -36,6 +37,7 @@ let downloadFolderPath = null;
 let startupTime;
 let updateManager;
 let credentialStorage;
+const downloadAuthorization = createDownloadAuthorization();
 let splashStatus = { step: 0, message: 'Menyiapkan aplikasi…' };
 
 function getCredentialStorage() {
@@ -55,7 +57,8 @@ function getPublishedAssetLibraryPath() {
 function isTrustedSender(event) {
     if (!mainWindow || event.sender.id !== mainWindow.webContents.id || !event.senderFrame) return false;
     try {
-        return new URL(event.senderFrame.url).origin === APP_ORIGIN;
+        const senderUrl = new URL(event.senderFrame.url);
+        return senderUrl.origin === APP_ORIGIN && senderUrl.pathname === '/';
     } catch {
         return false;
     }
@@ -149,8 +152,15 @@ ipcMain.handle('get-credential-status', (event) => {
     return getCredentialStorage().getStatus();
 });
 
-ipcMain.handle('get-roblox-cookie', (event) => {
+ipcMain.on('authorize-download-cookie', (event) => {
+    if (isTrustedSender(event)) downloadAuthorization.authorize(event.sender.id);
+});
+
+ipcMain.handle('get-roblox-cookie-for-download', (event) => {
     requireTrustedSender(event);
+    if (!downloadAuthorization.consume(event.sender.id)) {
+        throw new Error('Submit the download form before accessing the saved Roblox cookie.');
+    }
     return getCredentialStorage().getCredential('cookie');
 });
 
@@ -403,6 +413,12 @@ async function createSplashWindow() {
 app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     nativeTheme.themeSource = 'dark';
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+        callback(permission === 'clipboard-sanitized-write');
+    });
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
+        permission === 'clipboard-sanitized-write'
+    );
     app.setAppUserModelId('com.zane.assetdownloader');
     downloadFolderPath ||= app.getPath('downloads');
     checkForAppUpdates();

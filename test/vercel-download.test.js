@@ -185,6 +185,50 @@ test('serverless reader completes metadata before requesting authorized asset by
     }
 });
 
+test('aborts an upstream asset stream as soon as the remaining job byte budget is exhausted', async () => {
+    const reader = await import('../pipeline/asset-reader/service.mjs');
+    const originalFetch = global.fetch;
+    let cancelled = false;
+    let reservedBytes = 0;
+    let pullCount = 0;
+    global.fetch = async (url) => {
+        assert.match(String(url), /assetdelivery\.roblox\.com\/v1\/asset\?id=987654321/);
+        const body = new ReadableStream({
+            pull(controller) {
+                pullCount += 1;
+                if (pullCount <= 2) controller.enqueue(new TextEncoder().encode(pullCount === 1 ? '12345' : '67890'));
+            },
+            cancel() {
+                cancelled = true;
+            },
+        }, { highWaterMark: 0 });
+        return new Response(body);
+    };
+
+    try {
+        const result = await reader.downloadAssetForServerless({
+            assetId: '987654321',
+            cookie: 'authorized-session',
+            placeId: '123',
+            assetDetails: { name: 'test-audio', assetTypeId: 3 },
+            reserveBytes(size) {
+                if (reservedBytes + size > 5) return false;
+                reservedBytes += size;
+                return true;
+            },
+            releaseBytes(size) {
+                reservedBytes -= size;
+            },
+        });
+
+        assert.equal(result.statusCode, 413);
+        assert.equal(cancelled, true);
+        assert.equal(reservedBytes, 0);
+    } finally {
+        global.fetch = originalFetch;
+    }
+});
+
 test('tries the My ID/Railway public discovery flow after authenticated candidates fail', async () => {
     const reader = await import('../pipeline/asset-reader/service.mjs');
     const originalFetch = global.fetch;
@@ -304,9 +348,10 @@ test('uses shared Place hints but rechecks each asset with the caller cookie', a
     assert.equal(response.statusCode, 200);
     assert.equal(response.body().toString(), 'authorized asset bytes');
     assert.equal(response.headers['x-place-cache'], 'saved');
-    const { signal, ...downloadInput } = calls[0][1];
+    const { signal, acquireAssetBudget, ...downloadInput } = calls[0][1];
     assert.equal(calls[0][0], 'download');
     assert.ok(signal instanceof AbortSignal);
+    assert.equal(typeof acquireAssetBudget, 'function');
     assert.deepEqual(downloadInput, {
         assetId: '12345',
         cookie: 'my-session-cookie',
@@ -653,33 +698,6 @@ test('requires the API key to remain configured on the server', async () => {
     assert.match(response.body().toString(), /SPOOFER_API_KEY/);
 });
 
-test('streams multi-asset archives without writing a result file', async () => {
-    const placeCache = {
-        async getPlaceHints() { return []; },
-        async getRecentPlaceHints() { return []; },
-        async rememberPlace() {},
-    };
-    const handler = createHandler({
-        serverApiKey: 'secret',
-        placeCache,
-        consumeRateLimit: async () => ({ allowed: true }),
-        processAsset: async ({ assetId }) => ({
-            statusCode: 200,
-            headers: { 'x-asset-filename': `${assetId}.bin`, 'x-place-id': '' },
-            body: Buffer.from(`asset-${assetId}`),
-        }),
-    });
-    const response = createResponse();
-
-    await handler(createRequest({
-        body: { assetIds: ['12345', '67890'] },
-    }), response);
-
-    assert.equal(response.statusCode, 200);
-    assert.equal(response.headers['content-type'], 'application/zip');
-    assert.equal(response.body().readUInt32LE(0), 0x04034b50);
-});
-
 test('streams requested multi-asset files separately without creating a ZIP', async () => {
     const placeCache = {
         async getPlaceHints() { return []; },
@@ -718,6 +736,180 @@ test('streams requested multi-asset files separately without creating a ZIP', as
         { assetId: '67890', filename: 'track-67890.mp3', contentType: 'audio/mpeg', body: 'asset-67890' },
     ]);
     assert.deepEqual(lines, [{ type: 'done', count: 2, cacheStatus: 'not-applicable' }]);
+});
+
+test('streams the maximum 20 assets from one individual-format server request', async () => {
+    const downloadedAssetIds = new Set();
+    const handler = createHandler({
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        processAsset: async ({ assetId }) => {
+            downloadedAssetIds.add(assetId);
+            return {
+                statusCode: 200,
+                headers: { 'x-asset-filename': `${assetId}.bin` },
+                body: Buffer.from('asset'),
+            };
+        },
+    });
+    const response = createResponse();
+    const assetIds = Array.from({ length: 20 }, (_, index) => String(index + 1));
+
+    await handler(createRequest({
+        body: {
+            assetIds,
+            responseFormat: 'individual',
+        },
+    }), response);
+
+    const { files, lines } = parseIndividualAssetStream(response.body());
+    assert.equal(response.statusCode, 200);
+    assert.equal(files.length, 20);
+    assert.equal(downloadedAssetIds.size, 20);
+    assert.deepEqual(lines, [{ type: 'done', count: 20, cacheStatus: 'not-applicable' }]);
+});
+
+test('rejects streamed requests above 20 assets before starting downloads', async () => {
+    let downloadCalls = 0;
+    const handler = createHandler({
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        processAsset: async () => {
+            downloadCalls += 1;
+            return { statusCode: 200, headers: {}, body: Buffer.from('asset') };
+        },
+    });
+    const response = createResponse();
+    const assetIds = Array.from({ length: 21 }, (_, index) => String(index + 1));
+
+    await handler(createRequest({
+        body: { assetIds, responseFormat: 'individual' },
+    }), response);
+
+    assert.equal(response.statusCode, 400);
+    assert.equal(downloadCalls, 0);
+    assert.match(JSON.parse(response.body()).error, /limited to 20 assets/);
+});
+
+test('rejects legacy multi-asset and ZIP responses', async () => {
+    const handler = createHandler({
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+    });
+    const multiResponse = createResponse();
+    await handler(createRequest({ body: { assetIds: ['1', '2'] } }), multiResponse);
+    assert.equal(multiResponse.statusCode, 400);
+    assert.match(JSON.parse(multiResponse.body()).error, /individual streamed response format/);
+
+    const zipResponse = createResponse();
+    await handler(createRequest({
+        body: { assetIds: ['1', '2'], responseFormat: 'zip' },
+    }), zipResponse);
+    assert.equal(zipResponse.statusCode, 400);
+    assert.match(JSON.parse(zipResponse.body()).error, /Only the individual streamed response format/);
+});
+
+test('clients may lower but never raise the configured combined byte limit', async () => {
+    let downloadCalls = 0;
+    const handler = createHandler({
+        maxTotalBytes: 10,
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        processAsset: async () => {
+            downloadCalls += 1;
+            return { statusCode: 200, headers: {}, body: Buffer.from('asset') };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['1'], responseFormat: 'individual', maxTotalBytes: 11 },
+    }), response);
+
+    assert.equal(response.statusCode, 400);
+    assert.equal(downloadCalls, 0);
+    assert.match(JSON.parse(response.body()).error, /maxTotalBytes/);
+});
+
+test('caps combined asset bytes for individual-format responses', async () => {
+    const handler = createHandler({
+        maxTotalBytes: 10,
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId }) => ({
+            statusCode: 200,
+            headers: { 'x-asset-filename': `${assetId}.bin` },
+            body: Buffer.from('123456'),
+        }),
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: {
+            assetIds: ['1', '2', '3'],
+            responseFormat: 'individual',
+        },
+    }), response);
+
+    const { files, lines } = parseIndividualAssetStream(response.body());
+    assert.equal(response.statusCode, 200);
+    assert.equal(files.length, 1);
+    assert.equal(files[0].body, '123456');
+    const errors = lines.filter((line) => line.type === 'error');
+    assert.equal(errors.length, 2);
+    assert.ok(errors.every((line) => line.statusCode === 413 && line.attempts === 1));
+    assert.deepEqual(lines.at(-1), { type: 'done', count: 3, cacheStatus: 'not-applicable' });
+});
+
+test('reserves the combined byte budget before reading concurrent streamed assets', async () => {
+    let downloadCalls = 0;
+    const handler = createHandler({
+        maxTotalBytes: 10,
+        placeCache: {
+            async getPlaceHints() { return []; },
+            async getRecentPlaceHints() { return []; },
+        },
+        consumeRateLimit: async () => ({ allowed: true }),
+        processAsset: async ({ assetId, acquireAssetBudget }) => {
+            downloadCalls += 1;
+            const lease = await acquireAssetBudget(64);
+            const body = Buffer.from(assetId === '1' ? '123456' : 'abcdef');
+            if (body.length > lease.maxBytes) {
+                lease.release();
+                return { statusCode: 413, headers: {}, body: Buffer.alloc(0) };
+            }
+            lease.commit(body.length);
+            return {
+                statusCode: 200,
+                headers: { 'x-asset-filename': `${assetId}.bin` },
+                body,
+            };
+        },
+    });
+    const response = createResponse();
+
+    await handler(createRequest({
+        body: { assetIds: ['1', '2'], responseFormat: 'individual' },
+    }), response);
+
+    const { files, lines } = parseIndividualAssetStream(response.body());
+    assert.equal(downloadCalls, 2);
+    assert.equal(files.length, 1);
+    assert.deepEqual(lines.filter((line) => line.type === 'error').map((line) => ({
+        attempts: line.attempts,
+        statusCode: line.statusCode,
+    })), [{ attempts: 1, statusCode: 413 }]);
 });
 
 test('streams an individual-format request containing one asset', async () => {
@@ -831,6 +1023,7 @@ test('retries a failed asset twice and continues streaming later assets', async 
             type: 'error',
             assetId: '3',
             attempts: 3,
+            statusCode: 403,
             error: 'Roblox rejected an asset in this batch (HTTP 403).',
         },
         { type: 'done', count: 4, cacheStatus: 'not-applicable' },
@@ -839,7 +1032,7 @@ test('retries a failed asset twice and continues streaming later assets', async 
     assert.deepEqual(recorded, [{ success: 3, failed: 1 }]);
 });
 
-test('returns the earliest upstream asset error when concurrent requests fail', async () => {
+test('returns the upstream error for a single-asset response', async () => {
     const handler = createHandler({
         serverApiKey: 'secret',
         placeCache: {
@@ -859,7 +1052,7 @@ test('returns the earliest upstream asset error when concurrent requests fail', 
     const response = createResponse();
 
     await handler(createRequest({
-        body: { assetIds: ['1', '2'] },
+        body: { assetIds: ['1'] },
     }), response);
 
     assert.equal(response.statusCode, 401);

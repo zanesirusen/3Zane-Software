@@ -1,13 +1,14 @@
 'use strict';
 
 const { sendJson, sameOrigin, getClientIp } = require('./_helpers');
-const { consumeLocalRateLimit, MAX_ASSETS } = require('./download');
+const { consumeLocalRateLimit } = require('./download');
 const { isAccessAuthorized } = require('../pipeline/access-token');
 
+const MAX_INSPECT_ASSETS = 25;
 const METADATA_CONCURRENCY = 12;
 
 function validIds(value) {
-    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ASSETS) return null;
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_INSPECT_ASSETS) return null;
     const ids = [];
     const seen = new Set();
     for (const id of value) {
@@ -71,7 +72,7 @@ function createInspectHandler({
         }
 
         const ids = validIds(req.body?.assetIds);
-        if (!ids) return sendJson(res, 400, { error: `assetIds must contain 1-${MAX_ASSETS} numeric IDs.` });
+        if (!ids) return sendJson(res, 400, { error: `assetIds must contain 1-${MAX_INSPECT_ASSETS} numeric IDs.` });
         if (typeof getAssetMetadata !== 'function') {
             return sendJson(res, 503, { error: 'Metadata inspection is not configured.' });
         }
@@ -112,6 +113,7 @@ module.exports = async function inspectRobloxAssets(req, res) {
 module.exports.createInspectHandler = createInspectHandler;
 module.exports.validIds = validIds;
 module.exports.inspectIds = inspectIds;
+module.exports.MAX_INSPECT_ASSETS = MAX_INSPECT_ASSETS;
 module.exports.config = {
     api: {
         bodyParser: { sizeLimit: '64kb' },

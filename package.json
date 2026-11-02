@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
-    "archiver": "^7.0.1",
     "electron-updater": "^6.8.9"
   },
   "build": {
@@ -43,38 +42,38 @@
       "output": "dist-desktop"
     },
     "win": {
-    "target": [
-      {
-        "target": "nsis",
-        "arch": [
-          "x64"
-        ]
-      },
-      {
-        "target": "portable",
-        "arch": [
-          "x64"
-        ]
-      }
-    ],
-    "icon": "electron/3Zane.ico",
-    "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/3Zane.ico",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "nsis": {
-    "artifactName": "3Zane-Asset-Downloader-Setup.${ext}",
-    "oneClick": false,
-    "perMachine": false,
-    "allowToChangeInstallationDirectory": true,
-    "license": "installer-license.txt",
-    "uninstallDisplayName": "3Zane Asset Downloader",
-    "installerIcon": "electron/3Zane.ico",
-    "uninstallerIcon": "electron/3Zane.ico",
-    "include": "build/installer.nsh",
-    "createDesktopShortcut": true,
-    "createStartMenuShortcut": true
+      "artifactName": "3Zane-Asset-Downloader-Setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "license": "installer-license.txt",
+      "uninstallDisplayName": "3Zane Asset Downloader",
+      "installerIcon": "electron/3Zane.ico",
+      "uninstallerIcon": "electron/3Zane.ico",
+      "include": "build/installer.nsh",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     },
     "portable": {
-    "artifactName": "3Zane Asset Downloader.${ext}"
+      "artifactName": "3Zane Asset Downloader.${ext}"
     }
   },
   "devDependencies": {

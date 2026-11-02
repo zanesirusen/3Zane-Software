@@ -1,7 +1,6 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const archiver = require('archiver');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { createNeonPlaceCache } = require('../pipeline/neon-place-cache');
@@ -9,6 +8,7 @@ const { isAccessAuthorized } = require('../pipeline/access-token');
 const { getHostname, verifyTurnstileToken } = require('./turnstile');
 const { sendJson, sameOrigin, getClientIp } = require('./_helpers');
 const MAX_ASSETS = 1000;
+const MAX_STREAMED_ASSETS = 20;
 const MAX_COOKIE_LENGTH = 4096;
 const MAX_CLIENT_PLACE_HINTS = 10;
 const MAX_CACHED_PLACE_HINTS_PER_REQUEST = 50;
@@ -146,37 +146,6 @@ async function mapWithConcurrency(items, concurrency, mapper) {
     return results;
 }
 
-function streamArchive(res, assets, cacheStatus, archiveFactory = archiver) {
-    return new Promise((resolve, reject) => {
-        const archive = archiveFactory('zip', { zlib: { level: 0 } });
-        let settled = false;
-        const finish = (error) => {
-            if (settled) return;
-            settled = true;
-            if (error) reject(error);
-            else resolve();
-        };
-        archive.once('error', finish);
-        res.once('finish', () => finish());
-        res.once('close', () => {
-            if (!res.writableFinished) {
-                archive.abort();
-                finish(new Error('Client disconnected during archive streaming.'));
-            }
-        });
-        res.writeHead(200, {
-            'content-type': 'application/zip',
-            'content-disposition': 'attachment; filename="roblox-assets.zip"',
-            'cache-control': 'private, no-store',
-            'x-content-type-options': 'nosniff',
-            'x-place-cache': cacheStatus,
-        });
-        archive.pipe(res);
-        for (const asset of assets) archive.append(asset.body, { name: asset.filename });
-        void archive.finalize().catch(finish);
-    });
-}
-
 async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStatus, onComplete, logger) {
     async function* frames() {
         yield Buffer.from('3ZANE-ASSETS/2\n');
@@ -215,6 +184,7 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
                     type: 'error',
                     assetId: assetIds[completed.index],
                     attempts: error.attempts || MAX_ASSET_DOWNLOAD_ATTEMPTS,
+                    statusCode: Number.isInteger(error.statusCode) ? error.statusCode : null,
                     error: message,
                 })}\n`);
             } else {
@@ -262,8 +232,8 @@ function createDownloadHandler({
     processAsset = null,
     getAssetMetadata = null,
     recordActivity = async () => {},
+    maxTotalBytes = MAX_TOTAL_BYTES,
     logger = console,
-    archiveFactory = archiver,
 } = {}) {
     let readerPromise;
     const loadAssetReader = () => {
@@ -313,7 +283,7 @@ function createDownloadHandler({
         const body = getRequestBody(req);
         if (!body) return sendJson(res, 400, { error: 'Request body must be a JSON object.' });
         if (body.responseFormat !== undefined && body.responseFormat !== 'individual') {
-            return sendJson(res, 400, { error: 'responseFormat must be "individual" when provided.' });
+            return sendJson(res, 400, { error: 'Only the individual streamed response format is supported.' });
         }
         const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
         if (!turnstileToken || turnstileToken.length > 2048) {
@@ -321,6 +291,19 @@ function createDownloadHandler({
         }
         const assetIds = parseIds(body.assetIds, MAX_ASSETS);
         if (!assetIds) return sendJson(res, 400, { error: `assetIds must contain 1-${MAX_ASSETS} numeric IDs.` });
+        if (assetIds.length > 1 && body.responseFormat !== 'individual') {
+            return sendJson(res, 400, { error: 'Multiple assets must use the individual streamed response format.' });
+        }
+        if (body.responseFormat === 'individual' && assetIds.length > MAX_STREAMED_ASSETS) {
+            return sendJson(res, 400, { error: `Streamed requests are limited to ${MAX_STREAMED_ASSETS} assets; split larger jobs into smaller requests.` });
+        }
+        if (body.maxTotalBytes !== undefined
+            && (!Number.isSafeInteger(body.maxTotalBytes)
+                || body.maxTotalBytes < 1
+                || body.maxTotalBytes > maxTotalBytes)) {
+            return sendJson(res, 400, { error: `maxTotalBytes must be an integer between 1 and ${maxTotalBytes}.` });
+        }
+        const requestMaxTotalBytes = body.maxTotalBytes ?? maxTotalBytes;
         const placeIdHints = parseHints(body.placeIdHints);
         if (!placeIdHints) return sendJson(res, 400, { error: 'placeIdHints must contain at most 10 numeric string IDs.' });
         const placeId = body.placeId === undefined || body.placeId === ''
@@ -358,6 +341,51 @@ function createDownloadHandler({
         const operationSignal = operationController.signal;
         let downloaded;
         let totalBytes = 0;
+        let streamedBytesReserved = 0;
+        let streamedBytesCommitted = 0;
+        const byteBudgetWaiters = [];
+        const createByteLease = (size) => {
+            streamedBytesReserved += size;
+            let settled = false;
+            return {
+                maxBytes: size,
+                release() {
+                    if (settled) return;
+                    settled = true;
+                    streamedBytesReserved -= size;
+                    drainByteBudgetWaiters();
+                },
+                commit(actualSize) {
+                    if (settled) return;
+                    settled = true;
+                    streamedBytesReserved -= size;
+                    streamedBytesCommitted += actualSize;
+                    drainByteBudgetWaiters();
+                },
+            };
+        };
+        const drainByteBudgetWaiters = () => {
+            while (byteBudgetWaiters.length) {
+                const waiter = byteBudgetWaiters[0];
+                const available = requestMaxTotalBytes - streamedBytesCommitted - streamedBytesReserved;
+                if (available <= 0) {
+                    if (streamedBytesCommitted < requestMaxTotalBytes) return;
+                    byteBudgetWaiters.shift();
+                    waiter.resolve(createByteLease(0));
+                    continue;
+                }
+                byteBudgetWaiters.shift();
+                waiter.resolve(createByteLease(Math.min(waiter.maxBytes, available)));
+            }
+        };
+        const acquireStreamAssetBudget = (maxBytes) => {
+            if (streamedBytesCommitted >= requestMaxTotalBytes) {
+                return Promise.resolve(createByteLease(0));
+            }
+            const available = requestMaxTotalBytes - streamedBytesCommitted - streamedBytesReserved;
+            if (available > 0) return Promise.resolve(createByteLease(Math.min(maxBytes, available)));
+            return new Promise((resolve) => byteBudgetWaiters.push({ maxBytes, resolve }));
+        };
         let cacheStatus = 'not-applicable';
         let recentHints;
         const learnedPlaceHints = [];
@@ -403,6 +431,9 @@ function createDownloadHandler({
                 placeId: assetIds.length === 1 ? placeId : '',
                 placeIdHints: combinedHints,
                 signal: operationSignal,
+                ...(enforceTotalSize ? {
+                    acquireAssetBudget: acquireStreamAssetBudget,
+                } : {}),
                 ...(assetMetadata ? { assetDetails: assetMetadata } : {}),
             });
             if (operationSignal.aborted) throw operationSignal.reason;
@@ -410,7 +441,7 @@ function createDownloadHandler({
                 throw new DownloadResponseError(result.statusCode, result.body, result.headers);
             }
             if (result.body.length > MAX_SINGLE_ASSET_BYTES
-                || (enforceTotalSize && totalBytes + result.body.length > MAX_TOTAL_BYTES)) {
+                || (enforceTotalSize && totalBytes + result.body.length > requestMaxTotalBytes)) {
                 throw new DownloadResponseError(413, null, {}, {
                     error: 'The download exceeds the serverless size limit.',
                 });
@@ -455,7 +486,7 @@ function createDownloadHandler({
                 } catch (error) {
                     if (operationSignal.aborted) throw operationSignal.reason;
                     const failure = error instanceof Error ? error : new Error(String(error));
-                    if (attempt === MAX_ASSET_DOWNLOAD_ATTEMPTS) {
+                    if (failure.statusCode === 413 || attempt === MAX_ASSET_DOWNLOAD_ATTEMPTS) {
                         failedAssets += 1;
                         failure.attempts = attempt;
                         throw failure;
@@ -473,7 +504,7 @@ function createDownloadHandler({
                     return await streamIndividualAssets(
                         res,
                         assetIds,
-                        (assetId) => downloadAsset(assetId),
+                        (assetId) => downloadAsset(assetId, true),
                         () => cacheStatus,
                         persistActivity,
                         logger,
@@ -515,25 +546,16 @@ function createDownloadHandler({
         }
 
         await persistActivity();
-        if (downloaded.length === 1) {
-            const asset = downloaded[0];
-            res.writeHead(200, {
-                'content-type': asset.headers['content-type'] || 'application/octet-stream',
-                'content-disposition': asset.headers['content-disposition'] || 'attachment; filename="asset.bin"',
-                'content-length': asset.body.length,
-                'cache-control': 'private, no-store',
-                'x-content-type-options': 'nosniff',
-                'x-place-cache': cacheStatus,
-            });
-            return res.end(asset.body);
-        }
-        try {
-            return await streamArchive(res, downloaded, cacheStatus, archiveFactory);
-        } catch (error) {
-            if (!res.headersSent) return sendJson(res, 500, { error: 'Could not create the in-memory download archive.' });
-            logger.error('[vercel-spoofer] Archive stream failed:', error.message);
-            if (!res.destroyed) res.destroy(error);
-        }
+        const asset = downloaded[0];
+        res.writeHead(200, {
+            'content-type': asset.headers['content-type'] || 'application/octet-stream',
+            'content-disposition': asset.headers['content-disposition'] || 'attachment; filename="asset.bin"',
+            'content-length': asset.body.length,
+            'cache-control': 'private, no-store',
+            'x-content-type-options': 'nosniff',
+            'x-place-cache': cacheStatus,
+        });
+        return res.end(asset.body);
     };
 }
 
@@ -561,6 +583,7 @@ module.exports.createLocalRateLimiter = createLocalRateLimiter;
 module.exports.consumeLocalRateLimit = consumeLocalRateLimit;
 module.exports.isDatabaseConfigured = isDatabaseConfigured;
 module.exports.MAX_ASSETS = MAX_ASSETS;
+module.exports.MAX_STREAMED_ASSETS = MAX_STREAMED_ASSETS;
 module.exports.config = {
     api: {
         bodyParser: { sizeLimit: '64kb' },
