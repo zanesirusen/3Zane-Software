@@ -115,7 +115,7 @@ const appViews = {
 };
 const MAX_ASSET_IDS = 1000;
 const MAX_IMPORT_BYTES = 1024 * 1024;
-const MAX_JOB_DOWNLOAD_BYTES = 128 * 1024 * 1024;
+const MAX_REQUEST_DOWNLOAD_BYTES = 128 * 1024 * 1024;
 const DOWNLOAD_REQUEST_TIMEOUT_MS = 270_000;
 const DOWNLOAD_BATCH_SIZE = 50;
 const METADATA_BATCH_SIZE = 25;
@@ -2054,10 +2054,20 @@ async function readIndividualAssetStream(response, expectedAssetIds, onFile, onP
                     || frame.attempts > 3
                     || (frame.statusCode !== undefined
                         && frame.statusCode !== null
-                        && (!Number.isInteger(frame.statusCode) || frame.statusCode < 400 || frame.statusCode > 599))) {
+                        && (!Number.isInteger(frame.statusCode) || frame.statusCode < 400 || frame.statusCode > 599))
+                    || (frame.errorCode !== undefined
+                        && !['ASSET_TOO_LARGE', 'REQUEST_BYTE_LIMIT', 'TOO_LARGE'].includes(frame.errorCode))) {
                     throw new Error('The server returned invalid asset failure details.');
                 }
-                await onError(frame.assetId, frame.error, frame.attempts, processed, expectedAssetIds.length, frame.statusCode || null);
+                await onError(
+                    frame.assetId,
+                    frame.error,
+                    frame.attempts,
+                    processed,
+                    expectedAssetIds.length,
+                    frame.statusCode || null,
+                    frame.errorCode || null,
+                );
                 processed += 1;
                 continue;
             }
@@ -2100,7 +2110,6 @@ async function downloadIndividualAssetBatch({
     placeIdHints,
     operationController,
     savedAssetIds,
-    getRemainingByteBudget,
     onFile,
     onProgress,
     onError,
@@ -2119,13 +2128,6 @@ async function downloadIndividualAssetBatch({
         let abortRequest;
         const receivedByAsset = new Map();
         try {
-            const maxTotalBytes = getRemainingByteBudget();
-            if (!Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < 1) {
-                const error = new Error('The 128 MiB total download-job limit has been reached.');
-                error.statusCode = 413;
-                error.resumeAttempts = attempt;
-                throw error;
-            }
             status.textContent = 'Verifying the next part of your download…';
             turnstileChallenge = await requestTurnstileToken(operationController.signal);
             if (operationController.signal.aborted) throw operationController.signal.reason;
@@ -2152,7 +2154,7 @@ async function downloadIndividualAssetBatch({
                     placeIdHints,
                     turnstileToken: turnstileChallenge.token,
                     responseFormat: 'individual',
-                    maxTotalBytes,
+                    maxTotalBytes: MAX_REQUEST_DOWNLOAD_BYTES,
                 }),
                 cache: 'no-store',
                 signal: requestController.signal,
@@ -2235,7 +2237,7 @@ function updateFailedAsset(assetId, message, attempts) {
     if (!card) return;
     card.dataset.state = 'failed';
     const state = card.querySelector('.asset-state');
-    state.textContent = attempts > 0 ? `Failed after ${attempts} attempts` : 'Not downloaded · job byte limit';
+    state.textContent = attempts > 0 ? `Failed after ${attempts} attempts` : 'Not downloaded · size limit';
     let details = card.querySelector('.asset-error');
     if (!details) {
         details = document.createElement('p');
@@ -2548,23 +2550,14 @@ form.addEventListener('submit', async (event) => {
             const savedFiles = [];
             const savedAssetIds = new Set();
             const failedFiles = new Map();
-            let downloadedJobBytes = 0;
             let cacheStatus = 'not-applicable';
 
             for (let start = 0; start < assetIds.length; start += DOWNLOAD_BATCH_SIZE) {
                 const batchAssetIds = assetIds.slice(start, start + DOWNLOAD_BATCH_SIZE);
                 const retryableAssetIds = new Set();
+                const requestByteLimitAssetIds = new Set();
                 let retryRound = 0;
                 if (operationController.signal.aborted) throw operationController.signal.reason;
-                if (downloadedJobBytes >= MAX_JOB_DOWNLOAD_BYTES) {
-                    for (const assetId of assetIds.slice(start)) {
-                        const message = 'The 128 MiB total download-job limit was reached before this asset was requested.';
-                        failedFiles.set(assetId, { assetId, message, attempts: 0 });
-                        updateLogQueueAsset(assetId, { status: 'failed', message });
-                        updateFailedAsset(assetId, message, 0);
-                    }
-                    break;
-                }
                 for (const assetId of batchAssetIds) {
                     updateLogQueueAsset(assetId, { status: 'downloading', message: 'Downloading as part of this job.' });
                 }
@@ -2576,7 +2569,6 @@ form.addEventListener('submit', async (event) => {
                         placeIdHints,
                         operationController,
                         savedAssetIds,
-                        getRemainingByteBudget: () => MAX_JOB_DOWNLOAD_BYTES - downloadedJobBytes,
                         onFile: async (file) => {
                             const filename = filenameForAsset(
                                 file.assetId,
@@ -2589,6 +2581,7 @@ form.addEventListener('submit', async (event) => {
                             savedAssetIds.add(file.assetId);
                             downloadFailedIds.delete(file.assetId);
                             retryableAssetIds.delete(file.assetId);
+                            requestByteLimitAssetIds.delete(file.assetId);
                             failedFiles.delete(file.assetId);
                             savedFiles.push({ ...savedFile, assetId: file.assetId, size: file.blob.size });
                             downloadedAssets.push({
@@ -2605,30 +2598,39 @@ form.addEventListener('submit', async (event) => {
                             updateDownloadedAsset(file.assetId, savedFile.filename, file.blob.size);
                             logEvent(`Saved ${savedFiles.length}/${assetIds.length}: ${savedFile.filename} · ${formatBytes(file.blob.size)}.`, 'success');
                         },
-                        onProgress: (_assetId, receivedBytes, size, received) => {
-                            downloadedJobBytes += receivedBytes;
+                        onProgress: (_assetId, _receivedBytes, size, received) => {
                             const progress = size ? received / size : 1;
                             meter.classList.remove('indeterminate');
                             meterFill.style.width = `${Math.min(100, ((savedAssetIds.size + progress) / assetIds.length) * 100)}%`;
                             status.textContent = `Receiving assets… ${savedAssetIds.size} of ${assetIds.length} complete · ${formatBytes(received)} / ${formatBytes(size)}`;
                         },
-                        onError: async (assetId, message, attempts, _processed, _total, statusCode) => {
+                        onError: async (assetId, message, attempts, _processed, _total, statusCode, errorCode) => {
+                            if (errorCode === 'REQUEST_BYTE_LIMIT') {
+                                requestByteLimitAssetIds.add(assetId);
+                                updateLogQueueAsset(assetId, {
+                                    status: 'queued',
+                                    message: 'Continuing automatically in another server request.',
+                                });
+                                return;
+                            }
                             const totalAttempts = attempts + retryRound * 3;
                             if (statusCode !== 413) retryableAssetIds.add(assetId);
                             failedFiles.set(assetId, { assetId, message, attempts: totalAttempts });
                             updateLogQueueAsset(assetId, {
                                 status: 'failed',
-                                message: statusCode === 413
-                                    ? `Download stopped at the job/server byte limit: ${message}`
+                                message: errorCode === 'ASSET_TOO_LARGE' || errorCode === 'TOO_LARGE'
+                                    ? message
                                     : `Download failed after ${totalAttempts} attempts: ${message}`,
                             });
                             updateFailedAsset(assetId, message, totalAttempts);
                             logEvent(`Asset ${assetId} failed after ${totalAttempts} server attempts: ${message}`, 'error');
                         },
                     });
-                    const batchCacheStatus = await downloadAssetBatch(batchAssetIds);
-                    if (batchCacheStatus === 'saved') cacheStatus = 'saved';
-                    else if (batchCacheStatus === 'write-failed' && cacheStatus !== 'saved') cacheStatus = 'write-failed';
+                    const mergeCacheStatus = (nextCacheStatus) => {
+                        if (nextCacheStatus === 'saved') cacheStatus = 'saved';
+                        else if (nextCacheStatus === 'write-failed' && cacheStatus !== 'saved') cacheStatus = 'write-failed';
+                    };
+                    mergeCacheStatus(await downloadAssetBatch(batchAssetIds));
 
                     for (retryRound = 1; retryRound <= ASSET_RETRY_ROUNDS; retryRound += 1) {
                         const retryAssetIds = batchAssetIds.filter((assetId) => retryableAssetIds.has(assetId));
@@ -2639,11 +2641,40 @@ form.addEventListener('submit', async (event) => {
                         }
                         logEvent(
                             `Automatically retrying ${retryAssetIds.length} failed asset(s), retry ${retryRound}/${ASSET_RETRY_ROUNDS}.`,
-                            'error',
+                            'info',
                         );
                         const retryCacheStatus = await downloadAssetBatch(retryAssetIds);
-                        if (retryCacheStatus === 'saved') cacheStatus = 'saved';
-                        else if (retryCacheStatus === 'write-failed' && cacheStatus !== 'saved') cacheStatus = 'write-failed';
+                        mergeCacheStatus(retryCacheStatus);
+                    }
+
+                    let pendingRequestAssets = [...requestByteLimitAssetIds];
+                    while (pendingRequestAssets.length) {
+                        requestByteLimitAssetIds.clear();
+                        for (const assetId of pendingRequestAssets) {
+                            updateLogQueueAsset(assetId, {
+                                status: 'downloading',
+                                message: 'Continuing in another request to stay within the server transfer limit.',
+                            });
+                        }
+                        logEvent(`Continuing ${pendingRequestAssets.length} asset(s) in another bounded server request.`);
+                        const savedCountBeforeRequest = savedAssetIds.size;
+                        mergeCacheStatus(await downloadAssetBatch(pendingRequestAssets));
+                        const nextPendingAssets = [...requestByteLimitAssetIds];
+                        if (nextPendingAssets.length === pendingRequestAssets.length
+                            && savedAssetIds.size === savedCountBeforeRequest) {
+                            for (const assetId of nextPendingAssets) {
+                                const message = 'This asset could not fit within a fresh 128 MiB server request. Try it separately.';
+                                failedFiles.set(assetId, { assetId, message, attempts: 1 });
+                                updateLogQueueAsset(assetId, { status: 'failed', message });
+                                updateFailedAsset(assetId, message, 1);
+                            }
+                            logEvent(
+                                `${nextPendingAssets.length} asset(s) still exceeded the server request limit after restarting the request.`,
+                                'error',
+                            );
+                            break;
+                        }
+                        pendingRequestAssets = nextPendingAssets;
                     }
                 } catch (error) {
                     if (operationController.signal.aborted) throw operationController.signal.reason || error;

@@ -175,17 +175,29 @@ async function streamIndividualAssets(res, assetIds, downloadAsset, getCacheStat
                     ? completed.error
                     : new Error(String(completed.error));
                 logger.error('[vercel-spoofer] Streamed asset download failed:', error.message);
+                let responsePayload = error.jsonPayload;
+                if (!responsePayload && Buffer.isBuffer(error.body)) {
+                    try {
+                        responsePayload = JSON.parse(error.body.toString('utf8'));
+                    } catch {
+                        responsePayload = null;
+                    }
+                }
                 const message = error instanceof DownloadResponseError
-                    ? typeof error.jsonPayload?.error === 'string'
-                        ? error.jsonPayload.error
+                    ? typeof responsePayload?.error === 'string'
+                        ? responsePayload.error
                         : `Roblox rejected an asset in this batch (HTTP ${error.statusCode}).`
                     : 'An asset in this batch could not be downloaded.';
+                const errorCode = typeof responsePayload?.code === 'string'
+                    ? responsePayload.code
+                    : null;
                 yield Buffer.from(`${JSON.stringify({
                     type: 'error',
                     assetId: assetIds[completed.index],
                     attempts: error.attempts || MAX_ASSET_DOWNLOAD_ATTEMPTS,
                     statusCode: Number.isInteger(error.statusCode) ? error.statusCode : null,
                     error: message,
+                    ...(errorCode ? { errorCode } : {}),
                 })}\n`);
             } else {
                 const asset = completed.asset;
@@ -440,10 +452,16 @@ function createDownloadHandler({
             if (result.statusCode < 200 || result.statusCode >= 300) {
                 throw new DownloadResponseError(result.statusCode, result.body, result.headers);
             }
-            if (result.body.length > MAX_SINGLE_ASSET_BYTES
-                || (enforceTotalSize && totalBytes + result.body.length > requestMaxTotalBytes)) {
+            if (result.body.length > MAX_SINGLE_ASSET_BYTES) {
                 throw new DownloadResponseError(413, null, {}, {
-                    error: 'The download exceeds the serverless size limit.',
+                    error: 'This asset exceeds the 64 MiB per-file download limit.',
+                    code: 'ASSET_TOO_LARGE',
+                });
+            }
+            if (enforceTotalSize && totalBytes + result.body.length > requestMaxTotalBytes) {
+                throw new DownloadResponseError(413, null, {}, {
+                    error: 'This request reached its 128 MiB transfer limit; the asset will continue in another request.',
+                    code: 'REQUEST_BYTE_LIMIT',
                 });
             }
             if (enforceTotalSize) totalBytes += result.body.length;

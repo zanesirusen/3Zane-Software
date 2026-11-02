@@ -185,11 +185,11 @@ test('serverless reader completes metadata before requesting authorized asset by
     }
 });
 
-test('aborts an upstream asset stream as soon as the remaining job byte budget is exhausted', async () => {
+test('aborts an upstream asset stream as soon as the remaining request byte budget is exhausted', async () => {
     const reader = await import('../pipeline/asset-reader/service.mjs');
     const originalFetch = global.fetch;
     let cancelled = false;
-    let reservedBytes = 0;
+    let leaseReleased = false;
     let pullCount = 0;
     global.fetch = async (url) => {
         assert.match(String(url), /assetdelivery\.roblox\.com\/v1\/asset\?id=987654321/);
@@ -211,19 +211,27 @@ test('aborts an upstream asset stream as soon as the remaining job byte budget i
             cookie: 'authorized-session',
             placeId: '123',
             assetDetails: { name: 'test-audio', assetTypeId: 3 },
-            reserveBytes(size) {
-                if (reservedBytes + size > 5) return false;
-                reservedBytes += size;
-                return true;
-            },
-            releaseBytes(size) {
-                reservedBytes -= size;
+            async acquireAssetBudget(maxBytes) {
+                assert.equal(maxBytes, 64 * 1024 * 1024);
+                return {
+                    maxBytes: 5,
+                    release() {
+                        leaseReleased = true;
+                    },
+                    commit() {
+                        assert.fail('An over-budget stream must not commit its byte lease.');
+                    },
+                };
             },
         });
 
         assert.equal(result.statusCode, 413);
+        assert.equal(leaseReleased, true);
+        assert.deepEqual(JSON.parse(result.body.toString()), {
+            error: 'Sisa batas ukuran data pada request tidak cukup untuk file ini',
+            code: 'REQUEST_BYTE_LIMIT',
+        });
         assert.equal(cancelled, true);
-        assert.equal(reservedBytes, 0);
     } finally {
         global.fetch = originalFetch;
     }
@@ -869,6 +877,7 @@ test('caps combined asset bytes for individual-format responses', async () => {
     const errors = lines.filter((line) => line.type === 'error');
     assert.equal(errors.length, 2);
     assert.ok(errors.every((line) => line.statusCode === 413 && line.attempts === 1));
+    assert.ok(errors.every((line) => line.errorCode === 'REQUEST_BYTE_LIMIT'));
     assert.deepEqual(lines.at(-1), { type: 'done', count: 3, cacheStatus: 'not-applicable' });
 });
 

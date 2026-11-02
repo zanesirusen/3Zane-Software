@@ -592,7 +592,7 @@
                     <section id="download-preflight" class="download-preflight" hidden aria-labelledby="preflight-heading">
                         <h3 id="preflight-heading">Preflight review</h3>
                         <p id="preflight-summary" role="status" aria-live="polite"></p>
-                        <p class="preflight-size-note">Jobs can include up to 1,000 IDs and continue automatically until all selected assets are processed. Roblox metadata does not report file sizes; the app enforces a 128 MiB total-job budget and a 64 MiB per-asset limit while streaming.</p>
+                        <p class="preflight-size-note">Jobs can include up to 1,000 IDs and continue automatically until all selected assets are processed. Roblox metadata does not report file sizes; each server request is capped at 128 MiB, and each asset at 64 MiB. Assets deferred by a request limit continue automatically in the next request.</p>
                         <div class="preflight-controls">
                             <label for="preflight-filter">Show</label>
                             <select id="preflight-filter">

@@ -126,6 +126,7 @@ async function fetchAsset({
 }) {
   const byteLease = acquireAssetBudget ? await acquireAssetBudget(MAX_BYTES) : null;
   const effectiveMaxBytes = byteLease?.maxBytes ?? maxBytes;
+  const byteLimitCode = effectiveMaxBytes < MAX_BYTES ? "REQUEST_BYTE_LIMIT" : "ASSET_TOO_LARGE";
   let leaseSettled = false;
   const releaseLease = () => {
     if (leaseSettled || !byteLease) return;
@@ -134,7 +135,12 @@ async function fetchAsset({
   };
   if (effectiveMaxBytes <= 0) {
     releaseLease();
-    return { ok: false, status: 413, message: "File melebihi batas ukuran server", code: "TOO_LARGE" };
+    return {
+      ok: false,
+      status: 413,
+      message: "Batas ukuran data pada request ini sudah tercapai",
+      code: "REQUEST_BYTE_LIMIT",
+    };
   }
   const headers = {
     "User-Agent": CLIENT_UA,
@@ -178,7 +184,14 @@ async function fetchAsset({
     if (declared > effectiveMaxBytes) {
       await upstream.body?.cancel().catch(() => {});
       releaseLease();
-      return { ok: false, status: 413, message: "File melebihi batas ukuran server", code: "TOO_LARGE" };
+      return {
+        ok: false,
+        status: 413,
+        message: byteLimitCode === "REQUEST_BYTE_LIMIT"
+          ? "Sisa batas ukuran data pada request tidak cukup untuk file ini"
+          : "File melebihi batas ukuran per aset",
+        code: byteLimitCode,
+      };
     }
 
     const chunks = [];
@@ -190,12 +203,23 @@ async function fetchAsset({
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          if (size + value.byteLength > effectiveMaxBytes
-            || (reserveBytes && !(await reserveBytes(value.byteLength, reservedSize)))) {
+          const exceedsAssetBudget = size + value.byteLength > effectiveMaxBytes;
+          const exceedsRequestBudget = !exceedsAssetBudget
+            && reserveBytes
+            && !(await reserveBytes(value.byteLength, reservedSize));
+          if (exceedsAssetBudget || exceedsRequestBudget) {
             await reader.cancel().catch(() => {});
             if (reservedSize && releaseBytes) releaseBytes(reservedSize);
             releaseLease();
-            return { ok: false, status: 413, message: "File melebihi batas ukuran server", code: "TOO_LARGE" };
+            const errorCode = exceedsRequestBudget ? "REQUEST_BYTE_LIMIT" : byteLimitCode;
+            return {
+              ok: false,
+              status: 413,
+              message: errorCode === "REQUEST_BYTE_LIMIT"
+                ? "Sisa batas ukuran data pada request tidak cukup untuk file ini"
+                : "File melebihi batas ukuran per aset",
+              code: errorCode,
+            };
           }
           size += value.byteLength;
           if (reserveBytes) reservedSize += value.byteLength;
@@ -894,6 +918,7 @@ export async function downloadAssetForServerless({
   placeIdHints = [],
   assetDetails = null,
   signal,
+  acquireAssetBudget,
   reserveBytes,
   releaseBytes,
 }) {
@@ -923,6 +948,7 @@ export async function downloadAssetForServerless({
   };
 
   await handleDownload(req, res, assetDetails, signal, {
+    acquireAssetBudget,
     reserveBytes,
     releaseBytes,
   });
