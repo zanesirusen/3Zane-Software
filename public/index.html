@@ -208,28 +208,29 @@
         .button-secondary { transition: background .2s ease, border-color .2s ease, transform .2s ease; }
         .button-secondary:hover { transform: translateY(-2px); background: rgba(30, 53, 79, .76); }
         .download-note { grid-column: 1; margin: 12px 0 0 2px; animation: rise-in .75s .4s both; }
+        .preview-stage { position: relative; z-index: 1; grid-column: 2; grid-row: 1 / 6; width: 100%; max-width: 600px; justify-self: end; perspective: 600px; }
         .preview {
             position: relative;
             z-index: 1;
-            grid-column: 2;
-            grid-row: 1 / 6;
             width: 100%;
-            max-width: 600px;
-            justify-self: end;
             margin: 0;
             padding: 13px;
-            --preview-rotate-x: 1deg;
-            --preview-rotate-y: -5deg;
-            transform: perspective(1200px) rotateY(var(--preview-rotate-y)) rotateX(var(--preview-rotate-x));
+            --preview-rotate-x: 0deg;
+            --preview-rotate-y: 0deg;
+            transform: rotateY(var(--preview-rotate-y)) rotateX(var(--preview-rotate-x));
+            transform-style: preserve-3d;
             border-color: rgba(145, 190, 239, .22);
             border-radius: 20px;
             background: linear-gradient(145deg, rgba(19, 34, 52, .96), rgba(7, 13, 22, .98));
             box-shadow: 0 38px 110px rgba(0,0,0,.5), 0 0 80px rgba(33, 113, 191, .12), inset 0 1px rgba(255,255,255,.045);
-            animation: preview-enter .95s .25s cubic-bezier(.2,.7,.2,1) both, preview-float 7s 1.3s ease-in-out infinite;
-            transition: transform .25s ease, box-shadow .35s ease;
+            animation: preview-enter .95s .25s cubic-bezier(.2,.7,.2,1) both;
+            transition: translate .3s ease, box-shadow .35s ease;
         }
-        .preview:hover, .preview.is-tilting { transform: perspective(1200px) rotateY(var(--preview-rotate-y)) rotateX(var(--preview-rotate-x)) translateY(-5px) scale(1.01); box-shadow: 0 44px 120px rgba(0,0,0,.52), 0 0 95px rgba(33,113,191,.19), inset 0 1px rgba(255,255,255,.06); }
-        .preview-bar { height: 37px; align-items: center; padding-bottom: 10px; }
+        .preview::before { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: radial-gradient(circle at var(--pointer-x, 50%) var(--pointer-y, 50%), rgba(152, 208, 255, .18), transparent 42%); content: ""; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+        .preview.is-tilting { translate: 0 -5px; box-shadow: 0 48px 125px rgba(0,0,0,.55), 0 0 100px rgba(33,113,191,.22), inset 0 1px rgba(255,255,255,.08); }
+        .preview.is-tilting::before { opacity: 1; }
+        .preview > * { position: relative; z-index: 2; }
+        .preview-bar { height: 37px; align-items: center; padding-bottom: 10px; transform: translateZ(34px); }
         .preview-dot:first-child { background: #fa737b; }
         .preview-dot:nth-child(2) { background: #f4c46c; }
         .preview-dot:nth-child(3) { background: #70cca0; }
@@ -241,17 +242,20 @@
             padding: 14px;
             border-radius: 12px;
             background: radial-gradient(ellipse at 100% 0, rgba(43, 101, 159, .18), transparent 55%), #090f18;
+            transform: translateZ(48px);
         }
-        .preview-card { position: relative; overflow: hidden; padding: 19px; border-color: rgba(143, 175, 212, .12); background: linear-gradient(150deg, rgba(16, 29, 45, .96), rgba(10, 17, 27, .96)); }
+        .preview-card { position: relative; overflow: hidden; padding: 19px; border-color: rgba(143, 175, 212, .12); background: linear-gradient(150deg, rgba(16, 29, 45, .96), rgba(10, 17, 27, .96)); transform: translateZ(12px); }
         .preview-card::after { position: absolute; right: -45px; bottom: -65px; width: 170px; height: 170px; border-radius: 50%; background: rgba(42, 127, 207, .1); content: ""; filter: blur(28px); }
         .preview-kicker { letter-spacing: .12em; }
         .preview-number { margin-top: 13px; font-size: 2.45rem; }
-        .preview-number span { display: inline-block; margin-left: .12em; color: #c4d4e6; font-size: 1.15rem; font-weight: 700; letter-spacing: -.025em; white-space: nowrap; }
+        .preview-number > span { display: inline-block; margin-left: .12em; color: #c4d4e6; font-size: 1.15rem; font-weight: 700; letter-spacing: -.025em; white-space: nowrap; }
+        .preview-number #preview-completed { margin-left: 0; color: #eef4fc; font-size: inherit; font-weight: 760; }
         .preview-sub { max-width: 205px; font-size: .76rem; line-height: 1.5; }
         .preview-progress { position: relative; z-index: 1; height: 6px; margin-top: 25px; background: #1a2a3e; }
-        .preview-progress span { animation: progress-glide 2.2s .9s cubic-bezier(.2,.7,.2,1) both; }
+        .preview-progress span { width: 68%; transition: width .65s cubic-bezier(.2,.7,.2,1); }
         .preview-list { gap: 9px; }
         .preview-row { min-height: 45px; border-color: rgba(157,184,216,.1); background: rgba(16,27,41,.82); transition: transform .25s ease, background .25s ease; }
+        .preview-row .row-name, .preview-row .row-status { transition: color .25s ease, opacity .25s ease; }
         .preview-row:nth-child(1) { animation: row-enter .5s .55s both; }
         .preview-row:nth-child(2) { animation: row-enter .5s .68s both; }
         .preview-row:nth-child(3) { animation: row-enter .5s .81s both; }
@@ -273,9 +277,10 @@
             box-shadow: 0 16px 42px rgba(0,0,0,.4);
             color: #d7eee2;
             font-size: .78rem;
+            transform: translateZ(64px);
             animation: badge-enter .65s .85s both, badge-float 4s 1.5s ease-in-out infinite;
         }
-        .preview-badge span { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; background: rgba(103,199,147,.14); color: #83d6a5; font-weight: 800; }
+        .preview-badge > span:first-child { display: grid; width: 25px; height: 25px; flex: 0 0 25px; place-items: center; border-radius: 50%; background: rgba(103,199,147,.14); color: #83d6a5; font-weight: 800; }
         section.info { padding: 88px 0 90px; border-top-color: rgba(165,190,224,.09); }
         .section-heading { max-width: 690px; margin-bottom: 34px; }
         .section-heading .label { letter-spacing: .1em; }
@@ -316,12 +321,12 @@
         @keyframes glow-breathe { from { opacity: .65; scale: .94; } to { opacity: 1; scale: 1.06; } }
         @keyframes progress-glide { from { width: 0; } to { width: 68%; } }
         @keyframes row-enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
-        @keyframes badge-enter { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes badge-enter { from { opacity: 0; transform: translateZ(64px) translateY(10px) scale(.96); } to { opacity: 1; transform: translateZ(64px) translateY(0) scale(1); } }
         @keyframes badge-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
         @media (max-width: 900px) {
             .hero { min-height: 600px; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 0 18px; }
             .hero h1 { font-size: clamp(2.8rem, 6vw, 4rem); }
-            .preview { --preview-rotate-y: -3deg; }
+            .preview { --preview-rotate-y: 0deg; }
             @keyframes preview-enter { from { opacity: 0; translate: 18px 14px; scale: .97; } to { opacity: 1; translate: 0 0; scale: 1; } }
         }
         @media (max-width: 700px) {
@@ -331,9 +336,9 @@
             .hero h1 { max-width: 600px; margin: 20px 0 16px; font-size: clamp(2.75rem, 10.5vw, 4.5rem); }
             .hero-copy { max-width: 570px; }
             .hero-actions { justify-content: center; margin-top: 25px; }
-            .preview { grid-column: 1; grid-row: auto; justify-self: center; width: min(100%, 560px); margin-top: 48px; transform: none; animation: rise-in .85s .35s both, preview-float 7s 1.2s ease-in-out infinite; }
-            .preview { --preview-rotate-x: 0deg; --preview-rotate-y: 0deg; }
-            .preview:hover, .preview.is-tilting { transform: translateY(-4px); }
+            .preview-stage { grid-column: 1; grid-row: auto; justify-self: center; width: min(100%, 560px); margin-top: 48px; }
+            .preview { --preview-rotate-x: 0deg; --preview-rotate-y: 0deg; animation: rise-in .85s .35s both; }
+            .preview.is-tilting { translate: 0 -4px; }
             .preview-badge { right: 14px; bottom: 14px; }
             @keyframes preview-enter { from { opacity: 0; translate: 0 18px; scale: .97; } to { opacity: 1; translate: 0 0; scale: 1; } }
             section.info { padding: 66px 0; }
@@ -353,7 +358,7 @@
             .preview-list { padding: 0; }
             .preview-row { min-height: 40px; font-size: .72rem; }
             .preview-badge { right: 14px; bottom: 14px; padding: 9px 11px; font-size: .7rem; }
-            .preview-badge span { width: 22px; height: 22px; }
+            .preview-badge > span:first-child { width: 22px; height: 22px; flex-basis: 22px; }
             .section-heading { margin-bottom: 25px; }
             .feature { padding: 21px; }
         }
@@ -386,22 +391,24 @@
                 <a class="button button-secondary" href="#fitur">Jelajahi fitur</a>
             </div>
             <p class="download-note">Installer Windows 64-bit · Unduhan langsung</p>
-            <div class="preview" aria-label="Pratinjau antrean unduhan 3Zane">
-                <div class="preview-bar"><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-label">3Zane · Antrean unduhan</span></div>
-                <div class="preview-content">
-                    <div class="preview-card">
-                        <div class="preview-kicker">Progres unduhan</div>
-                        <div class="preview-number">68 <span>/ 100 assets</span></div>
-                        <div class="preview-sub">Sedang mengunduh · 2 perlu ditinjau</div>
-                        <div class="preview-progress" aria-hidden="true"><span></span></div>
+            <div class="preview-stage" aria-label="Pratinjau animasi simulasi antrean unduhan 3Zane">
+                <div class="preview">
+                    <div class="preview-bar"><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-label">3Zane · Antrean unduhan</span></div>
+                    <div class="preview-content">
+                        <div class="preview-card">
+                            <div class="preview-kicker">Progres unduhan</div>
+                            <div class="preview-number"><span id="preview-completed">68</span> <span>/ 100 assets</span></div>
+                            <div class="preview-sub" id="preview-status">Mengunduh file · rbxasset_407251.ogg</div>
+                            <div class="preview-progress" role="progressbar" aria-label="Progres unduhan simulasi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="68"><span></span></div>
+                        </div>
+                        <div class="preview-list" aria-hidden="true">
+                            <div class="preview-row"><span class="row-name">rbxasset_407251.ogg</span><span class="row-status">Mengunduh</span></div>
+                            <div class="preview-row"><span class="row-name">rbxasset_293810.ogg</span><span class="row-status">Dalam antrean</span></div>
+                            <div class="preview-row"><span class="row-name">rbxasset_184092.ogg</span><span class="row-status">Tersimpan</span></div>
+                        </div>
                     </div>
-                    <div class="preview-list" aria-hidden="true">
-                        <div class="preview-row"><span class="row-name">rbxasset_184092.ogg</span><span class="row-status">Tersimpan</span></div>
-                        <div class="preview-row"><span class="row-name">rbxasset_293810.ogg</span><span class="row-status">Tersimpan</span></div>
-                        <div class="preview-row"><span class="row-name">rbxasset_407251.ogg</span><span class="row-status">Mengunduh</span></div>
-                    </div>
+                    <div class="preview-badge"><span aria-hidden="true">✓</span> <span id="preview-badge-text">Antrean berjalan</span></div>
                 </div>
-                <div class="preview-badge"><span aria-hidden="true">✓</span> Siap dipublikasikan</div>
             </div>
         </section>
         <section id="fitur" class="info">
