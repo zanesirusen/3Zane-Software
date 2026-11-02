@@ -6,7 +6,7 @@ See [Update Notes](./UPDATE-NOTES.md) for the latest release summary.
 
 ## Website and desktop app
 
-The public website at `/` is a product landing page with an overview and a link to the latest Windows release. The downloader dashboard is served separately at `/app.html`; the desktop app loads this page directly. The dashboard still requires a valid access session.
+The public website at `/` explains Roblox asset downloading and desktop auto-publishing with a Roblox Open Cloud API key. Its download buttons link directly to the latest Windows installer file; the dashboard is served separately at `/app.html` and is loaded by the desktop app. The dashboard still requires a valid access session.
 
 ## Deploy to Vercel
 

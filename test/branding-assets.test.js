@@ -22,8 +22,17 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     assert.ok(fs.existsSync(profilePath), 'sidebar profile image must exist');
     assert.deepEqual(webLogoSources, Array(9).fill('3Zane.png'));
     assert.match(landingHtml, /3Zane Asset Downloader/);
-    assert.match(landingHtml, /Download untuk Windows/);
-    assert.match(landingHtml, /https:\/\/github\.com\/zanesirusen\/3Zane-Asset-Downloader-Release\/releases\/latest/);
+    assert.match(landingHtml, /Download Asset Roblox<br><em>&amp; Langsung Publish<\/em>/);
+    assert.equal(
+        [...landingHtml.matchAll(/href="([^"]+)" download/g)].filter(([, href]) =>
+            href === 'https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/latest/download/3Zane-Asset-Downloader-Setup.exe',
+        ).length,
+        3,
+    );
+    assert.match(landingHtml, /Open Cloud API key/);
+    assert.match(landingHtml, /cookie Roblox/);
+    assert.match(landingHtml, /tidak dikirim ke server 3Zane/);
+    assert.doesNotMatch(landingHtml, /href="https:\/\/github\.com\/zanesirusen\/3Zane-Asset-Downloader-Release\/releases\/latest"/);
     assert.doesNotMatch(landingHtml, /id="access-key"|id="asset-ids"|<script\b/);
     assert.equal(path.resolve(root, 'public', webLogoSources[0]), logoPath);
     assert.equal(path.resolve(root, 'electron', startupLogoSource), logoPath);
