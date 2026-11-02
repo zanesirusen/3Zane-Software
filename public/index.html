@@ -218,15 +218,17 @@
             justify-self: end;
             margin: 0;
             padding: 13px;
-            transform: perspective(1200px) rotateY(-5deg) rotateX(1deg);
+            --preview-rotate-x: 1deg;
+            --preview-rotate-y: -5deg;
+            transform: perspective(1200px) rotateY(var(--preview-rotate-y)) rotateX(var(--preview-rotate-x));
             border-color: rgba(145, 190, 239, .22);
             border-radius: 20px;
             background: linear-gradient(145deg, rgba(19, 34, 52, .96), rgba(7, 13, 22, .98));
             box-shadow: 0 38px 110px rgba(0,0,0,.5), 0 0 80px rgba(33, 113, 191, .12), inset 0 1px rgba(255,255,255,.045);
             animation: preview-enter .95s .25s cubic-bezier(.2,.7,.2,1) both, preview-float 7s 1.3s ease-in-out infinite;
-            transition: transform .35s ease, box-shadow .35s ease;
+            transition: transform .25s ease, box-shadow .35s ease;
         }
-        .preview:hover { transform: perspective(1200px) rotateY(0) rotateX(0) translateY(-5px); box-shadow: 0 44px 120px rgba(0,0,0,.52), 0 0 95px rgba(33,113,191,.19), inset 0 1px rgba(255,255,255,.06); }
+        .preview:hover, .preview.is-tilting { transform: perspective(1200px) rotateY(var(--preview-rotate-y)) rotateX(var(--preview-rotate-x)) translateY(-5px) scale(1.01); box-shadow: 0 44px 120px rgba(0,0,0,.52), 0 0 95px rgba(33,113,191,.19), inset 0 1px rgba(255,255,255,.06); }
         .preview-bar { height: 37px; align-items: center; padding-bottom: 10px; }
         .preview-dot:first-child { background: #fa737b; }
         .preview-dot:nth-child(2) { background: #f4c46c; }
@@ -258,8 +260,9 @@
         .row-status { white-space: nowrap; }
         .preview-badge {
             position: absolute;
-            right: -16px;
-            bottom: 28px;
+            right: 12px;
+            bottom: 12px;
+            z-index: 2;
             display: flex;
             align-items: center;
             gap: 10px;
@@ -318,7 +321,7 @@
         @media (max-width: 900px) {
             .hero { min-height: 600px; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 0 18px; }
             .hero h1 { font-size: clamp(2.8rem, 6vw, 4rem); }
-            .preview { transform: perspective(1200px) rotateY(-3deg) rotateX(1deg); }
+            .preview { --preview-rotate-y: -3deg; }
             @keyframes preview-enter { from { opacity: 0; transform: perspective(1200px) translate(18px, 14px) rotateY(-7deg) scale(.97); } to { opacity: 1; transform: perspective(1200px) rotateY(-3deg) rotateX(1deg) scale(1); } }
         }
         @media (max-width: 700px) {
@@ -329,8 +332,9 @@
             .hero-copy { max-width: 570px; }
             .hero-actions { justify-content: center; margin-top: 25px; }
             .preview { grid-column: 1; grid-row: auto; justify-self: center; width: min(100%, 560px); margin-top: 48px; transform: none; animation: rise-in .85s .35s both, preview-float 7s 1.2s ease-in-out infinite; }
-            .preview:hover { transform: translateY(-4px); }
-            .preview-badge { right: -7px; bottom: 17px; }
+            .preview { --preview-rotate-x: 0deg; --preview-rotate-y: 0deg; }
+            .preview:hover, .preview.is-tilting { transform: translateY(-4px); }
+            .preview-badge { right: 14px; bottom: 14px; }
             @keyframes preview-enter { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
             section.info { padding: 66px 0; }
         }
@@ -348,7 +352,7 @@
             .preview-progress { margin-top: 18px; }
             .preview-list { padding: 0; }
             .preview-row { min-height: 40px; font-size: .72rem; }
-            .preview-badge { right: -2px; bottom: 10px; padding: 9px 11px; font-size: .7rem; }
+            .preview-badge { right: 14px; bottom: 14px; padding: 9px 11px; font-size: .7rem; }
             .preview-badge span { width: 22px; height: 22px; }
             .section-heading { margin-bottom: 25px; }
             .feature { padding: 21px; }
@@ -456,5 +460,6 @@
         <span>© 3Zane Asset Downloader</span>
         <span>Unduh dan publikasikan hanya assets yang Anda miliki atau berhak gunakan.</span>
     </footer>
+    <script src="landing.js" defer></script>
 </body>
 </html>

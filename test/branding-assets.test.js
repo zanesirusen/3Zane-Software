@@ -12,6 +12,7 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     const profilePath = path.join(root, 'public', 'Profile.png');
     const webHtml = fs.readFileSync(path.join(root, 'public', 'app.html'), 'utf8');
     const landingHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const landingScript = fs.readFileSync(path.join(root, 'public', 'landing.js'), 'utf8');
     const startupHtml = fs.readFileSync(path.join(root, 'electron', 'startup.html'), 'utf8');
     const webLogoSources = [...webHtml.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)]
         .map(([, src]) => src)
@@ -34,8 +35,13 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     assert.match(landingHtml, /tidak dikirim ke server 3Zane/);
     assert.match(landingHtml, /prefers-reduced-motion: reduce/);
     assert.match(landingHtml, /@keyframes preview-enter/);
+    assert.deepEqual([...landingHtml.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag), ['<script src="landing.js" defer>']);
+    assert.match(landingScript, /pointermove/);
+    assert.match(landingScript, /pointerleave/);
+    assert.match(landingScript, /prefers-reduced-motion/);
+    assert.match(landingHtml, /\.preview-badge\s*\{[^}]*right: 12px;[^}]*bottom: 12px;[^}]*z-index: 2;/);
     assert.doesNotMatch(landingHtml, /href="https:\/\/github\.com\/zanesirusen\/3Zane-Asset-Downloader-Release\/releases\/latest"/);
-    assert.doesNotMatch(landingHtml, /id="access-key"|id="asset-ids"|<script\b/);
+    assert.doesNotMatch(landingHtml, /id="access-key"|id="asset-ids"/);
     assert.equal(path.resolve(root, 'public', webLogoSources[0]), logoPath);
     assert.equal(path.resolve(root, 'electron', startupLogoSource), logoPath);
 });
