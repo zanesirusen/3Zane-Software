@@ -7,61 +7,111 @@ const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)
 
 if (preview) {
     const completedCount = preview.querySelector('#preview-completed');
+    const totalCount = preview.querySelector('#preview-total');
+    const kindLabel = preview.querySelector('#preview-kind');
     const statusLine = preview.querySelector('#preview-status');
+    const speedLabel = preview.querySelector('#preview-speed');
+    const elapsedLabel = preview.querySelector('#preview-elapsed');
     const progressBar = preview.querySelector('.preview-progress');
     const progressFill = progressBar.querySelector('span');
     const badgeText = preview.querySelector('#preview-badge-text');
     const rows = [...preview.querySelectorAll('.preview-row')];
     const phases = [
-        { label: 'Memeriksa metadata', row: 'Memeriksa' },
-        { label: 'Mengunduh file', row: 'Mengunduh' },
-        { label: 'Menyimpan file', row: 'Menyimpan' },
-        { label: 'Unduhan selesai', row: 'Tersimpan' },
+        { label: 'Memeriksa metadata', row: 'Diperiksa', badge: 'Memeriksa antrean' },
+        { label: 'Mengunduh file', row: 'Mengunduh', badge: 'Antrean berjalan' },
+        { label: 'Menyimpan ke komputer', row: 'Menyimpan', badge: 'Menyimpan file' },
+        { label: 'Unduhan selesai', row: 'Tersimpan', badge: 'Asset tersimpan' },
     ];
-    let completed = 68;
+    const jobs = [
+        {
+            kind: 'AUDIO ASSETS',
+            total: 100,
+            completed: 68,
+            speed: '2,4 MB/s',
+            files: ['rbxasset_407251.ogg', 'rbxasset_293810.ogg', 'rbxasset_184092.ogg', 'rbxasset_310842.ogg', 'rbxasset_512903.ogg'],
+        },
+        {
+            kind: 'IMAGE ASSETS',
+            total: 48,
+            completed: 31,
+            speed: '1,8 MB/s',
+            files: ['rbximage_720184.png', 'rbximage_820631.png', 'rbximage_419205.png', 'rbximage_301772.png', 'rbximage_994180.png'],
+        },
+        {
+            kind: '3D MODEL ASSETS',
+            total: 32,
+            completed: 14,
+            speed: '3,1 MB/s',
+            files: ['rbxmodel_584210.mesh', 'rbxmodel_190472.mesh', 'rbxmodel_712548.mesh', 'rbxmodel_385099.mesh', 'rbxmodel_860231.mesh'],
+        },
+    ];
+    let activeJob = 0;
     let phaseIndex = 1;
-    let nextAssetId = 407252;
-    let assetIds = ['rbxasset_407251.ogg', 'rbxasset_293810.ogg', 'rbxasset_184092.ogg'];
-    let progressTimer;
+    let filesCompleted = 0;
+    let elapsedSeconds = 18;
+    let queueTimer;
+
+    const refreshRow = (row, name, status) => {
+        row.classList.remove('is-changing');
+        row.querySelector('.row-name').textContent = name;
+        row.querySelector('.row-status').textContent = status;
+        void row.offsetWidth;
+        row.classList.add('is-changing');
+    };
 
     const renderQueue = () => {
+        const job = jobs[activeJob];
         const phase = phases[phaseIndex];
-        const progress = Math.min(100, completed + phaseIndex * 0.2);
+        const percent = Math.min(100, ((job.completed + phaseIndex / phases.length) / job.total) * 100);
 
-        completedCount.textContent = String(completed);
-        statusLine.textContent = `${phase.label} · ${assetIds[0]}`;
-        progressBar.setAttribute('aria-valuenow', String(completed));
-        progressFill.style.width = `${progress}%`;
-        badgeText.textContent = phaseIndex === phases.length - 1 ? 'Asset tersimpan' : 'Antrean berjalan';
+        kindLabel.textContent = job.kind;
+        completedCount.textContent = String(job.completed);
+        totalCount.textContent = String(job.total);
+        statusLine.textContent = `${phase.label} · ${job.files[0]}`;
+        speedLabel.textContent = phaseIndex === 1 ? job.speed : phaseIndex === 0 ? 'Menyiapkan…' : 'Memproses';
+        elapsedLabel.textContent = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+        progressBar.setAttribute('aria-valuenow', String(Math.round(percent)));
+        progressFill.style.width = `${percent}%`;
+        badgeText.textContent = phase.badge;
 
         rows.forEach((row, index) => {
-            row.querySelector('.row-name').textContent = assetIds[index];
-            row.querySelector('.row-status').textContent = index === 0
+            const status = index === 0
                 ? phase.row
                 : index === 1 ? 'Dalam antrean' : 'Tersimpan';
+            refreshRow(row, job.files[index], status);
         });
     };
 
     const advanceQueue = () => {
         phaseIndex += 1;
+        elapsedSeconds += 2;
+
         if (phaseIndex === phases.length) {
             phaseIndex = 0;
-            completed = completed === 100 ? 68 : completed + 1;
-            assetIds = [assetIds[1], assetIds[2], `rbxasset_${nextAssetId}.ogg`];
-            nextAssetId += 1;
+            filesCompleted += 1;
+            const job = jobs[activeJob];
+            job.completed = job.completed >= job.total ? 8 : job.completed + 1;
+
+            if (filesCompleted === 2) {
+                filesCompleted = 0;
+                activeJob = (activeJob + 1) % jobs.length;
+            } else {
+                job.files.unshift(job.files.pop());
+            }
         }
+
         renderQueue();
     };
 
     const stopQueue = () => {
-        window.clearInterval(progressTimer);
-        progressTimer = undefined;
+        window.clearInterval(queueTimer);
+        queueTimer = undefined;
     };
 
     const syncQueue = () => {
         stopQueue();
         if (!prefersReducedMotion.matches && !document.hidden) {
-            progressTimer = window.setInterval(advanceQueue, 1400);
+            queueTimer = window.setInterval(advanceQueue, 1400);
         }
     };
 
@@ -72,8 +122,8 @@ if (preview) {
 }
 
 if (preview && !prefersReducedMotion.matches) {
-    const maxRotateX = 22;
-    const maxRotateY = 30;
+    const maxRotateX = supportsHover.matches ? 32 : 14;
+    const maxRotateY = supportsHover.matches ? 44 : 16;
     let targetX = 0;
     let targetY = 0;
     let currentX = 0;
@@ -82,8 +132,8 @@ if (preview && !prefersReducedMotion.matches) {
     let touchResetTimer;
 
     const animateTilt = () => {
-        currentX += (targetX - currentX) * 0.16;
-        currentY += (targetY - currentY) * 0.16;
+        currentX += (targetX - currentX) * 0.17;
+        currentY += (targetY - currentY) * 0.17;
         preview.style.setProperty('--preview-rotate-x', `${currentX.toFixed(2)}deg`);
         preview.style.setProperty('--preview-rotate-y', `${currentY.toFixed(2)}deg`);
 
@@ -132,17 +182,50 @@ if (preview && !prefersReducedMotion.matches) {
         }
     };
 
-    if (supportsHover.matches && previewStage) {
-        previewStage.addEventListener('pointerenter', () => preview.classList.add('is-tilting'));
-        previewStage.addEventListener('pointermove', tiltToPointer);
-        previewStage.addEventListener('pointerleave', resetTilt);
+    const hoverRegion = preview.closest('.hero') ?? previewStage ?? preview;
+
+    if (previewStage) {
+        hoverRegion.addEventListener('pointermove', (event) => {
+            if (event.pointerType !== 'mouse') return;
+
+            const bounds = previewStage.getBoundingClientRect();
+            const margin = 90;
+            const isNearPreview = event.clientX >= bounds.left - margin
+                && event.clientX <= bounds.right + margin
+                && event.clientY >= bounds.top - margin
+                && event.clientY <= bounds.bottom + margin;
+
+            if (isNearPreview) {
+                tiltToPointer(event);
+            } else if (preview.classList.contains('is-tilting')) {
+                resetTilt();
+            }
+        });
+        hoverRegion.addEventListener('pointerleave', resetTilt);
     }
 
-    (previewStage ?? preview).addEventListener('pointerdown', (event) => {
+    hoverRegion.addEventListener('pointerdown', (event) => {
         if (event.pointerType !== 'touch') return;
 
         window.clearTimeout(touchResetTimer);
         tiltToPointer(event);
         touchResetTimer = window.setTimeout(resetTilt, 900);
+    });
+}
+
+if (!prefersReducedMotion.matches && 'IntersectionObserver' in window) {
+    const revealTargets = document.querySelectorAll('.section-heading, .feature, .step, .download-panel');
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            entry.target.dataset.reveal = 'visible';
+            observer.unobserve(entry.target);
+        });
+    }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
+
+    revealTargets.forEach((target, index) => {
+        target.dataset.reveal = 'pending';
+        target.style.setProperty('--reveal-delay', `${(index % 3) * 90}ms`);
+        revealObserver.observe(target);
     });
 }
