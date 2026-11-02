@@ -1,57 +1,38 @@
 # Update Notes
 
-## Rangkuman Update — 3 November 2026
-
-Catatan ini merangkum perubahan dari evaluasi awal project hingga update terbaru.
+## Yang baru di 3Zane — 3 November 2026
 
 ### Download aset
 
-- Bisa memasukkan hingga **1.000 ID aset unik** dalam satu pekerjaan. Aplikasi memeriksa metadata dan mengunduh aset lewat beberapa request internal secara otomatis; pengguna cukup memulai pekerjaan sekali.
-- Pemeriksaan metadata menggunakan request internal hingga 25 ID. Download menggunakan request internal hingga 50 ID.
-- Setiap request download dibatasi hingga **128 MiB** data gabungan dan setiap aset dibatasi hingga **64 MiB**. Aset yang tertunda karena batas gabungan request otomatis dilanjutkan lewat request berikutnya. Batas per aset tetap berlaku.
-- Proses download menggunakan streaming file individual, bukan ZIP. File yang selesai dapat disimpan tanpa menunggu aset lain dalam request yang sama.
-- Kegagalan batas ukuran tidak diulang tanpa guna. Aset yang gagal, terhenti, atau belum selesai dapat ditinjau dari riwayat antrean dan dimuat kembali untuk dicoba.
-- Pemrosesan dan stream dapat dibatalkan; hasil yang sudah tersimpan tetap ada.
+Sekarang kamu bisa memasukkan sampai **1.000 ID sekaligus**. Tinggal mulai satu kali; aplikasi akan mengurus request kecil di belakang layar dan lanjut otomatis sampai antrean selesai.
 
-### Pratinjau dan pengelolaan antrean
+- Sebelum download, kamu bisa cek metadata, jumlah ID duplikat, lalu pilih aset yang mau diproses.
+- Proses download dibagi ke request maksimal 50 ID. Kalau satu request mencapai batas data 128 MiB, aset sisanya dilanjutkan otomatis di request berikutnya.
+- Setiap file dibatasi maksimal 64 MiB. Ukuran file baru diketahui saat proses download berjalan.
+- File disimpan satu per satu, jadi nggak perlu menunggu semua aset selesai dulu.
+- Kalau ada aset gagal atau proses terputus, ID-nya bisa dimuat lagi dari Log History untuk dicoba ulang. File yang sudah tersimpan tetap aman.
 
-- Sebelum download, pratinjau menunjukkan jumlah ID unik, duplikat, status metadata, dan memungkinkan pengguna memfilter serta memilih aset.
-- Ukuran file tidak tersedia dari metadata Roblox, sehingga diperiksa saat data sedang diunduh.
-- Riwayat antrean menyimpan status non-rahasia secara lokal, menyediakan pencarian, filter status, pagination, dan pemulihan ID gagal atau terhenti.
-- Daftar aset dan riwayat menggunakan pagination agar tetap ringan untuk pekerjaan besar.
-- Progres dan log menampilkan status aset serta informasi kegagalan dengan lebih jelas.
+### Download lalu publish
 
-### Publish melalui Roblox Open Cloud
+Di aplikasi desktop, aset yang selesai diunduh bisa langsung dipublikasikan sebagai **aset baru** lewat Roblox Open Cloud.
 
-- Aplikasi desktop dapat memublikasikan hasil download sebagai aset Roblox baru menggunakan Open Cloud API key yang disimpan di Accounts.
-- Pengguna dapat memilih tujuan user atau group. Hasil publish, ID asal/hasil, status pemrosesan, dan kegagalan dilaporkan di antrean.
-- File yang tidak didukung, tidak memiliki metadata, atau melebihi batas publish Roblox dilewati dengan keterangan; file download tetap tersimpan.
-- Aset yang berhasil dipublikasikan dapat dikelola di Published Assets dan diekspor ke format yang tersedia.
-- Cookie Roblox dan Open Cloud API key disimpan terenkripsi di perangkat desktop. API key tidak dikirim ke server 3Zane. Publish tidak mentransfer kepemilikan atau mengubah aset Roblox yang sudah ada.
+- Simpan Open Cloud API key di Accounts, lalu pilih akun user atau group tujuan.
+- Kalau Roblox menolak file atau formatnya belum didukung, aplikasi akan memberi tahu. File hasil download tetap tersimpan.
+- Aset yang berhasil dipublikasikan muncul di Published Assets dan bisa dicari, diatur, atau diekspor.
+- Cookie Roblox dan Open Cloud API key disimpan terenkripsi di komputer. API key tidak dikirim ke server 3Zane.
 
-### Website dan aplikasi desktop
+### Website dan desktop
 
-- Website root (`/`) kini menjadi landing page produk berisi fitur, penjelasan alur download/publish, dan tombol download installer Windows langsung.
-- Dashboard downloader dipisahkan ke `/app.html`; aplikasi desktop membuka dashboard tersebut.
-- Landing page menjelaskan penggunaan cookie Roblox untuk download dan Open Cloud API key untuk publish, termasuk bahwa key disimpan di perangkat desktop.
-- Tombol download mengarah langsung ke installer Windows terbaru, bukan halaman daftar rilis.
-- Dokumentasi updater desktop diperbarui: pemeriksaan saat aplikasi dibuka, saat window aktif kembali, dan setiap dua menit. Auto-update tersedia untuk installer NSIS; build portable perlu diperbarui manual.
+Halaman utama website sekarang berisi penjelasan fitur dan tombol untuk langsung mengunduh installer Windows. Dashboard downloader tetap tersedia terpisah di `/app.html`, dan aplikasi desktop langsung membukanya.
 
-### Keamanan dan sesi
+### Keamanan dan update aplikasi
 
-- Halaman Electron dibatasi ke dashboard tepercaya. Hak akses preload/kredensial dipersempit; cookie download hanya dapat diambil setelah submit form tepercaya dengan otorisasi sekali pakai yang singkat.
-- Permission Electron dibatasi; hanya sanitized clipboard write yang diizinkan untuk tombol salin.
-- Kebijakan Content Security Policy dan browser permissions diperketat.
-- Sesi dashboard berlaku **30 hari**. Setelah kedaluwarsa, masukkan kembali Dashboard Access Key untuk membuka sesi baru.
-- `SPOOFER_API_KEY` tetap dipertahankan sebagai pemeriksaan konfigurasi deployment sesuai keputusan pengguna.
+- Sesi dashboard berlaku **30 hari**. Kalau habis, masukkan lagi Dashboard Access Key untuk lanjut.
+- Akses Electron ke kredensial dibatasi. Cookie download hanya bisa diambil setelah form download dikirim, dengan izin sekali pakai yang cepat kedaluwarsa.
+- Rilis desktop sekarang menjalankan test lebih dulu. Kalau test gagal, proses rilis berhenti.
+- Aplikasi installer mengecek update saat dibuka, saat kembali aktif, dan setiap dua menit. Versi portable perlu diperbarui manual.
+- Download multi-aset sekarang memakai stream file individual; dukungan ZIP lama dan dependency `archiver` sudah dihapus.
 
-### Rilis, dokumentasi, dan pembersihan
+### Pengecekan
 
-- Workflow rilis desktop menjalankan seluruh test sebelum packaging dan publish. Jika test gagal, rilis dihentikan.
-- Dukungan respons ZIP lama dan dependency `archiver` dihapus; klien multi-aset menggunakan stream file individual.
-- README diperbarui untuk mencerminkan batas request, proses resume, sesi 30 hari, landing page, publish, dan interval updater.
-
-### Verifikasi
-
-- Test suite terakhir: **126 lulus, 0 gagal**.
-- Pemeriksaan sintaks JavaScript, file JSON, dan `git diff --check` juga lulus pada validasi terakhir.
+Pada pengecekan kode terakhir, **126 test lulus**.
