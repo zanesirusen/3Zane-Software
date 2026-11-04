@@ -24,8 +24,9 @@
         .creator-account-summary { min-height: 44px; padding: 11px 12px; overflow: hidden; border: 1px solid rgba(129,157,194,.16); border-radius: 10px; background: linear-gradient(145deg, rgba(5,9,16,.94), rgba(8,15,25,.9)); color: #cbd8e8; text-overflow: ellipsis; white-space: nowrap; }
         * { box-sizing: border-box; }
         html { min-height: 100%; background: #050910; }
+        html:has(body.desktop-app) { height: 100%; min-height: 0; overflow: hidden; border-radius: 20px; background: transparent; }
         body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: transparent; }
-        body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; background: #070b12; }
+        body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; border: 1px solid rgba(133,160,197,.16); border-radius: 20px; isolation: isolate; background: transparent; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
         .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 42px; padding: 0 14px; border-bottom: 1px solid rgba(128,157,196,.12); background: linear-gradient(100deg, rgba(14,22,34,.98), rgba(8,14,23,.98)); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
@@ -33,13 +34,15 @@
         .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; pointer-events: auto; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
         .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .desktop-window-controls { display: flex; height: 100%; align-items: center; gap: 8px; margin-right: 14px; -webkit-app-region: no-drag; }
-        .desktop-window-control { position: relative; display: grid; width: 13px; min-height: 13px; height: 13px; place-items: center; padding: 0; border: 1px solid rgba(0,0,0,.2); border-radius: 50%; background: #8793a4; color: transparent; font-size: 0; cursor: default; -webkit-app-region: no-drag; transition: filter .16s, transform .16s, box-shadow .16s; }
-        .desktop-window-control:hover { transform: scale(1.12); border-color: rgba(0,0,0,.24); box-shadow: none; filter: brightness(1.08); }
-        .desktop-window-control:active { transform: scale(.94); filter: brightness(.9); }
-        .desktop-window-control[data-window-control="close"] { order: 0; background: #ff625a; box-shadow: 0 0 10px rgba(255,98,90,.18); }
-        .desktop-window-control[data-window-control="minimize"] { order: 1; background: #ffc04d; box-shadow: 0 0 10px rgba(255,192,77,.14); }
-        .desktop-window-control[data-window-control="toggle-maximize"] { order: 2; background: #36c978; box-shadow: 0 0 10px rgba(54,201,120,.14); }
+        .desktop-window-controls { display: flex; height: 100%; align-items: center; gap: 2px; margin-right: 8px; -webkit-app-region: no-drag; }
+        .desktop-window-control { position: relative; display: grid; width: 28px; min-height: 28px; height: 28px; flex: 0 0 28px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: transparent; font-size: 0; cursor: default; -webkit-app-region: no-drag; transition: background .16s; }
+        .desktop-window-control::before { width: 8px; height: 8px; border-radius: 50%; background: #8793a4; content: ""; transition: transform .16s, opacity .16s; }
+        .desktop-window-control:hover { transform: none; border-color: transparent; background: rgba(255,255,255,.07); box-shadow: none; filter: none; }
+        .desktop-window-control:active { transform: none; filter: brightness(.9); }
+        .desktop-window-control[data-window-control="close"]::before { background: #d66f6a; }
+        .desktop-window-control[data-window-control="minimize"]::before { background: #d4ae63; }
+        .desktop-window-control[data-window-control="toggle-maximize"]::before { background: #68b58b; }
+        .desktop-window-control:hover::before { transform: scale(1.12); opacity: .8; }
         .desktop-window-control:hover::after { color: rgba(22,28,37,.8); font: 700 9px/1 "Segoe UI", sans-serif; }
         .desktop-window-control[data-window-control="close"]:hover::after { content: "×"; }
         .desktop-window-control[data-window-control="minimize"]:hover::after { content: "−"; }
@@ -82,11 +85,12 @@
         .desktop-app .app-sidebar { border-color: rgba(125,155,194,.17); border-radius: 18px; background: linear-gradient(155deg, rgba(15,25,39,.98), rgba(8,14,23,.98)); box-shadow: 0 18px 44px rgba(0,0,0,.3), inset 0 1px rgba(225,238,255,.04); }
         .desktop-app .sidebar-nav button { min-height: 42px; border-radius: 11px; }
         .desktop-app .sidebar-nav button[aria-current="page"] { border-color: rgba(117,180,255,.24); border-radius: 11px; background: linear-gradient(105deg, rgba(44,118,197,.25), rgba(57,112,175,.08)); box-shadow: inset 3px 0 #72b5ff; }
-        .desktop-app .panel, .desktop-app .dashboard-card, .desktop-app .account-card, .desktop-app .live-card, .desktop-app .active-account-card, .desktop-app .roblox-profile-card { border-color: rgba(133,160,197,.16); border-radius: 18px; background: linear-gradient(145deg, rgba(17,29,45,.96), rgba(9,16,27,.98)); box-shadow: 0 12px 30px rgba(0,0,0,.16), inset 0 1px rgba(229,240,255,.035); }
-        .desktop-app .panel-inner { border-radius: 17px; background: linear-gradient(145deg, rgba(13,23,37,.98), rgba(8,15,25,.98)); }
+        .desktop-app .panel, .desktop-app .dashboard-card, .desktop-app .account-card, .desktop-app .live-card, .desktop-app .active-account-card, .desktop-app .roblox-profile-card { border-color: rgba(133,160,197,.16); border-radius: 20px; background: linear-gradient(145deg, rgba(17,29,45,.96), rgba(9,16,27,.98)); box-shadow: 0 12px 30px rgba(0,0,0,.16), inset 0 1px rgba(229,240,255,.035); }
+        .desktop-app .panel-inner { border-radius: 18px; background: linear-gradient(145deg, rgba(13,23,37,.98), rgba(8,15,25,.98)); }
         .desktop-app .section-heading h2, .desktop-app .dashboard-card h2, .desktop-app .account-card h2 { letter-spacing: -.025em; }
         .desktop-app button, .desktop-app input, .desktop-app select, .desktop-app textarea { border-radius: 11px; }
         .desktop-app button { min-height: 40px; }
+        .desktop-app .desktop-window-control { min-height: 28px; }
         .desktop-app .button-secondary { border-color: rgba(133,170,215,.22); background: linear-gradient(135deg, rgba(29,53,80,.92), rgba(13,27,43,.98)); }
         .desktop-app .button-secondary:hover { border-color: rgba(131,187,250,.43); background: linear-gradient(135deg, rgba(37,71,107,.96), rgba(16,35,55,.98)); }
         .desktop-app .sidebar-status { margin-top: 12px; padding: 11px 8px; border: 1px solid rgba(138,162,194,.12); border-radius: 11px; background: rgba(255,255,255,.025); }
@@ -105,6 +109,8 @@
                 linear-gradient(145deg, #04070d, #080e18 55%, #05080e);
         }
         body::after { position: fixed; inset: -25%; z-index: -1; pointer-events: none; content: ""; opacity: .2; background: radial-gradient(ellipse at 28% 42%, rgba(30,91,168,.1), transparent 36%), radial-gradient(ellipse at 76% 63%, rgba(55,125,177,.055), transparent 34%); filter: blur(54px); animation: ambient-drift 22s ease-in-out infinite alternate; }
+        body.desktop-app::before { border-radius: inherit; background: linear-gradient(145deg, #070b12, #080e18 55%, #05080e); }
+        body.desktop-app::after { inset: 0; border-radius: inherit; }
         @keyframes ambient-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 1.5%, 0) scale(1.06); } }
         #particle-field { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; opacity: .6; }
         main { position: relative; z-index: 1; width: min(100% - 32px, 1240px); margin: 0 auto; padding: 34px 0 48px; }

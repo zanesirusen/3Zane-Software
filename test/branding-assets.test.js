@@ -76,6 +76,7 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     const assetExport = fs.readFileSync(path.join(root, 'public', 'asset-export.js'), 'utf8');
     const electronMain = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
     const electronPreload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
+    const startupHtml = fs.readFileSync(path.join(root, 'electron', 'startup.html'), 'utf8');
     const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
     assert.match(appHtml, /0 \/ 1\.000 ID/);
@@ -146,7 +147,10 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /class="desktop-titlebar-drag"[\s\S]*class="desktop-titlebar-name">3Zane Asset Downloader/);
     assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*display: flex; align-items: center;[^}]*-webkit-app-region: drag/);
     assert.match(appHtml, /\.desktop-app \.desktop-titlebar-drag \{[^}]*cursor: move;[^}]*-webkit-app-region: drag/);
-    assert.match(appHtml, /body\.desktop-app \{ height: 100vh; min-height: 0; overflow: hidden; background: #070b12; \}/);
+    assert.match(appHtml, /html:has\(body\.desktop-app\) \{[^}]*border-radius: 20px; background: transparent;/);
+    assert.match(appHtml, /body\.desktop-app \{[^}]*border-radius: 20px;[^}]*background: transparent;/);
+    assert.match(appHtml, /\.desktop-app \.desktop-window-control \{ min-height: 28px; \}/);
+    assert.match(appHtml, /\.desktop-window-control::before \{ width: 8px; height: 8px; border-radius: 50%;/);
     assert.match(appHtml, /\.desktop-app main \{[^}]*inset: 42px 0 0;[^}]*overflow: hidden;/);
     assert.match(appHtml, /\.desktop-app \.app-main \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain/);
     assert.match(appHtml, /\.desktop-app \.app-sidebar \{ position: relative; top: auto; height: calc\(100vh - 68px\); min-height: 0; overflow: hidden;/);
@@ -159,10 +163,10 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appHtml, /data-window-control="minimize"/);
     assert.match(appHtml, /data-window-control="toggle-maximize"/);
     assert.match(appHtml, /data-window-control="close"/);
-    assert.match(appHtml, /background: #ff625a/);
-    assert.match(appHtml, /background: #ffc04d/);
-    assert.match(appHtml, /background: #36c978/);
-    assert.match(appHtml, /\.desktop-app \.panel, \.desktop-app \.dashboard-card[^}]*border-radius: 18px/);
+    assert.match(appHtml, /background: #d66f6a/);
+    assert.match(appHtml, /background: #d4ae63/);
+    assert.match(appHtml, /background: #68b58b/);
+    assert.match(appHtml, /\.desktop-app \.panel, \.desktop-app \.dashboard-card[^}]*border-radius: 20px/);
     assert.match(appScript, /desktopBridge\.windowControl\(action\)/);
     assert.match(electronPreload, /windowControl: \(action\) => ipcRenderer\.invoke\('window-control', action\)/);
     assert.match(appHtml, /href="https:\/\/discord\.gg\/XjnXXj3JDf"[^>]*target="_blank" rel="noopener noreferrer"/);
@@ -291,7 +295,17 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /document\.addEventListener\('visibilitychange'/);
     assert.match(appScript, /classList\.add\('app-ready', 'startup-complete'\)/);
     assert.match(electronMain, /document\.body\.classList\.add\("startup-complete"\)/);
-    assert.match(electronMain, /backgroundColor:\s*'#050910'/);
+    const desktopWindow = electronMain.slice(
+        electronMain.indexOf('function createWindow()'),
+        electronMain.indexOf('async function openDashboard()'),
+    );
+    const splashWindow = electronMain.slice(
+        electronMain.indexOf('async function createSplashWindow()'),
+        electronMain.indexOf("app.whenReady()"),
+    );
+    assert.match(desktopWindow, /transparent:\s*true,[\s\S]*backgroundColor:\s*'#00000000'/);
+    assert.match(splashWindow, /transparent:\s*true,[\s\S]*backgroundColor:\s*'#00000000'/);
+    assert.match(startupHtml, /body\s*\{[^}]*background:\s*transparent;/);
     assert.match(electronMain, /ipcMain\.handle\('window-control'/);
     assert.match(electronMain, /frame:\s*false/);
     assert.match(electronMain, /createUpdateManager/);

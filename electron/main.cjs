@@ -295,7 +295,8 @@ function createWindow() {
         title: '3Zane Asset Downloader',
         icon: path.join(__dirname, '3Zane.ico'),
         frame: false,
-        backgroundColor: '#050910',
+        transparent: true,
+        backgroundColor: '#00000000',
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),
             contextIsolation: true,
@@ -395,7 +396,9 @@ async function createSplashWindow() {
         frame: false,
         center: true,
         skipTaskbar: true,
-        backgroundColor: '#07090e',
+        transparent: true,
+        hasShadow: false,
+        backgroundColor: '#00000000',
         icon: path.join(__dirname, '3Zane.ico'),
         webPreferences: {
             preload: path.join(__dirname, 'startup-preload.cjs'),
