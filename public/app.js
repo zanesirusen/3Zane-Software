@@ -180,6 +180,48 @@ autoPublishCheckbox.addEventListener('change', () => {
 if (typeof desktopBridge?.windowControl === 'function') {
     document.body.classList.add('custom-window-controls-ready');
 }
+const desktopTitlebar = document.querySelector('.desktop-titlebar-drag');
+let windowDragActive = false;
+let windowDragFrame = 0;
+let pendingWindowDragPoint = null;
+if (desktopTitlebar
+    && typeof desktopBridge?.beginWindowDrag === 'function'
+    && typeof desktopBridge?.moveWindowDrag === 'function'
+    && typeof desktopBridge?.endWindowDrag === 'function') {
+    const finishWindowDrag = () => {
+        if (!windowDragActive) return;
+        if (windowDragFrame) cancelAnimationFrame(windowDragFrame);
+        windowDragFrame = 0;
+        if (pendingWindowDragPoint) {
+            desktopBridge.moveWindowDrag(pendingWindowDragPoint.x, pendingWindowDragPoint.y);
+            pendingWindowDragPoint = null;
+        }
+        windowDragActive = false;
+        desktopBridge.endWindowDrag();
+    };
+    desktopTitlebar.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || !event.isPrimary || event.target.closest('button')) return;
+        windowDragActive = true;
+        desktopBridge.beginWindowDrag(event.screenX, event.screenY);
+        desktopTitlebar.setPointerCapture(event.pointerId);
+        event.preventDefault();
+    });
+    desktopTitlebar.addEventListener('pointermove', (event) => {
+        if (!windowDragActive) return;
+        pendingWindowDragPoint = { x: event.screenX, y: event.screenY };
+        if (windowDragFrame) return;
+        windowDragFrame = requestAnimationFrame(() => {
+            windowDragFrame = 0;
+            if (!windowDragActive || !pendingWindowDragPoint) return;
+            desktopBridge.moveWindowDrag(pendingWindowDragPoint.x, pendingWindowDragPoint.y);
+            pendingWindowDragPoint = null;
+        });
+    });
+    desktopTitlebar.addEventListener('pointerup', finishWindowDrag);
+    desktopTitlebar.addEventListener('pointercancel', finishWindowDrag);
+    desktopTitlebar.addEventListener('lostpointercapture', finishWindowDrag);
+    window.addEventListener('blur', finishWindowDrag);
+}
 if (accessToken) document.body.classList.add('access-granted');
 for (const control of windowControlButtons) {
     control.addEventListener('click', async () => {

@@ -29,7 +29,7 @@
         body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; border: 1px solid rgba(133,160,197,.16); border-radius: 20px; isolation: isolate; background: transparent; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
-        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 42px; padding: 0 14px; border-bottom: 1px solid rgba(128,157,196,.12); background: linear-gradient(100deg, rgba(14,22,34,.98), rgba(8,14,23,.98)); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 42px; padding: 0 14px; border-bottom: 1px solid rgba(128,157,196,.12); background: linear-gradient(100deg, rgba(14,22,34,.98), rgba(8,14,23,.98)); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: no-drag; }
         .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
         .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; pointer-events: auto; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
@@ -117,7 +117,7 @@
         .desktop-app { font-size: clamp(12px, 1.1vw, 14px); }
         .desktop-app main, .desktop-app main * { -webkit-app-region: no-drag; }
         .app-shell { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 20px; }
-        .desktop-app main { position: fixed; inset: 42px 0 0; width: min(100% - 24px, 1360px); height: calc(100vh - 42px); margin: 0 auto; padding: 10px 0 12px; overflow: hidden; }
+        .desktop-app main { position: fixed; inset: 42px 0 0; width: min(100% - 44px, 1360px); height: calc(100vh - 42px); margin: 0 auto; padding: 14px 0 16px; overflow: hidden; }
         .desktop-app .app-shell { height: 100%; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 14px; overflow: hidden; }
         .app-sidebar { position: sticky; top: 8px; display: flex; min-height: min(690px, calc(100vh - 28px)); flex-direction: column; padding: 14px 11px 18px; border: 1px solid var(--line); border-radius: 16px; background: rgba(8,17,30,.94); box-shadow: 0 18px 50px rgba(0,0,0,.3), 0 0 35px rgba(36,124,255,.06); }
         .sidebar-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px 15px; border-bottom: 1px solid var(--line); }
@@ -208,7 +208,7 @@
         .desktop-app .sidebar-nav button { min-height: 32px; padding-block: 0; }
         .desktop-app .sidebar-caption { font-size: .6rem; }
         .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 32px 0; }
-        .desktop-app .app-sidebar { position: relative; top: auto; height: calc(100vh - 68px); min-height: 0; overflow: hidden; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; align-self: flex-start; }
+        .desktop-app .app-sidebar { position: relative; top: auto; height: calc(100vh - 72px); min-height: 0; overflow: hidden; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; align-self: flex-start; }
         .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
         .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
         .live-header h1 { margin-bottom: 8px; }

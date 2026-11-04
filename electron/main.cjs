@@ -32,6 +32,7 @@ const APP_ORIGIN = new URL(APP_URL).origin;
 const MIN_SPLASH_DURATION_MS = 4500;
 let mainWindow;
 let splashWindow;
+let windowDrag = null;
 let dashboardReady;
 let downloadFolderPath = null;
 let startupTime;
@@ -148,6 +149,38 @@ ipcMain.handle('window-control', (event, action) => {
         return false;
     }
     throw new Error('Unknown window control action.');
+});
+
+ipcMain.on('window-drag-start', (event, screenX, screenY) => {
+    if (!isTrustedSender(event)) {
+        console.warn('[3Zane] Ignored window drag request from an untrusted sender.');
+        return;
+    }
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized()) return;
+    if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
+    const [windowX, windowY] = mainWindow.getPosition();
+    windowDrag = { senderId: event.sender.id, screenX, screenY, windowX, windowY };
+});
+
+ipcMain.on('window-drag-move', (event, screenX, screenY) => {
+    if (!isTrustedSender(event)) {
+        console.warn('[3Zane] Ignored window drag request from an untrusted sender.');
+        return;
+    }
+    if (!windowDrag || windowDrag.senderId !== event.sender.id) return;
+    if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
+    mainWindow.setPosition(
+        Math.round(windowDrag.windowX + screenX - windowDrag.screenX),
+        Math.round(windowDrag.windowY + screenY - windowDrag.screenY),
+    );
+});
+
+ipcMain.on('window-drag-end', (event) => {
+    if (!isTrustedSender(event)) {
+        console.warn('[3Zane] Ignored window drag request from an untrusted sender.');
+        return;
+    }
+    if (windowDrag?.senderId === event.sender.id) windowDrag = null;
 });
 
 ipcMain.handle('get-credential-status', (event) => {
@@ -312,6 +345,7 @@ function createWindow() {
     mainWindow.removeMenu();
     mainWindow.once('closed', () => {
         mainWindow = null;
+        windowDrag = null;
         downloadFolderPath = null;
         if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
         splashWindow = null;
