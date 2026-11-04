@@ -81,9 +81,12 @@ function checkForAppUpdates() {
     updateManager = createUpdateManager({
         app,
         autoUpdater,
+        BrowserWindow,
+        ipcMain,
         dialog,
         getMainWindow: () => mainWindow,
         logger: console,
+        directory: __dirname,
     });
 }
 
@@ -376,13 +379,6 @@ async function openDashboard() {
             if (response !== 0) {
                 app.quit();
                 return;
-            }
-            // Reset dashboardReady for the next attempt
-            if (mainWindow && !mainWindow.isDestroyed()) {
-                dashboardReady = new Promise((resolve, reject) => {
-                    mainWindow.once('ready-to-show', resolve);
-                    mainWindow.once('closed', () => reject(new Error('Window closed before it was ready.')));
-                });
             }
         }
     }

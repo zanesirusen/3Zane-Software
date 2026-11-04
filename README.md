@@ -95,7 +95,7 @@ The browser defaults to the browser's configured Downloads location; browser sec
 
 ## Development
 
-- Node.js 24.x
+- Node.js 24 or newer
 - `npm install`
 - `npm test`
 - `npm run desktop`

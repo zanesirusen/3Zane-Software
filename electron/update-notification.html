@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self';">
+    <title>Pembaruan 3Zane siap dipasang</title>
+    <style>
+        :root { color-scheme: dark; font: 14px/1.55 "Segoe UI", Inter, system-ui, sans-serif; color: #e8f0fb; background: #080e18; }
+        * { box-sizing: border-box; }
+        body { min-height: 100vh; margin: 0; padding: 14px; background: radial-gradient(ellipse at 50% 0, rgba(47,113,187,.2), transparent 58%), #080e18; }
+        main { position: relative; display: flex; min-height: calc(100vh - 28px); flex-direction: column; padding: 32px 28px 24px; overflow: hidden; border: 1px solid rgba(139,169,208,.2); border-radius: 22px; background: linear-gradient(145deg, rgba(17,29,45,.98), rgba(8,14,24,.99)); box-shadow: 0 20px 55px rgba(0,0,0,.4), inset 0 1px rgba(231,241,255,.045); }
+        .window-lights { position: absolute; top: 17px; left: 18px; display: flex; gap: 7px; }
+        .window-lights span { width: 10px; height: 10px; border: 1px solid rgba(0,0,0,.2); border-radius: 50%; }
+        .window-lights span:nth-child(1) { background: #ff625a; }
+        .window-lights span:nth-child(2) { background: #ffc04d; }
+        .window-lights span:nth-child(3) { background: #36c978; }
+        .badge { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 12px; padding: 6px 10px; border: 1px solid rgba(255,192,77,.18); border-radius: 999px; background: rgba(255,192,77,.07); color: #f3cf83; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+        .badge::before { width: 7px; height: 7px; border-radius: 50%; background: #ffc04d; box-shadow: 0 0 9px rgba(255,192,77,.5); content: ""; }
+        .icon { display: grid; width: 58px; height: 58px; margin-top: 25px; place-items: center; border: 1px solid rgba(115,177,243,.25); border-radius: 18px; background: linear-gradient(145deg, rgba(45,105,169,.25), rgba(25,57,91,.16)); color: #93c8ff; font-size: 27px; box-shadow: inset 0 1px rgba(255,255,255,.06); }
+        h1 { margin: 18px 0 5px; font-size: 22px; line-height: 1.25; letter-spacing: -.035em; }
+        .version { min-height: 23px; margin: 0; color: #79baff; font-size: 12px; font-weight: 700; }
+        .message { margin: 14px 0 0; color: #a4b2c5; font-size: 13px; }
+        .note { display: flex; gap: 10px; margin-top: auto; padding: 12px 13px; border: 1px solid rgba(139,169,208,.12); border-radius: 13px; background: rgba(255,255,255,.025); color: #9eacbf; font-size: 11px; }
+        .note::before { color: #ffc04d; content: "●"; }
+        .actions { display: flex; gap: 10px; margin-top: 18px; }
+        button { min-height: 42px; flex: 1; padding: 0 12px; border: 1px solid rgba(139,169,208,.2); border-radius: 12px; background: rgba(255,255,255,.045); color: #cfdaea; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .16s, border-color .16s, transform .16s; }
+        button:hover { transform: translateY(-1px); border-color: rgba(143,190,245,.35); background: rgba(255,255,255,.08); }
+        button:focus-visible { outline: 2px solid #8fc5ff; outline-offset: 2px; }
+        #restart { border-color: rgba(92,167,245,.38); background: linear-gradient(135deg, #317fc5, #2465a4); color: #fff; box-shadow: 0 8px 20px rgba(28,94,159,.22); }
+        #restart:hover { background: linear-gradient(135deg, #4091d9, #2d73b6); }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+    </style>
+</head>
+<body>
+    <main>
+        <div class="window-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="badge">PEMBARUAN TERSEDIA</div>
+        <div class="icon" aria-hidden="true">↻</div>
+        <h1>Versi baru siap dipasang</h1>
+        <p id="version" class="version" aria-live="polite">3Zane Asset Downloader</p>
+        <p class="message">Pembaruan sudah diunduh. Mulai ulang aplikasi untuk memasangnya, atau lanjutkan bekerja dan pasang otomatis saat aplikasi ditutup.</p>
+        <div class="note">Mulai ulang sekarang akan menghentikan proses yang sedang berjalan. Pastikan pekerjaan Anda sudah selesai.</div>
+        <div class="actions">
+            <button id="later" type="button">Nanti saja</button>
+            <button id="restart" type="button">Mulai ulang sekarang</button>
+        </div>
+    </main>
+    <script src="update-notification.js"></script>
+</body>
+</html>

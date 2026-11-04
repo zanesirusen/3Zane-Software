@@ -8,6 +8,7 @@ const { createUpdateManager } = require('../electron/update-manager.cjs');
 function createHarness({ isPackaged = true, env = {} } = {}) {
     const autoUpdater = new EventEmitter();
     const app = new EventEmitter();
+    const ipcMain = new EventEmitter();
     let currentTime = 0;
     autoUpdater.checkForUpdates = async () => {};
     autoUpdater.quitAndInstall = (...args) => {
@@ -17,23 +18,39 @@ function createHarness({ isPackaged = true, env = {} } = {}) {
     autoUpdater.checkForUpdates = async () => {
         calls.checks += 1;
     };
-    const dialog = {
-        showMessageBox: (window, options) => {
-            calls.prompt = { window, options };
-            return new Promise((resolve) => {
-                calls.resolvePrompt = resolve;
-            });
-        },
-    };
     const logger = { warn() {}, error() {} };
-    const mainWindow = { id: 'main-window' };
+    const mainWindow = { id: 'main-window', isVisible: () => true };
+    class MockBrowserWindow extends EventEmitter {
+        constructor(options) {
+            super();
+            this.options = options;
+            this.webContents = { id: 'update-window', send: (...args) => { this.lastMessage = args; } };
+            this.destroyed = false;
+            calls.prompt = { window: this, options };
+        }
+
+        loadFile(file) {
+            this.loadedFile = file;
+            return Promise.resolve();
+        }
+
+        isDestroyed() { return this.destroyed; }
+        show() { this.shown = true; }
+        close() {
+            if (this.destroyed) return;
+            this.destroyed = true;
+            this.emit('closed');
+        }
+    }
     const updateManager = createUpdateManager({
         app: Object.assign(app, { isPackaged }),
         autoUpdater,
-        dialog,
+        BrowserWindow: MockBrowserWindow,
+        ipcMain,
         getMainWindow: () => mainWindow,
         logger,
         env,
+        directory: 'C:\\app\\electron',
         now: () => currentTime,
         schedule(callback, interval) {
             calls.scheduled = { callback, interval };
@@ -47,6 +64,8 @@ function createHarness({ isPackaged = true, env = {} } = {}) {
         app,
         autoUpdater,
         calls,
+        ipcMain,
+        mainWindow,
         setCurrentTime(value) {
             currentTime = value;
         },
@@ -55,7 +74,7 @@ function createHarness({ isPackaged = true, env = {} } = {}) {
 }
 
 test('checks on launch, on focus, and periodically, then prompts to restart', async () => {
-    const { app, autoUpdater, calls, setCurrentTime, updateManager } = createHarness();
+    const { app, autoUpdater, calls, mainWindow, ipcMain, setCurrentTime, updateManager } = createHarness();
     await new Promise((resolve) => setImmediate(resolve));
 
     assert.equal(autoUpdater.autoDownload, true);
@@ -82,11 +101,13 @@ test('checks on launch, on focus, and periodically, then prompts to restart', as
     assert.equal(calls.checks, 3);
 
     autoUpdater.emit('update-downloaded', { version: '0.1.7' });
-    assert.equal(calls.prompt.window.id, 'main-window');
-    assert.deepEqual(calls.prompt.options.buttons, ['Restart now', 'Later']);
-    assert.match(calls.prompt.options.detail, /Version 0\.1\.7 is ready/);
-    assert.match(calls.prompt.options.detail, /will stop active processes/);
-    calls.resolvePrompt({ response: 0 });
+    await new Promise((resolve) => setImmediate(resolve));
+    const window = calls.prompt.window;
+    assert.equal(calls.prompt.options.parent, mainWindow);
+    assert.equal(calls.prompt.options.modal, true);
+    assert.match(window.loadedFile, /update-notification\.html$/);
+    assert.deepEqual(window.lastMessage, ['update-notification-version', '0.1.7']);
+    ipcMain.emit('update-notification-action', { sender: { id: window.webContents.id } }, 'restart');
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(autoUpdater.installArguments, [false, true]);
 
@@ -97,10 +118,12 @@ test('checks on launch, on focus, and periodically, then prompts to restart', as
 });
 
 test('choosing Later leaves automatic installation enabled for the next app exit', async () => {
-    const { autoUpdater, calls, updateManager } = createHarness();
+    const { autoUpdater, calls, ipcMain, updateManager } = createHarness();
     await new Promise((resolve) => setImmediate(resolve));
     autoUpdater.emit('update-downloaded', {});
-    calls.resolvePrompt({ response: 1 });
+    await new Promise((resolve) => setImmediate(resolve));
+    const window = calls.prompt.window;
+    ipcMain.emit('update-notification-action', { sender: { id: window.webContents.id } }, 'later');
     await new Promise((resolve) => setImmediate(resolve));
 
     assert.equal(autoUpdater.autoInstallOnAppQuit, true);

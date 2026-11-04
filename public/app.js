@@ -188,9 +188,8 @@ for (const control of windowControlButtons) {
             const action = control.dataset.windowControl;
             const isMaximized = await desktopBridge.windowControl(action);
             if (action === 'toggle-maximize') {
-                control.setAttribute('aria-label', isMaximized ? 'Restore window' : 'Maximize window');
-                control.title = isMaximized ? 'Restore' : 'Maximize';
-                control.textContent = isMaximized ? '❐' : '□';
+                control.setAttribute('aria-label', isMaximized ? 'Pulihkan jendela' : 'Maksimalkan jendela');
+                control.title = isMaximized ? 'Pulihkan' : 'Maksimalkan';
             }
         } catch (error) {
             logEvent(`Window control failed: ${error.message || 'unknown error'}.`, 'error');
@@ -201,9 +200,9 @@ document.querySelector('#desktop-credential-note').hidden = Boolean(desktopBridg
 if (!desktopBridge) {
     openCloudKeyInput.disabled = true;
     detectCreatorsButton.disabled = true;
-    detectCreatorsButton.title = 'Account and group detection is available only in the desktop app.';
+    detectCreatorsButton.title = 'Deteksi akun dan grup hanya tersedia di aplikasi desktop.';
 } else if (!desktopCredentialBridgeAvailable) {
-    const updateMessage = `This desktop app is out of date and cannot manage credentials. Install the latest version from ${desktopUpdateUrl}.`;
+    const updateMessage = `Aplikasi desktop ini sudah usang dan tidak dapat mengelola kredensial. Pasang versi terbaru dari ${desktopUpdateUrl}.`;
     document.querySelector('#save-credentials').disabled = true;
     clearCredentialsButton.disabled = true;
     detectCreatorsButton.disabled = true;
@@ -214,14 +213,14 @@ if (!desktopBridge) {
     creatorDetectionStatus.textContent = updateMessage;
     creatorDetectionStatus.dataset.state = 'error';
 }
-dashboardAccessStatus.textContent = accessToken ? 'Dashboard session is unlocked.' : 'Dashboard session is locked.';
+dashboardAccessStatus.textContent = accessToken ? 'Sesi dashboard terbuka.' : 'Sesi dashboard terkunci.';
 
 function grantDashboardAccess(token) {
     accessToken = token;
     localStorage.setItem('3zane-access-token', token);
     document.body.classList.add('access-granted');
     accessError.textContent = '';
-    dashboardAccessStatus.textContent = 'Dashboard session is unlocked.';
+    dashboardAccessStatus.textContent = 'Sesi dashboard terbuka.';
     startLiveStatusPolling();
 }
 
@@ -229,7 +228,7 @@ function lockDashboard(message) {
     accessToken = '';
     localStorage.removeItem('3zane-access-token');
     document.body.classList.remove('access-granted');
-    dashboardAccessStatus.textContent = 'Dashboard session is locked.';
+    dashboardAccessStatus.textContent = 'Sesi dashboard terkunci.';
     accessError.textContent = message;
     accessKeyInput.value = '';
     accessKeyInput.focus();
@@ -240,7 +239,7 @@ async function apiFetch(url, options = {}) {
     if (accessToken) headers.set('authorization', `Bearer ${accessToken}`);
     const response = await fetch(url, { ...options, headers });
     if (response.status === 401 && response.headers.get('www-authenticate') === 'Bearer') {
-        lockDashboard('Your dashboard session is no longer valid. Access settings may have changed. Enter the current access key to continue.');
+        lockDashboard('Sesi dashboard tidak lagi valid. Pengaturan akses mungkin berubah. Masukkan kunci akses saat ini untuk melanjutkan.');
         activeOperationController?.abort(new DOMException('Dashboard access expired.', 'AbortError'));
     }
     return response;
@@ -254,7 +253,7 @@ async function restoreAccessSession() {
             cache: 'no-store',
         });
         if (response.status === 401) {
-            lockDashboard('Your dashboard session is no longer valid. Access settings may have changed. Enter the current access key to continue.');
+            lockDashboard('Sesi dashboard tidak lagi valid. Pengaturan akses mungkin berubah. Masukkan kunci akses saat ini untuk melanjutkan.');
         }
         else if (response.ok) startLiveStatusPolling();
     } catch (error) {
@@ -265,7 +264,7 @@ async function restoreAccessSession() {
 accessForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     accessSubmit.disabled = true;
-    accessError.textContent = 'Verifying access key…';
+    accessError.textContent = 'Memverifikasi kunci akses…';
     try {
         const response = await fetch('/api/access', {
             method: 'POST',
@@ -275,12 +274,12 @@ accessForm.addEventListener('submit', async (event) => {
         });
         const result = await response.json().catch(() => null);
         if (!response.ok || typeof result?.accessToken !== 'string') {
-            throw new Error(result?.error || `Access verification failed (HTTP ${response.status}).`);
+            throw new Error(result?.error || `Verifikasi akses gagal (HTTP ${response.status}).`);
         }
         accessKeyInput.value = '';
         grantDashboardAccess(result.accessToken);
     } catch (error) {
-        accessError.textContent = error instanceof Error ? error.message : 'Could not verify the access key.';
+        accessError.textContent = error instanceof Error ? error.message : 'Tidak dapat memverifikasi kunci akses.';
     } finally {
         accessSubmit.disabled = false;
     }
@@ -292,9 +291,9 @@ function renderLiveStatus(snapshot) {
     const success = BigInt(snapshot.success);
     const failed = BigInt(snapshot.failed);
     const total = success + failed;
-    document.querySelector('#live-total').textContent = total.toLocaleString();
-    document.querySelector('#live-success').textContent = success.toLocaleString();
-    document.querySelector('#live-failed').textContent = failed.toLocaleString();
+    document.querySelector('#live-total').textContent = total.toLocaleString('id-ID');
+    document.querySelector('#live-success').textContent = success.toLocaleString('id-ID');
+    document.querySelector('#live-failed').textContent = failed.toLocaleString('id-ID');
     const tenthsPercent = total ? Number((success * 1000n) / total) : 0;
     document.querySelector('#live-rate').textContent = `${(tenthsPercent / 10).toFixed(1)}%`;
 
@@ -305,7 +304,7 @@ function renderLiveStatus(snapshot) {
     if (!snapshot.recentActivity.length) {
         const empty = document.createElement('li');
         empty.className = 'activity-empty';
-        empty.textContent = 'No activity yet.';
+        empty.textContent = 'Belum ada aktivitas.';
         liveActivityList.append(empty);
         return;
     }
@@ -320,14 +319,14 @@ function renderLiveStatus(snapshot) {
         indicator.setAttribute('aria-hidden', 'true');
         const summary = document.createElement('span');
         summary.textContent = successful && unsuccessful
-            ? `${successful.toLocaleString()} succeeded · ${unsuccessful.toLocaleString()} failed`
+            ? `${successful.toLocaleString('id-ID')} berhasil · ${unsuccessful.toLocaleString('id-ID')} gagal`
             : unsuccessful
-                ? `${unsuccessful.toLocaleString()} assets failed to process`
-                : `${successful.toLocaleString()} assets processed successfully`;
+                ? `${unsuccessful.toLocaleString('id-ID')} aset gagal diproses`
+                : `${successful.toLocaleString('id-ID')} aset berhasil diproses`;
         const timestamp = document.createElement('time');
         timestamp.className = 'activity-time';
         timestamp.dateTime = new Date(entry.at).toISOString();
-        timestamp.textContent = new Date(entry.at).toLocaleString('en-US');
+        timestamp.textContent = new Date(entry.at).toLocaleString('id-ID');
         row.append(indicator, summary, timestamp);
         liveActivityList.append(row);
     }
@@ -337,7 +336,7 @@ function setApiStatus(online) {
     const nextState = online ? 'online' : 'offline';
     if (apiStatus.dataset.state === nextState) return;
     apiStatus.dataset.state = nextState;
-    apiStatus.querySelector('span:last-child').textContent = online ? 'API Online' : 'API Offline';
+    apiStatus.querySelector('span:last-child').textContent = online ? 'API Aktif' : 'API Tidak Aktif';
 }
 
 async function refreshLiveStatus() {
@@ -361,11 +360,11 @@ async function refreshLiveStatus() {
         setApiStatus(true);
         renderLiveStatus(snapshot);
         liveStatusUpdated.textContent = snapshot.updatedAt
-            ? `Updated ${new Date(snapshot.updatedAt).toLocaleTimeString('en-US')}`
-            : 'Waiting for first activity';
+            ? `Diperbarui ${new Date(snapshot.updatedAt).toLocaleTimeString('id-ID')}`
+            : 'Menunggu aktivitas pertama';
     } catch {
         setApiStatus(false);
-        liveStatusUpdated.textContent = 'Connection lost — reconnecting…';
+        liveStatusUpdated.textContent = 'Koneksi terputus — menghubungkan kembali…';
     } finally {
         liveStatusLoading = false;
     }
@@ -428,7 +427,7 @@ function refreshLibraryFolderFilter() {
     const currentValue = libraryFolderFilter.value;
     const folders = [...new Set(publishedAssets.map((asset) => asset.folder).filter(Boolean))]
         .sort((left, right) => left.localeCompare(right));
-    libraryFolderFilter.replaceChildren(new Option('All folders', ''));
+    libraryFolderFilter.replaceChildren(new Option('Semua folder', ''));
     for (const folder of folders) libraryFolderFilter.add(new Option(folder, folder));
     if (folders.includes(currentValue)) libraryFolderFilter.value = currentValue;
 }
@@ -440,15 +439,15 @@ function renderPublishedAssets() {
         const key = asset.name.trim().toLocaleLowerCase();
         normalizedNames.set(key, (normalizedNames.get(key) || 0) + 1);
     }
-    libraryCount.textContent = `${visibleAssets.length} shown · ${publishedAssets.length} published`;
-    librarySelectionCount.textContent = `${selectedPublishedAssetIds.size} selected`;
+    libraryCount.textContent = `${visibleAssets.length} ditampilkan · ${publishedAssets.length} terpublikasi`;
+    librarySelectionCount.textContent = `${selectedPublishedAssetIds.size} dipilih`;
     publishedAssetsList.replaceChildren();
     if (!visibleAssets.length) {
         const empty = document.createElement('p');
         empty.className = 'library-empty';
         empty.textContent = publishedAssets.length
-            ? 'No published assets match these filters.'
-            : 'No confirmed publishes yet. Successfully published assets will appear here.';
+            ? 'Tidak ada aset terpublikasi yang cocok dengan filter ini.'
+            : 'Belum ada publikasi terkonfirmasi. Aset yang berhasil dipublikasikan akan tampil di sini.';
         publishedAssetsList.append(empty);
         return;
     }
@@ -463,7 +462,7 @@ function renderPublishedAssets() {
         checkbox.type = 'checkbox';
         checkbox.dataset.librarySelect = '';
         checkbox.checked = selectedPublishedAssetIds.has(asset.assetId);
-        checkbox.setAttribute('aria-label', `Select ${asset.name} (${asset.assetId})`);
+        checkbox.setAttribute('aria-label', `Pilih ${asset.name} (${asset.assetId})`);
         const details = document.createElement('div');
         const title = document.createElement('div');
         title.className = 'library-entry-name';
@@ -471,15 +470,15 @@ function renderPublishedAssets() {
         const meta = document.createElement('div');
         meta.className = 'library-entry-meta';
         const created = Number.isFinite(Date.parse(asset.createdAt))
-            ? new Date(asset.createdAt).toLocaleString()
-            : 'Date unavailable';
+            ? new Date(asset.createdAt).toLocaleString('id-ID')
+            : 'Tanggal tidak tersedia';
         meta.textContent = `${asset.assetType} · ID ${asset.assetId} · ${asset.creatorName || `${asset.creatorType} ${asset.creatorId}`} · ${created}`
-            + (asset.originalAssetId ? ` · source ${asset.originalName || asset.originalAssetId} (${asset.originalAssetId})` : '');
+            + (asset.originalAssetId ? ` · sumber ${asset.originalName || asset.originalAssetId} (${asset.originalAssetId})` : '');
         details.append(title, meta);
         const state = document.createElement('span');
         const duplicateCount = normalizedNames.get(asset.name.trim().toLocaleLowerCase()) || 0;
         state.className = 'library-entry-state';
-        state.textContent = duplicateCount > 1 ? `Duplicate name ×${duplicateCount}` : (asset.moderationState || 'Published');
+        state.textContent = duplicateCount > 1 ? `Nama duplikat ×${duplicateCount}` : (asset.moderationState || 'Terpublikasi');
         if (duplicateCount > 1) state.dataset.state = 'duplicate';
         top.append(checkbox, details, state);
 
@@ -491,19 +490,19 @@ function renderPublishedAssets() {
         folder.dataset.libraryFolder = '';
         folder.value = asset.folder || '';
         folder.placeholder = 'Folder';
-        folder.setAttribute('aria-label', `Folder for ${asset.name}`);
+        folder.setAttribute('aria-label', `Folder untuk ${asset.name}`);
         const tags = document.createElement('input');
         tags.type = 'text';
         tags.maxLength = 820;
         tags.dataset.libraryTags = '';
         tags.value = (asset.tags || []).join(', ');
-        tags.placeholder = 'Tags, separated by commas';
-        tags.setAttribute('aria-label', `Tags for ${asset.name}`);
+        tags.placeholder = 'Tag, pisahkan dengan koma';
+        tags.setAttribute('aria-label', `Tag untuk ${asset.name}`);
         const save = document.createElement('button');
         save.type = 'button';
         save.className = 'button-secondary';
         save.dataset.librarySave = '';
-        save.textContent = 'Save organization';
+        save.textContent = 'Simpan pengelompokan';
         fields.append(folder, tags, save);
         entry.append(top, fields);
         publishedAssetsList.append(entry);
@@ -512,7 +511,7 @@ function renderPublishedAssets() {
 
 async function refreshPublishedAssets() {
     if (!desktopPublishedLibraryAvailable) {
-        setLibraryStatus('Published asset library is available in the latest desktop app.', true);
+        setLibraryStatus('Pustaka aset terpublikasi tersedia di aplikasi desktop versi terbaru.', true);
         return;
     }
     try {
@@ -521,7 +520,7 @@ async function refreshPublishedAssets() {
             || typeof asset.assetId !== 'string' || !/^\d{1,20}$/.test(asset.assetId)
             || typeof asset.name !== 'string' || typeof asset.assetType !== 'string'
             || !Array.isArray(asset.tags))) {
-            throw new Error('The published asset library returned an invalid response.');
+            throw new Error('Pustaka aset terpublikasi mengembalikan respons yang tidak valid.');
         }
         publishedAssets = result;
         const availableIds = new Set(publishedAssets.map((asset) => asset.assetId));
@@ -531,10 +530,10 @@ async function refreshPublishedAssets() {
         refreshLibraryFolderFilter();
         renderPublishedAssets();
         setLibraryStatus(publishedAssets.length
-            ? `Loaded ${publishedAssets.length} locally saved published asset(s).`
-            : 'Published assets will be recorded here after Roblox confirms a new asset ID.');
+            ? `${publishedAssets.length} aset terpublikasi yang tersimpan secara lokal berhasil dimuat.`
+            : 'Aset akan dicatat di sini setelah Roblox mengonfirmasi ID aset baru.');
     } catch (error) {
-        setLibraryStatus(`Could not load published assets: ${error.message || 'unknown error'}.`, true);
+        setLibraryStatus(`Tidak dapat memuat aset terpublikasi: ${error.message || 'kesalahan tidak diketahui'}.`, true);
     }
 }
 
@@ -593,14 +592,14 @@ function csvField(value) {
 
 async function copyPublishedValues(values) {
     if (!values.length) {
-        setLibraryStatus('No assets match the current selection or filters.', true);
+        setLibraryStatus('Tidak ada aset yang cocok dengan pilihan atau filter saat ini.', true);
         return;
     }
     try {
         await navigator.clipboard.writeText(values.join('\n'));
-        setLibraryStatus(`Copied ${values.length} asset ID(s) to the clipboard.`);
+        setLibraryStatus(`${values.length} ID aset disalin ke papan klip.`);
     } catch (error) {
-        setLibraryStatus(`Could not copy to clipboard: ${error.message || 'clipboard access denied'}.`, true);
+        setLibraryStatus(`Tidak dapat menyalin ke papan klip: ${error.message || 'akses papan klip ditolak'}.`, true);
     }
 }
 
@@ -627,14 +626,14 @@ function exportPublishedNamedTxt(assets) {
 function exportPublishedCustom(assets) {
     const template = libraryTemplate.value;
     if (!template.trim() || template.length > 500) {
-        setLibraryStatus('Custom template must contain 1–500 characters.', true);
+        setLibraryStatus('Templat khusus harus berisi 1–500 karakter.', true);
         return;
     }
     const placeholders = [...template.matchAll(/\{([^{}]+)\}/g)].map(([, name]) => name);
     const allowed = new Set(['id', 'uri', 'name', 'type', 'originalId', 'playbackSpeed']);
     const unsupported = placeholders.find((name) => !allowed.has(name));
     if (unsupported) {
-        setLibraryStatus(`Unknown custom template placeholder: {${unsupported}}.`, true);
+        setLibraryStatus(`Placeholder templat khusus tidak dikenal: {${unsupported}}.`, true);
         return;
     }
     const lines = assets.map((asset) => template.replace(/\{(id|uri|name|type|originalId|playbackSpeed)\}/g, (_match, placeholder) => {
@@ -650,7 +649,7 @@ function exportPublishedCustom(assets) {
 
 function exportPublishedPreset(assets, presetName) {
     if (!assets.length) {
-        setLibraryStatus('No assets match the current selection or filters.', true);
+        setLibraryStatus('Tidak ada aset yang cocok dengan pilihan atau filter saat ini.', true);
         return;
     }
     try {
@@ -660,9 +659,9 @@ function exportPublishedPreset(assets, presetName) {
             ? assets.filter((asset) => asset.collectionName || asset.playbackSpeed !== undefined).length
             : assets.length;
         const omittedCount = assets.length - exportedCount;
-        setLibraryStatus(`Exported ${exportedCount} asset(s) using the ${libraryExportPreset.selectedOptions[0].textContent} preset.${omittedCount ? ` Omitted ${omittedCount} asset(s) without collection or PlaybackSpeed metadata.` : ''}`);
+        setLibraryStatus(`${exportedCount} aset diekspor menggunakan preset ${libraryExportPreset.selectedOptions[0].textContent}.${omittedCount ? ` ${omittedCount} aset tanpa metadata koleksi atau PlaybackSpeed tidak disertakan.` : ''}`);
     } catch (error) {
-        setLibraryStatus(`Could not format the selected export preset: ${error.message || 'invalid export data'}.`, true);
+        setLibraryStatus(`Tidak dapat memformat preset ekspor yang dipilih: ${error.message || 'data ekspor tidak valid'}.`, true);
         return;
     }
 }
@@ -747,12 +746,12 @@ function renderLogHistory() {
     const activeCount = logHistory.filter((entry) => ['queued', 'inspecting', 'downloading', 'publishing', 'pending'].includes(entry.status)).length;
     const publishedCount = logHistory.filter((entry) => entry.status === 'published').length;
     const failedCount = logHistory.filter((entry) => ['failed', 'cancelled'].includes(entry.status)).length;
-    logHistorySummary.textContent = `${logHistory.length} asset(s) · ${activeCount} processing · ${publishedCount} published · ${failedCount} failed${logHistoryStorageError ? ` · History not saved: ${logHistoryStorageError}` : ''}`;
+    logHistorySummary.textContent = `${logHistory.length} aset · ${activeCount} diproses · ${publishedCount} terpublikasi · ${failedCount} gagal${logHistoryStorageError ? ` · Riwayat tidak tersimpan: ${logHistoryStorageError}` : ''}`;
     const resumableIds = getResumableAssetIds();
     resumeQueueButton.disabled = resumableIds.length === 0;
     resumeQueueButton.textContent = resumableIds.length
-        ? `Load ${resumableIds.length} unfinished ID(s)`
-        : 'No unfinished assets';
+        ? `Muat ${resumableIds.length} ID tertunda`
+        : 'Tidak ada aset tertunda';
 
     if (!logHistory.length) {
         const empty = document.createElement('li');
@@ -841,7 +840,7 @@ function renderLogHistory() {
         const time = document.createElement('time');
         time.className = 'queue-time';
         const updatedAt = new Date(entry.updatedAt || entry.createdAt);
-        time.textContent = Number.isFinite(updatedAt.getTime()) ? updatedAt.toLocaleString() : 'Date unavailable';
+        time.textContent = Number.isFinite(updatedAt.getTime()) ? updatedAt.toLocaleString('id-ID') : 'Tanggal tidak tersedia';
         if (Number.isFinite(updatedAt.getTime())) time.dateTime = updatedAt.toISOString();
         row.append(head, ids, message, time);
         logHistoryList.append(row);
@@ -948,7 +947,7 @@ resumeQueueButton.addEventListener('click', () => {
     updateAssetIdCount();
     selectView('direct-id');
     assetInput.focus();
-    status.textContent = `Loaded ${assetIds.length} unfinished asset ID(s). Review the list and choose Inspect & review to resume them.`;
+    status.textContent = `Memuat ${assetIds.length} ID tertunda. Tinjau daftar, lalu pilih Periksa & tinjau untuk melanjutkan.`;
 });
 renderLogHistory();
 window.addEventListener('pagehide', () => {
@@ -1015,7 +1014,7 @@ publishedAssetsList.addEventListener('change', (event) => {
     if (!assetId) return;
     if (checkbox.checked) selectedPublishedAssetIds.add(assetId);
     else selectedPublishedAssetIds.delete(assetId);
-    librarySelectionCount.textContent = `${selectedPublishedAssetIds.size} selected`;
+    librarySelectionCount.textContent = `${selectedPublishedAssetIds.size} dipilih`;
 });
 
 publishedAssetsList.addEventListener('click', async (event) => {
@@ -1036,9 +1035,9 @@ publishedAssetsList.addEventListener('click', async (event) => {
         }
         refreshLibraryFolderFilter();
         renderPublishedAssets();
-        setLibraryStatus(`Saved folder and tags for ${assetId}.`);
+        setLibraryStatus(`Folder dan tag untuk ${assetId} disimpan.`);
     } catch (error) {
-        setLibraryStatus(`Could not save asset organization: ${error.message || 'unknown error'}.`, true);
+        setLibraryStatus(`Tidak dapat menyimpan pengelompokan aset: ${error.message || 'kesalahan tidak diketahui'}.`, true);
     }
 });
 
@@ -1121,8 +1120,8 @@ function renderCreatorOptions() {
         const option = document.createElement('option');
         option.value = '';
         option.textContent = selectedType === 'user'
-            ? 'Detect your Roblox account first'
-            : 'No groups found — detect your account';
+            ? 'Deteksi akun Roblox terlebih dahulu'
+            : 'Grup tidak ditemukan — deteksi akun Anda';
         creatorIdInput.append(option);
         creatorIdInput.disabled = true;
         return;
@@ -1145,13 +1144,13 @@ function renderCreatorOptions() {
 function renderRobloxProfile() {
     const user = discoveredCreators?.user;
     robloxCookieInput.placeholder = credentialStatus.hasRobloxCookie || browserRobloxCookie
-        ? '******** (saved; leave blank to keep)'
-        : 'Paste your own Roblox session cookie';
+        ? '******** (tersimpan; kosongkan untuk tetap menggunakan)'
+        : 'Tempel cookie sesi Roblox milik Anda';
     openCloudKeyInput.placeholder = credentialStatus.hasOpenCloudApiKey
-        ? '******** (saved; leave blank to keep)'
-        : 'Paste your scoped Open Cloud key';
-    robloxProfileName.textContent = user?.displayName || 'Not connected';
-    robloxProfileUsername.textContent = user ? `@${user.name}` : 'Add your Roblox cookie';
+        ? '******** (tersimpan; kosongkan untuk tetap menggunakan)'
+        : 'Tempel API key Open Cloud dengan izin terbatas';
+    robloxProfileName.textContent = user?.displayName || 'Belum terhubung';
+    robloxProfileUsername.textContent = user ? `@${user.name}` : 'Tambahkan cookie Roblox';
     robloxProfileId.textContent = user?.id || '—';
     robloxProfileInitial.textContent = user?.displayName?.trim()?.charAt(0)?.toUpperCase() || '?';
     robloxProfileInitial.hidden = false;
@@ -1169,9 +1168,9 @@ function renderRobloxProfile() {
             robloxProfileAvatar.hidden = true;
         }
     }
-    robloxCookieState.textContent = user ? 'Roblox cookie connected' : 'Cookie not connected';
+    robloxCookieState.textContent = user ? 'Cookie Roblox terhubung' : 'Cookie belum terhubung';
     robloxCookieState.dataset.state = user ? 'ready' : 'missing';
-    openCloudKeyState.textContent = credentialStatus.hasOpenCloudApiKey ? 'Open Cloud key saved' : 'Open Cloud key not set';
+    openCloudKeyState.textContent = credentialStatus.hasOpenCloudApiKey ? 'API key Open Cloud tersimpan' : 'API key Open Cloud belum diatur';
     openCloudKeyState.dataset.state = credentialStatus.hasOpenCloudApiKey ? 'ready' : 'missing';
 }
 
@@ -1183,8 +1182,8 @@ renderRobloxProfile();
 
 function renderActiveAccount() {
     const user = discoveredCreators?.user;
-    activeAccountName.textContent = user?.displayName || 'Roblox account not connected';
-    activeAccountUsername.textContent = user ? `@${user.name}` : 'Set your Roblox cookie in Accounts';
+    activeAccountName.textContent = user?.displayName || 'Akun Roblox belum terhubung';
+    activeAccountUsername.textContent = user ? `@${user.name}` : 'Atur cookie Roblox di menu Akun';
     activeAccountInitial.textContent = user?.displayName?.trim()?.charAt(0)?.toUpperCase() || '?';
     activeAccountInitial.hidden = false;
     activeAccountAvatar.hidden = true;
@@ -1203,24 +1202,24 @@ function renderActiveAccount() {
     }
 
     const cookieState = user
-        ? ['CONNECTED', 'ready']
+        ? ['TERHUBUNG', 'ready']
         : credentialStatus.hasRobloxCookie
-            ? creatorDiscoveryError ? ['CHECK FAILED', 'missing'] : ['CHECKING…', 'missing']
-            : ['NOT CONNECTED', 'missing'];
+            ? creatorDiscoveryError ? ['GAGAL DIPERIKSA', 'missing'] : ['MEMERIKSA…', 'missing']
+            : ['BELUM TERHUBUNG', 'missing'];
     activeAccountCookieState.textContent = cookieState[0];
     activeAccountCookieState.dataset.state = cookieState[1];
-    activeAccountApiKeyState.textContent = credentialStatus.hasOpenCloudApiKey ? 'KEY READY' : 'NOT SET';
+    activeAccountApiKeyState.textContent = credentialStatus.hasOpenCloudApiKey ? 'API KEY SIAP' : 'BELUM DIATUR';
     activeAccountApiKeyState.dataset.state = credentialStatus.hasOpenCloudApiKey ? 'ready' : 'missing';
     activeAccountModeState.textContent = user
-        ? credentialStatus.hasOpenCloudApiKey ? 'DOWNLOAD + PUBLISH' : 'DOWNLOAD'
-        : credentialStatus.hasRobloxCookie ? 'VERIFY ACCOUNT' : credentialStatus.hasOpenCloudApiKey ? 'OPEN CLOUD' : 'SETUP';
+        ? credentialStatus.hasOpenCloudApiKey ? 'UNDUH + PUBLIKASI' : 'UNDUH'
+        : credentialStatus.hasRobloxCookie ? 'VERIFIKASI AKUN' : credentialStatus.hasOpenCloudApiKey ? 'OPEN CLOUD' : 'PENYIAPAN';
 
     activeAccountStatus.hidden = Boolean(user);
     activeAccountStatus.textContent = creatorDiscoveryError
-        ? `Roblox account check failed: ${creatorDiscoveryError} Update your cookie in Accounts and try again.`
+        ? `Pemeriksaan akun Roblox gagal: ${creatorDiscoveryError} Perbarui cookie di menu Akun lalu coba lagi.`
         : credentialStatus.hasRobloxCookie
-            ? 'Checking the saved Roblox cookie with Roblox…'
-            : 'Connect your Roblox account in Accounts to show your profile and account details.';
+            ? 'Memeriksa cookie Roblox yang tersimpan…'
+            : 'Hubungkan akun Roblox di menu Akun untuk melihat profil dan detail akun.';
     renderRobloxProfile();
 }
 
@@ -1232,15 +1231,15 @@ activeAccountAvatar.addEventListener('error', () => {
 async function detectRobloxCreators() {
     if (!desktopCredentialBridgeAvailable) {
         creatorDiscoveryError = desktopBridge
-            ? 'This desktop app is out of date. Install the latest version from the 3Zane GitHub releases.'
-            : 'Account detection is available only in the desktop app.';
+            ? 'Aplikasi desktop ini sudah usang. Pasang versi terbaru dari rilis GitHub 3Zane.'
+            : 'Deteksi akun hanya tersedia di aplikasi desktop.';
         creatorDetectionStatus.textContent = creatorDiscoveryError;
         creatorDetectionStatus.dataset.state = 'error';
         renderActiveAccount();
         return;
     }
     detectCreatorsButton.disabled = true;
-    creatorDetectionStatus.textContent = 'Checking the saved cookie with Roblox and loading group memberships…';
+    creatorDetectionStatus.textContent = 'Memeriksa cookie tersimpan dengan Roblox dan memuat keanggotaan grup…';
     creatorDiscoveryLoaded = false;
     try {
         discoveredCreators = await desktopBridge.discoverRobloxCreators();
@@ -1248,7 +1247,7 @@ async function detectRobloxCreators() {
         creatorDiscoveryLoaded = true;
         creatorDiscoveryError = '';
         renderActiveAccount();
-        creatorDetectionStatus.textContent = `Profile verified · ${discoveredCreators.groups.length} group(s) available.`;
+        creatorDetectionStatus.textContent = `Profil terverifikasi · ${discoveredCreators.groups.length} grup tersedia.`;
         creatorDetectionStatus.dataset.state = 'success';
         logEvent(`Detected Roblox cookie account ${discoveredCreators.user.name} (${discoveredCreators.user.id}) and ${discoveredCreators.groups.length} group membership(s).`);
     } catch (error) {
@@ -1256,7 +1255,7 @@ async function detectRobloxCreators() {
         renderCreatorOptions();
         creatorDiscoveryError = error.message || 'unknown error';
         renderActiveAccount();
-        creatorDetectionStatus.textContent = `Could not detect account or groups: ${error.message || 'unknown error'}. Update the cookie or try again.`;
+        creatorDetectionStatus.textContent = `Tidak dapat mendeteksi akun atau grup: ${error.message || 'kesalahan tidak diketahui'}. Perbarui cookie atau coba lagi.`;
         creatorDetectionStatus.dataset.state = 'error';
     } finally {
         detectCreatorsButton.disabled = false;
@@ -1274,7 +1273,7 @@ for (const viewLink of document.querySelectorAll('[data-view-link]')) {
 }
 
 document.querySelector('#lock-dashboard').addEventListener('click', () => {
-    lockDashboard('Dashboard locked. Enter the current access key to continue.');
+    lockDashboard('Dashboard terkunci. Masukkan kunci akses saat ini untuk melanjutkan.');
 });
 
 async function refreshCredentialStatus() {
@@ -1300,9 +1299,9 @@ async function refreshCredentialStatus() {
         accountStatus.dataset.state = '';
         if (credentials.hasRobloxCookie && !creatorDiscoveryLoaded) await detectRobloxCreators();
     } catch (error) {
-        creatorDiscoveryError = error.message || 'Could not read secure credential status';
+        creatorDiscoveryError = error.message || 'Tidak dapat membaca status kredensial aman';
         renderActiveAccount();
-        accountStatus.textContent = `Could not read secure credential status: ${error.message || 'unknown error'}.`;
+        accountStatus.textContent = `Tidak dapat membaca status kredensial aman: ${error.message || 'kesalahan tidak diketahui'}.`;
         accountStatus.dataset.state = 'error';
     }
 }
@@ -1312,7 +1311,7 @@ void refreshCredentialStatus();
 accountForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (desktopBridge && !desktopCredentialBridgeAvailable) {
-        accountStatus.textContent = `This desktop app is out of date. Install the latest version from ${desktopUpdateUrl}.`;
+        accountStatus.textContent = `Aplikasi desktop ini sudah usang. Pasang versi terbaru dari ${desktopUpdateUrl}.`;
         accountStatus.dataset.state = 'error';
         return;
     }
@@ -1321,7 +1320,7 @@ accountForm.addEventListener('submit', async (event) => {
     accountStatus.textContent = '';
     accountStatus.dataset.state = '';
     if (!cookie && !apiKey) {
-        accountStatus.textContent = 'Enter a new cookie or API key to save. Leave a field blank to keep its current value.';
+        accountStatus.textContent = 'Masukkan cookie atau API key baru untuk disimpan. Kosongkan kolom untuk mempertahankan nilainya saat ini.';
         accountStatus.dataset.state = 'error';
         return;
     }
@@ -1331,19 +1330,19 @@ accountForm.addEventListener('submit', async (event) => {
             if (apiKey) await desktopBridge.saveCredential('apiKey', apiKey);
             if (cookie) await detectRobloxCreators();
         } else {
-            if (apiKey) throw new Error('Open Cloud API keys can only be used by the desktop app.');
+            if (apiKey) throw new Error('API key Open Cloud hanya dapat digunakan di aplikasi desktop.');
             if (cookie) browserRobloxCookie = cookie;
         }
         robloxCookieInput.value = '';
         openCloudKeyInput.value = '';
         if (desktopBridge) await refreshCredentialStatus();
         else {
-            robloxCookieState.textContent = browserRobloxCookie ? 'Cookie active in this tab' : 'Cookie not connected';
+            robloxCookieState.textContent = browserRobloxCookie ? 'Cookie aktif di tab ini' : 'Cookie belum terhubung';
             robloxCookieState.dataset.state = browserRobloxCookie ? 'ready' : 'missing';
             renderRobloxProfile();
         }
     } catch (error) {
-        accountStatus.textContent = `Could not save credentials: ${error.message || 'unknown error'}.`;
+        accountStatus.textContent = `Tidak dapat menyimpan kredensial: ${error.message || 'kesalahan tidak diketahui'}.`;
         accountStatus.dataset.state = 'error';
     }
 });
@@ -1351,7 +1350,7 @@ accountForm.addEventListener('submit', async (event) => {
 clearCredentialsButton.addEventListener('click', async () => {
     try {
         if (desktopBridge && !desktopCredentialBridgeAvailable) {
-            throw new Error(`This desktop app is out of date. Install the latest version from ${desktopUpdateUrl}.`);
+            throw new Error(`Aplikasi desktop ini sudah usang. Pasang versi terbaru dari ${desktopUpdateUrl}.`);
         }
         if (desktopBridge) {
             await desktopBridge.clearCredential('cookie');
@@ -1365,7 +1364,7 @@ clearCredentialsButton.addEventListener('click', async () => {
         creatorTypeInput.value = 'user';
         renderActiveAccount();
         renderCreatorOptions();
-        creatorDetectionStatus.textContent = 'Profile and groups cleared.';
+        creatorDetectionStatus.textContent = 'Profil dan grup telah dihapus.';
         creatorDetectionStatus.dataset.state = '';
         robloxCookieInput.value = '';
         openCloudKeyInput.value = '';
@@ -1373,19 +1372,19 @@ clearCredentialsButton.addEventListener('click', async () => {
         accountStatus.dataset.state = '';
         if (desktopBridge) await refreshCredentialStatus();
         else {
-            robloxCookieState.textContent = 'Cookie not connected';
+            robloxCookieState.textContent = 'Cookie belum terhubung';
             robloxCookieState.dataset.state = 'missing';
         }
     } catch (error) {
-        accountStatus.textContent = `Could not remove credentials: ${error.message || 'unknown error'}.`;
+        accountStatus.textContent = `Tidak dapat menghapus kredensial: ${error.message || 'kesalahan tidak diketahui'}.`;
         accountStatus.dataset.state = 'error';
     }
 });
 
 if (!desktopBridge && typeof window.showDirectoryPicker !== 'function') {
     folderButton.disabled = true;
-    folderButton.title = 'Folder selection is not supported by this browser.';
-    folderStatus.textContent = 'Folder selection is not supported in this browser; downloads use its default location.';
+    folderButton.title = 'Pemilihan folder tidak didukung oleh browser ini.';
+    folderStatus.textContent = 'Pemilihan folder tidak didukung di browser ini; unduhan akan menggunakan lokasi default.';
 }
 
 folderButton.addEventListener('click', async () => {
@@ -1396,18 +1395,18 @@ folderButton.addEventListener('click', async () => {
             downloadDirectory = null;
             downloadFolderPath = selectedFolder.path;
             folderPath.value = selectedFolder.path;
-            folderStatus.textContent = `Files will be saved directly to ${selectedFolder.path}.`;
+            folderStatus.textContent = `File akan langsung disimpan ke ${selectedFolder.path}.`;
             logEvent(`Download folder selected: ${selectedFolder.path}.`, 'success');
             return;
         }
         downloadDirectory = await window.showDirectoryPicker({ mode: 'readwrite' });
         downloadFolderPath = null;
         folderPath.value = downloadDirectory.name;
-        folderStatus.textContent = `Files will be saved directly to the selected “${downloadDirectory.name}” folder. Your browser hides its full path; selection lasts for this tab session.`;
+        folderStatus.textContent = `File akan langsung disimpan ke folder “${downloadDirectory.name}”. Browser menyembunyikan lokasi lengkap; pilihan berlaku selama sesi tab ini.`;
         logEvent(`Download folder selected: ${downloadDirectory.name}.`, 'success');
     } catch (error) {
         if (error.name === 'AbortError') return;
-        folderStatus.textContent = `Could not select folder: ${error.message || 'permission denied'}. Downloads will use the browser's default location.`;
+        folderStatus.textContent = `Tidak dapat memilih folder: ${error.message || 'izin ditolak'}. Unduhan akan menggunakan lokasi default browser.`;
         folderPath.value = '';
         downloadDirectory = null;
         downloadFolderPath = null;
@@ -1429,13 +1428,13 @@ async function uniqueFileHandle(directory, filename) {
             return { handle: await directory.getFileHandle(candidate, { create: true }), filename: candidate };
         }
     }
-    throw new Error('Could not find an unused filename in the selected folder.');
+    throw new Error('Tidak dapat menemukan nama file yang belum digunakan di folder pilihan.');
 }
 
 async function saveBlob(blob, filename, assetId) {
     if (desktopBridge) {
         if (!downloadFolderPath) {
-            throw new Error('Choose a download folder before starting the download.');
+            throw new Error('Pilih folder unduhan sebelum memulai.');
         }
         const savedFile = await desktopBridge.saveDownload(filename, await blob.arrayBuffer(), String(assetId));
         return { filename: savedFile.filename, location: savedFile.path };
@@ -1450,7 +1449,7 @@ async function saveBlob(blob, filename, assetId) {
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
-        return { filename, location: 'the browser download location' };
+        return { filename, location: 'lokasi unduhan browser' };
     }
 
     const { handle, filename: uniqueFilename } = await uniqueFileHandle(downloadDirectory, filename);
@@ -1466,7 +1465,7 @@ async function saveBlob(blob, filename, assetId) {
         }
         throw error;
     }
-    return { filename: uniqueFilename, location: `the selected folder "${downloadDirectory.name}"` };
+    return { filename: uniqueFilename, location: `folder pilihan "${downloadDirectory.name}"` };
 }
 
 function setLoading(isLoading) {
@@ -1478,9 +1477,9 @@ function setLoading(isLoading) {
 
 cancelButton.addEventListener('click', () => {
     if (!activeOperationController || activeOperationController.signal.aborted) return;
-    activeOperationController.abort(new DOMException('Process cancelled by user.', 'AbortError'));
+    activeOperationController.abort(new DOMException('Proses dibatalkan oleh pengguna.', 'AbortError'));
     cancelButton.disabled = true;
-    status.textContent = 'Stopping the current process…';
+    status.textContent = 'Menghentikan proses saat ini…';
     logEvent('Cancellation requested; stopping the current request.', 'error');
 });
 
@@ -1501,17 +1500,17 @@ clearAllButton.addEventListener('click', () => {
     assetListPagination.hidden = true;
     assetList.dataset.preflight = 'false';
     folderPath.value = desktopBridge
-        ? downloadFolderPath || 'Loading default Downloads folder…'
-        : 'Browser default location (path hidden)';
+        ? downloadFolderPath || 'Memuat folder Unduhan default…'
+        : 'Lokasi unduhan default browser (jalur disembunyikan)';
     assetList.replaceChildren();
     logList.replaceChildren();
     results.classList.remove('visible');
     resultCount.textContent = '';
     meter.classList.remove('visible', 'indeterminate');
     meterFill.style.width = '0%';
-    status.textContent = 'All inputs and results cleared.';
+    status.textContent = 'Semua masukan dan hasil telah dihapus.';
     folderStatus.textContent = desktopBridge
-        ? 'Files will be saved to the default Downloads folder or the folder you choose.'
+        ? 'File akan disimpan di folder Unduhan default atau folder pilihan Anda.'
         : '';
     assetFileInput.value = '';
     importedAssetNames.clear();
@@ -1519,17 +1518,17 @@ clearAllButton.addEventListener('click', () => {
 });
 
 if (desktopBridge) {
-    folderPath.value = 'Loading default Downloads folder…';
+    folderPath.value = 'Memuat folder Unduhan default…';
     void desktopBridge.getDownloadFolder().then(({ path }) => {
         downloadFolderPath = path;
         folderPath.value = path;
-        folderStatus.textContent = `Files will be saved to ${path}. Use Browse Files to choose another folder.`;
+        folderStatus.textContent = `File akan disimpan ke ${path}. Gunakan Pilih folder untuk memilih lokasi lain.`;
     }).catch((error) => {
         folderPath.value = '';
-        folderStatus.textContent = `Could not determine the Downloads folder: ${error.message || 'unknown error'}. Choose a folder before downloading.`;
+        folderStatus.textContent = `Tidak dapat menentukan folder Unduhan: ${error.message || 'kesalahan tidak diketahui'}. Pilih folder sebelum mengunduh.`;
     });
 } else {
-    folderPath.value = 'Browser default location (path hidden)';
+    folderPath.value = 'Lokasi unduhan default browser (jalur disembunyikan)';
     folderStatus.textContent = '';
 }
 
@@ -1656,7 +1655,7 @@ function updateAssetIdCount() {
     const rawIds = parseList(assetInput.value);
     const uniqueCount = new Set(rawIds).size;
     const duplicateCount = rawIds.length - uniqueCount;
-    assetIdCount.textContent = `${uniqueCount.toLocaleString()} / ${MAX_ASSET_IDS.toLocaleString()} IDs${duplicateCount ? ` · ${duplicateCount.toLocaleString()} duplicates removed` : ''}`;
+    assetIdCount.textContent = `${uniqueCount.toLocaleString('id-ID')} / ${MAX_ASSET_IDS.toLocaleString('id-ID')} ID${duplicateCount ? ` · ${duplicateCount.toLocaleString('id-ID')} duplikat dihapus` : ''}`;
     assetIdCount.dataset.overLimit = String(uniqueCount > MAX_ASSET_IDS);
 }
 
@@ -1689,7 +1688,7 @@ assetFileInput.addEventListener('change', async () => {
         const importedEntries = assetIdParser.extractRobloxAssetEntries(importedText);
         const importedIds = importedEntries.map((entry) => entry.assetId);
         if (!importedIds.length) {
-            throw new Error('No recognizable Roblox asset ID was found. Use a numeric ID, Roblox asset URL, or a named asset field such as AssetId or SoundId.');
+            throw new Error('ID aset Roblox tidak ditemukan. Gunakan ID numerik, tautan aset Roblox, atau kolom bernama seperti AssetId atau SoundId.');
         }
         for (const entry of assetIdParser.extractRobloxAssetEntries(assetInput.value)) {
             if (entry.name || entry.playbackSpeed !== undefined || entry.collectionName) importedAssetNames.set(entry.assetId, entry);
@@ -1699,16 +1698,16 @@ assetFileInput.addEventListener('change', async () => {
         }
         const combined = [...new Set([...parseList(assetInput.value), ...importedIds])];
         if (combined.length > MAX_ASSET_IDS) {
-            throw new Error(`Total input berisi ${combined.length.toLocaleString()} asset ID unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString()}. File tidak ditambahkan.`);
+            throw new Error(`Total input berisi ${combined.length.toLocaleString('id-ID')} ID aset unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString('id-ID')}. File tidak ditambahkan.`);
         }
         clearPreflight();
         assetInput.value = [...new Set([...parseList(assetInput.value), ...importedIds])].join('\n');
         updateAssetIdCount();
-        status.textContent = `${importedIds.length.toLocaleString()} ID terbaca dari ${files.length} file; hanya ID unik yang dimasukkan. Total ${combined.length.toLocaleString()} ID siap.`;
+        status.textContent = `${importedIds.length.toLocaleString('id-ID')} ID terbaca dari ${files.length.toLocaleString('id-ID')} file; hanya ID unik yang dimasukkan. Total ${combined.length.toLocaleString('id-ID')} ID siap.`;
         results.classList.add('visible');
         logEvent(`Imported ${files.length} text file(s); ${combined.length.toLocaleString()} unique asset ID(s) recognized.`, 'success');
     } catch (error) {
-        status.textContent = error.message || 'Could not import the selected files.';
+        status.textContent = error.message || 'Tidak dapat mengimpor file yang dipilih.';
         results.classList.add('visible');
         logEvent(`File import failed: ${error.message || 'unknown error'}.`, 'error');
     } finally {
@@ -1730,7 +1729,7 @@ function extensionFor(assetTypeId) {
 }
 
 function formatBytes(bytes) {
-    if (!Number.isFinite(bytes) || bytes < 0) return 'Not available before download';
+    if (!Number.isFinite(bytes) || bytes < 0) return 'Tidak tersedia sebelum diunduh';
     if (bytes < 1024) return `${bytes} B`;
     const units = ['KB', 'MB', 'GB'];
     let size = bytes / 1024;
@@ -1750,7 +1749,7 @@ function logEvent(message, kind = 'info') {
     const time = document.createElement('time');
     time.className = 'log-time';
     time.dateTime = new Date().toISOString();
-    time.textContent = new Date().toLocaleTimeString();
+    time.textContent = new Date().toLocaleTimeString('id-ID');
     const detail = document.createElement('span');
     detail.textContent = message;
     row.append(time, detail);
@@ -1765,7 +1764,7 @@ function renderAssets(assets) {
     assetProcessingStates.clear();
     renderAssetPage();
     results.classList.add('visible');
-    resultCount.textContent = `${assets.length} ${assets.length === 1 ? 'asset' : 'assets'}`;
+    resultCount.textContent = `${assets.length} aset`;
 }
 
 function filteredAssetRecords() {
@@ -1887,7 +1886,7 @@ function updatePreflightSummary(assets, rawIds) {
     const confirmed = assets.filter((asset) => asset.metadata).length;
     const duplicates = Math.max(0, rawIds.length - new Set(rawIds).size);
     const unconfirmed = assets.length - confirmed;
-    preflightSummary.textContent = `${assets.length.toLocaleString()} unique ID(s) · ${duplicates.toLocaleString()} duplicate(s) removed · ${confirmed.toLocaleString()} metadata-confirmed · ${unconfirmed.toLocaleString()} unconfirmed · file sizes unknown until transfer.`;
+    preflightSummary.textContent = `${assets.length.toLocaleString('id-ID')} ID unik · ${duplicates.toLocaleString('id-ID')} duplikat dihapus · ${confirmed.toLocaleString('id-ID')} metadata terkonfirmasi · ${unconfirmed.toLocaleString('id-ID')} belum terkonfirmasi · ukuran file belum diketahui hingga transfer.`;
 }
 
 function clearPreflight() {
@@ -1957,10 +1956,10 @@ async function readResponseBlob(response, contentLength) {
         if (contentLength) {
             meter.classList.remove('indeterminate');
             meterFill.style.width = `${Math.min(100, (received / contentLength) * 100)}%`;
-            status.textContent = `Receiving file… ${formatBytes(received)} / ${formatBytes(contentLength)}`;
+            status.textContent = `Menerima file… ${formatBytes(received)} / ${formatBytes(contentLength)}`;
         } else {
             meter.classList.add('indeterminate');
-            status.textContent = `Receiving file… ${formatBytes(received)} received`;
+            status.textContent = `Menerima file… ${formatBytes(received)} diterima`;
         }
     }
     return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
@@ -2128,7 +2127,7 @@ async function downloadIndividualAssetBatch({
         let abortRequest;
         const receivedByAsset = new Map();
         try {
-            status.textContent = 'Verifying the next part of your download…';
+            status.textContent = 'Memverifikasi bagian unduhan berikutnya…';
             turnstileChallenge = await requestTurnstileToken(operationController.signal);
             if (operationController.signal.aborted) throw operationController.signal.reason;
 
@@ -2330,7 +2329,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const creatorName = selectedCreator?.name || selectedCreator?.displayName || '';
 
         logEvent(`Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
-        status.textContent = `Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets…`;
+        status.textContent = `Mempublikasikan ulang ${assetsToPublish.length} file aset sebagai aset Roblox baru…`;
         for (const asset of assetsToPublish) {
             updateLogQueueAsset(asset.originalAssetId, {
                 status: 'publishing',
@@ -2362,13 +2361,13 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const succeeded = results.filter((result) => !result.error && !result.skipped).length;
         const skipped = results.filter((result) => result.skipped).length;
         const failed = results.filter((result) => !result.skipped && result.error).length;
-        status.textContent += ` Auto-publish: ${succeeded} submitted, ${skipped} skipped by Roblox format limits, ${failed} failed. See Log History for results and new asset IDs.`;
+        status.textContent += ` Publikasi otomatis: ${succeeded} dikirim, ${skipped} dilewati karena batas format Roblox, ${failed} gagal. Lihat Riwayat untuk hasil dan ID aset baru.`;
         if (results.some((result) => result.assetId && !result.pending && !result.error && !result.libraryError)) {
             await refreshPublishedAssets();
         }
     } catch (error) {
         updateLogQueueBatch({ status: 'failed', message: error.message || 'Automatic publishing failed.' }, ['downloaded', 'publishing']);
-        status.textContent = `Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`;
+        status.textContent = `Publikasi ulang otomatis dihentikan: ${error.message || 'kesalahan tidak diketahui'}. File yang diunduh tetap tersimpan.`;
         logEvent(`Automatic republishing stopped: ${error.message || 'unknown error'}. Downloaded files remain saved.`, 'error');
     }
 }
@@ -2381,7 +2380,7 @@ form.addEventListener('submit', async (event) => {
     const placeIdParts = placeIdValues ? placeIdValues.split(/[\s,;]+/) : [];
     const placeIdHints = [...new Set(placeIdParts)];
     if (enteredIds.length < 1 || enteredIds.length > MAX_ASSET_IDS || enteredIds.some((id) => !/^\d{1,20}$/.test(id))) {
-        status.textContent = `Enter 1–${MAX_ASSET_IDS.toLocaleString()} unique numeric asset IDs (up to 20 digits each). Duplicates are removed automatically.`;
+        status.textContent = `Masukkan 1–${MAX_ASSET_IDS.toLocaleString('id-ID')} ID aset numerik unik (maksimal 20 digit). Duplikat dihapus otomatis.`;
         results.classList.add('visible');
         return;
     }
@@ -2397,13 +2396,13 @@ form.addEventListener('submit', async (event) => {
         ? enteredIds.filter((assetId) => preflightSelectedAssetIds.has(assetId))
         : enteredIds;
     if (!assetIds.length) {
-        status.textContent = 'Select at least one asset in the preflight review before starting the download.';
+        status.textContent = 'Pilih setidaknya satu aset pada tinjauan awal sebelum memulai unduhan.';
         return;
     }
     const namesById = preparedJob?.namesById || requestedAssetNames();
     if (desktopBridge && !downloadFolderPath) {
-        status.textContent = 'Choose a download folder to show its full path and save the file there.';
-        folderStatus.textContent = 'Choose a destination folder before starting the download.';
+        status.textContent = 'Pilih folder unduhan untuk melihat lokasi lengkap dan menyimpan file di sana.';
+        folderStatus.textContent = 'Pilih folder tujuan sebelum memulai unduhan.';
         results.classList.add('visible');
         return;
     }
@@ -2414,13 +2413,13 @@ form.addEventListener('submit', async (event) => {
                 ? (await desktopBridge.getRobloxCookieForDownload()).trim()
                 : browserRobloxCookie;
         } catch (error) {
-            accountStatus.textContent = `Could not read the saved Roblox cookie: ${error.message || 'unknown error'}.`;
+            accountStatus.textContent = `Tidak dapat membaca cookie Roblox tersimpan: ${error.message || 'kesalahan tidak diketahui'}.`;
             accountStatus.dataset.state = 'error';
             selectView('accounts');
             return;
         }
         if (!cookie) {
-            accountStatus.textContent = 'Add your own Roblox cookie in Accounts before requesting a download.';
+            accountStatus.textContent = 'Tambahkan cookie Roblox milik Anda di menu Akun sebelum memulai unduhan.';
             accountStatus.dataset.state = 'error';
             selectView('accounts');
             return;
@@ -2432,7 +2431,7 @@ form.addEventListener('submit', async (event) => {
         try {
             clearedPublishedCount = await clearPublishedAssetsForNewDownload();
         } catch (error) {
-            status.textContent = `Could not clear the local Published library: ${error.message || 'unknown error'}. No download was started.`;
+            status.textContent = `Tidak dapat mengosongkan pustaka terpublikasi lokal: ${error.message || 'kesalahan tidak diketahui'}. Unduhan tidak dimulai.`;
             results.classList.add('visible');
             return;
         }
@@ -2456,7 +2455,7 @@ form.addEventListener('submit', async (event) => {
     meter.classList.add('visible', 'indeterminate');
     meterFill.style.width = '';
     setLoading(true);
-    status.textContent = preparedJob ? 'Preparing the reviewed assets…' : 'Requesting asset metadata…';
+    status.textContent = preparedJob ? 'Menyiapkan aset yang ditinjau…' : 'Meminta metadata aset…';
     if (!preparedJob) {
         logEvent(`Checking ${enteredIds.length} numeric asset ID(s); this format check does not prove that Roblox recognizes them.`);
         logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
@@ -2487,7 +2486,7 @@ form.addEventListener('submit', async (event) => {
                 updateLogQueueBatch({ status: 'cancelled', message: 'Cancelled before metadata inspection completed.' }, ['queued', 'inspecting']);
             }
             if (!clearAfterCancel) {
-                status.textContent = 'Process cancelled. Any files already saved remain in the destination folder.';
+                status.textContent = 'Proses dibatalkan. File yang sudah disimpan tetap berada di folder tujuan.';
                 logEvent('Process cancelled before the download request.', 'error');
             }
             setLoading(false);
@@ -2524,7 +2523,7 @@ form.addEventListener('submit', async (event) => {
         preflightStartButton.hidden = false;
         assetListPage = 0;
         renderAssetPage();
-        status.textContent = 'Preflight complete. Review metadata, choose assets to include, then start the download. File sizes are checked while streaming.';
+        status.textContent = 'Pemeriksaan awal selesai. Tinjau metadata, pilih aset yang disertakan, lalu mulai unduhan. Ukuran file diperiksa saat diterima.';
         meter.classList.remove('visible', 'indeterminate');
         meterFill.style.width = '0%';
         setLoading(false);
@@ -2561,7 +2560,7 @@ form.addEventListener('submit', async (event) => {
                 for (const assetId of batchAssetIds) {
                     updateLogQueueAsset(assetId, { status: 'downloading', message: 'Downloading as part of this job.' });
                 }
-                status.textContent = `Downloading ${assetIds.length} assets; ${savedAssetIds.size} saved so far…`;
+                status.textContent = `Mengunduh ${assetIds.length} aset; ${savedAssetIds.size} sudah disimpan…`;
                 try {
                     const downloadAssetBatch = (assetIdsForBatch) => downloadIndividualAssetBatch({
                         assetIds: assetIdsForBatch,
@@ -2576,7 +2575,7 @@ form.addEventListener('submit', async (event) => {
                                 namesById,
                                 inspectedAssets.find((asset) => asset.assetId === file.assetId)?.metadata?.name || '',
                             );
-                            status.textContent = `Saving file: ${filename}…`;
+                            status.textContent = `Menyimpan file: ${filename}…`;
                             const savedFile = await saveBlob(file.blob, filename, file.assetId);
                             savedAssetIds.add(file.assetId);
                             downloadFailedIds.delete(file.assetId);
@@ -2602,7 +2601,7 @@ form.addEventListener('submit', async (event) => {
                             const progress = size ? received / size : 1;
                             meter.classList.remove('indeterminate');
                             meterFill.style.width = `${Math.min(100, ((savedAssetIds.size + progress) / assetIds.length) * 100)}%`;
-                            status.textContent = `Receiving assets… ${savedAssetIds.size} of ${assetIds.length} complete · ${formatBytes(received)} / ${formatBytes(size)}`;
+                            status.textContent = `Menerima aset… ${savedAssetIds.size} dari ${assetIds.length} selesai · ${formatBytes(received)} / ${formatBytes(size)}`;
                         },
                         onError: async (assetId, message, attempts, _processed, _total, statusCode, errorCode) => {
                             if (errorCode === 'REQUEST_BYTE_LIMIT') {
@@ -2701,8 +2700,8 @@ form.addEventListener('submit', async (event) => {
                 ? downloadFolderPath
                 : savedFiles[0]?.location || downloadDirectory?.name || 'your Downloads folder';
             status.textContent = failedAssetList.length
-                ? `Saved ${savedFiles.length} of ${assetIds.length} files to ${destination}; ${failedAssetList.length} still need attention.`
-                : `Saved ${savedFiles.length} separate files to ${destination} · ${formatBytes(totalSize)} total.`;
+                ? `${savedFiles.length} dari ${assetIds.length} file disimpan ke ${destination}; ${failedAssetList.length} masih perlu ditangani.`
+                : `${savedFiles.length} file terpisah disimpan ke ${destination} · total ${formatBytes(totalSize)}.`;
             logEvent(
                 failedAssetList.length
                     ? `Finished: ${savedFiles.length} saved, ${failedAssetList.length} still need attention.`
@@ -2719,11 +2718,11 @@ form.addEventListener('submit', async (event) => {
         }
 
         updateLogQueueAsset(assetIds[0], { status: 'downloading', message: 'Preparing the authorized download request.' });
-        status.textContent = 'Complete the security check to continue…';
+        status.textContent = 'Selesaikan pemeriksaan keamanan untuk melanjutkan…';
         logEvent('Requesting a one-time security verification token.');
         turnstileChallenge = await requestTurnstileToken(operationController.signal);
         logEvent('Turnstile issued a one-time token; submitting the authorized download request.', 'success');
-        status.textContent = 'Security check passed. The server is checking access and preparing your download; this can take a few minutes…';
+        status.textContent = 'Pemeriksaan keamanan berhasil. Server sedang memeriksa akses dan menyiapkan unduhan; proses ini dapat berlangsung beberapa menit…';
         logEvent('Sending the download request to the server. Waiting for Roblox access checks and asset preparation.');
         downloadTimeout = window.setTimeout(() => {
             operationController.abort(new DOMException('The server took too long to prepare the download.', 'TimeoutError'));
@@ -2778,7 +2777,7 @@ form.addEventListener('submit', async (event) => {
         });
         downloadFailedIds.delete(assetIds[0]);
         updateDownloadedAsset(assetIds[0], savedFile.filename, blob.size);
-        status.textContent = `Saved ${savedFile.filename} to ${savedFile.location} · ${formatBytes(blob.size)}.`;
+        status.textContent = `${savedFile.filename} disimpan ke ${savedFile.location} · ${formatBytes(blob.size)}.`;
         logEvent(`Transfer complete: ${savedFile.filename}; actual response size ${formatBytes(blob.size)}; saved to ${savedFile.location}.`, 'success');
         if (assetIds.length === 1 && response.headers.get('x-place-cache') === 'saved') {
             logEvent('A successfully resolved Place ID was saved to the shared cache.', 'success');

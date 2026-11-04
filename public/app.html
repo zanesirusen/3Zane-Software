@@ -25,21 +25,27 @@
         * { box-sizing: border-box; }
         html { min-height: 100%; background: #050910; }
         body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: transparent; }
-        body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; }
+        body.desktop-app { height: 100vh; min-height: 0; overflow: hidden; background: #070b12; }
         .desktop-app { -webkit-app-region: no-drag; }
         .desktop-titlebar-drag { display: none; }
-        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid rgba(75,155,255,.16); background: linear-gradient(90deg, #111720, #0a101a); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
+        .desktop-app .desktop-titlebar-drag { position: fixed; inset: 0 0 auto 0; z-index: 40; display: flex; align-items: center; height: 42px; padding: 0 14px; border-bottom: 1px solid rgba(128,157,196,.12); background: linear-gradient(100deg, rgba(14,22,34,.98), rgba(8,14,23,.98)); color: #e7edf6; font-size: 12px; font-weight: 600; letter-spacing: .01em; cursor: move; user-select: none; -webkit-app-region: drag; }
         .desktop-app.custom-window-controls-ready .desktop-titlebar-drag { right: 0; }
         .desktop-app .desktop-window-controls, .desktop-app .desktop-window-control { -webkit-app-region: no-drag; pointer-events: auto; }
         .desktop-app:not(.custom-window-controls-ready) .desktop-window-controls { display: none; }
         .desktop-titlebar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .desktop-window-controls { display: flex; height: 100%; align-items: stretch; margin-left: auto; -webkit-app-region: no-drag; }
-        .desktop-window-control { display: grid; width: 44px; min-height: 0; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: #dce5f0; font: 15px/1 "Segoe UI", sans-serif; cursor: default; -webkit-app-region: no-drag; }
-        .desktop-window-control:hover { border-color: transparent; background: rgba(185,204,229,.14); box-shadow: none; }
-        .desktop-window-control:active { background: rgba(185,204,229,.22); }
-        .desktop-window-control-close:hover { background: #c42b1c; color: #fff; }
-        .desktop-window-control-close:active { background: #a52116; }
-        .desktop-window-control:focus-visible { outline: 1px solid #9cc8f5; outline-offset: -3px; }
+        .desktop-window-controls { display: flex; height: 100%; align-items: center; gap: 8px; margin-right: 14px; -webkit-app-region: no-drag; }
+        .desktop-window-control { position: relative; display: grid; width: 13px; min-height: 13px; height: 13px; place-items: center; padding: 0; border: 1px solid rgba(0,0,0,.2); border-radius: 50%; background: #8793a4; color: transparent; font-size: 0; cursor: default; -webkit-app-region: no-drag; transition: filter .16s, transform .16s, box-shadow .16s; }
+        .desktop-window-control:hover { transform: scale(1.12); border-color: rgba(0,0,0,.24); box-shadow: none; filter: brightness(1.08); }
+        .desktop-window-control:active { transform: scale(.94); filter: brightness(.9); }
+        .desktop-window-control[data-window-control="close"] { order: 0; background: #ff625a; box-shadow: 0 0 10px rgba(255,98,90,.18); }
+        .desktop-window-control[data-window-control="minimize"] { order: 1; background: #ffc04d; box-shadow: 0 0 10px rgba(255,192,77,.14); }
+        .desktop-window-control[data-window-control="toggle-maximize"] { order: 2; background: #36c978; box-shadow: 0 0 10px rgba(54,201,120,.14); }
+        .desktop-window-control:hover::after { color: rgba(22,28,37,.8); font: 700 9px/1 "Segoe UI", sans-serif; }
+        .desktop-window-control[data-window-control="close"]:hover::after { content: "×"; }
+        .desktop-window-control[data-window-control="minimize"]:hover::after { content: "−"; }
+        .desktop-window-control[data-window-control="toggle-maximize"]:hover::after { content: "+"; }
+        .desktop-window-control:focus-visible { outline: 2px solid #d5e7ff; outline-offset: 3px; }
+        .desktop-titlebar-name { flex: 1; text-align: center; padding-right: 35px; color: #b6c4d7; font-size: 11px; letter-spacing: .025em; }
         body:not(.app-ready) main, body:not(.app-ready) #particle-field { visibility: hidden; }
         body:not(.access-granted) main { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .32s ease, visibility 0s linear .32s; }
         body:not(.access-granted) #particle-field { visibility: hidden; }
@@ -72,6 +78,26 @@
         .desktop-app:not(.startup-complete) .access-card { opacity: 0 !important; transform: translateY(10px) scale(.99); }
         .startup-complete.access-granted main { animation: dashboard-arrive .52s cubic-bezier(.2,.75,.25,1) both; }
         @keyframes dashboard-arrive { from { opacity: 0; transform: translateY(12px) scale(.995); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        .desktop-app { --line: rgba(141,166,200,.14); --panel: rgba(11,19,31,.96); }
+        .desktop-app .app-sidebar { border-color: rgba(125,155,194,.17); border-radius: 18px; background: linear-gradient(155deg, rgba(15,25,39,.98), rgba(8,14,23,.98)); box-shadow: 0 18px 44px rgba(0,0,0,.3), inset 0 1px rgba(225,238,255,.04); }
+        .desktop-app .sidebar-nav button { min-height: 42px; border-radius: 11px; }
+        .desktop-app .sidebar-nav button[aria-current="page"] { border-color: rgba(117,180,255,.24); border-radius: 11px; background: linear-gradient(105deg, rgba(44,118,197,.25), rgba(57,112,175,.08)); box-shadow: inset 3px 0 #72b5ff; }
+        .desktop-app .panel, .desktop-app .dashboard-card, .desktop-app .account-card, .desktop-app .live-card, .desktop-app .active-account-card, .desktop-app .roblox-profile-card { border-color: rgba(133,160,197,.16); border-radius: 18px; background: linear-gradient(145deg, rgba(17,29,45,.96), rgba(9,16,27,.98)); box-shadow: 0 12px 30px rgba(0,0,0,.16), inset 0 1px rgba(229,240,255,.035); }
+        .desktop-app .panel-inner { border-radius: 17px; background: linear-gradient(145deg, rgba(13,23,37,.98), rgba(8,15,25,.98)); }
+        .desktop-app .section-heading h2, .desktop-app .dashboard-card h2, .desktop-app .account-card h2 { letter-spacing: -.025em; }
+        .desktop-app button, .desktop-app input, .desktop-app select, .desktop-app textarea { border-radius: 11px; }
+        .desktop-app button { min-height: 40px; }
+        .desktop-app .button-secondary { border-color: rgba(133,170,215,.22); background: linear-gradient(135deg, rgba(29,53,80,.92), rgba(13,27,43,.98)); }
+        .desktop-app .button-secondary:hover { border-color: rgba(131,187,250,.43); background: linear-gradient(135deg, rgba(37,71,107,.96), rgba(16,35,55,.98)); }
+        .desktop-app .sidebar-status { margin-top: 12px; padding: 11px 8px; border: 1px solid rgba(138,162,194,.12); border-radius: 11px; background: rgba(255,255,255,.025); }
+        .desktop-app .sidebar-status[data-state="checking"] .live-dot { background: #ffc04d; box-shadow: 0 0 10px rgba(255,192,77,.45); }
+        .desktop-app .sidebar-status[data-state="online"] .live-dot { background: #36c978; box-shadow: 0 0 10px rgba(54,201,120,.5); }
+        .desktop-app .sidebar-status[data-state="offline"] .live-dot { background: #ff625a; box-shadow: 0 0 10px rgba(255,98,90,.48); }
+        .desktop-app .account-status[data-state="error"], .desktop-app .creator-detection-status[data-state="error"], .desktop-app .library-status[data-state="error"] { color: #ff938c !important; }
+        .desktop-app .creator-detection-status[data-state="success"] { color: #74d89e !important; }
+        .desktop-app .active-account-metric-value[data-state="ready"] { color: #74d89e; }
+        .desktop-app .active-account-metric-value[data-state="missing"] { color: #ffc965; }
+        .desktop-app .desktop-app-scroll-indicator { border-radius: 999px; }
         body::before {
             position: fixed; inset: 0; z-index: -2; content: "";
             background: radial-gradient(ellipse at 50% -20%, rgba(30, 82, 150, .1), transparent 54%),
@@ -85,7 +111,7 @@
         .desktop-app { font-size: clamp(12px, 1.1vw, 14px); }
         .desktop-app main, .desktop-app main * { -webkit-app-region: no-drag; }
         .app-shell { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 20px; }
-        .desktop-app main { position: fixed; inset: 36px 0 0; width: min(100% - 24px, 1360px); height: calc(100vh - 36px); margin: 0 auto; padding: 10px 0 12px; overflow: hidden; }
+        .desktop-app main { position: fixed; inset: 42px 0 0; width: min(100% - 24px, 1360px); height: calc(100vh - 42px); margin: 0 auto; padding: 10px 0 12px; overflow: hidden; }
         .desktop-app .app-shell { height: 100%; grid-template-columns: 176px minmax(0, 1fr); align-items: start; gap: 14px; overflow: hidden; }
         .app-sidebar { position: sticky; top: 8px; display: flex; min-height: min(690px, calc(100vh - 28px)); flex-direction: column; padding: 14px 11px 18px; border: 1px solid var(--line); border-radius: 16px; background: rgba(8,17,30,.94); box-shadow: 0 18px 50px rgba(0,0,0,.3), 0 0 35px rgba(36,124,255,.06); }
         .sidebar-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px 15px; border-bottom: 1px solid var(--line); }
@@ -176,7 +202,7 @@
         .desktop-app .sidebar-nav button { min-height: 32px; padding-block: 0; }
         .desktop-app .sidebar-caption { font-size: .6rem; }
         .desktop-app .app-main { min-width: 0; min-height: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-color: #42546b transparent; scrollbar-width: thin; padding: 0 9px 32px 0; }
-        .desktop-app .app-sidebar { position: relative; top: auto; height: calc(100vh - 62px); min-height: 0; overflow: hidden; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; align-self: flex-start; }
+        .desktop-app .app-sidebar { position: relative; top: auto; height: calc(100vh - 68px); min-height: 0; overflow: hidden; scrollbar-width: none; padding-bottom: 10px; display: flex; flex-direction: column; align-self: flex-start; }
         .desktop-app .app-main > .app-view > header h1 { margin-top: 7px; }
         .live-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
         .live-header h1 { margin-bottom: 8px; }
@@ -378,10 +404,10 @@
         .log summary { display: flex; min-height: 43px; align-items: center; gap: 9px; padding: 10px 14px; color: #c4d1e0; font-size: .78rem; font-weight: 700; cursor: pointer; list-style: none; }
         .log summary::-webkit-details-marker { display: none; }
         .log summary::before { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #75859a; box-shadow: 0 0 8px rgba(117,133,154,.28); content: ""; transition: background .2s, box-shadow .2s; }
-        .log summary::after { margin-left: auto; padding: 3px 8px; border: 1px solid rgba(129,157,194,.14); border-radius: 99px; color: #8291a5; content: "Ready"; font-size: .62rem; font-weight: 650; letter-spacing: .04em; }
+        .log summary::after { margin-left: auto; padding: 3px 8px; border: 1px solid rgba(129,157,194,.14); border-radius: 99px; color: #8291a5; content: "Siap"; font-size: .62rem; font-weight: 650; letter-spacing: .04em; }
         .results[data-processing="true"] .log { border-color: rgba(83,134,195,.38); box-shadow: inset 0 1px rgba(194,214,239,.04), 0 0 24px rgba(37,88,148,.12); }
         .results[data-processing="true"] .log summary::before { background: #83a9d2; box-shadow: 0 0 6px rgba(111,160,215,.65), 0 0 15px rgba(62,119,181,.55); animation: process-pulse 1.5s ease-in-out infinite; }
-        .results[data-processing="true"] .log summary::after { border-color: rgba(83,134,195,.25); background: rgba(37,76,123,.16); color: #9db8d7; content: "Processing"; }
+        .results[data-processing="true"] .log summary::after { border-color: rgba(83,134,195,.25); background: rgba(37,76,123,.16); color: #9db8d7; content: "Memproses"; }
         @keyframes process-pulse { 50% { opacity: .52; box-shadow: 0 0 3px rgba(111,160,215,.4), 0 0 8px rgba(62,119,181,.3); } }
         .log-list { display: grid; gap: 0; max-height: 220px; margin: 0; padding: 0 14px 10px; overflow: auto; list-style: none; scrollbar-color: #263b55 transparent; scrollbar-width: thin; }
         .log-list li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(129,157,194,.09); color: #aebed0; font: .72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; animation: log-arrive .34s ease both; animation-delay: min(calc(var(--log-index, 0) * 75ms), 600ms); }
@@ -445,12 +471,13 @@
 </head>
 <body>
 <div class="desktop-titlebar-drag">
-    <span class="desktop-titlebar-name">3Zane Asset Downloader</span>
     <div class="desktop-window-controls" role="group" aria-label="Window controls">
-        <button class="desktop-window-control" type="button" data-window-control="minimize" aria-label="Minimize window" title="Minimize">−</button>
-        <button class="desktop-window-control" type="button" data-window-control="toggle-maximize" aria-label="Maximize window" title="Maximize">□</button>
-        <button class="desktop-window-control desktop-window-control-close" type="button" data-window-control="close" aria-label="Close window" title="Close">×</button>
+        <button class="desktop-window-control desktop-window-control-close" type="button" data-window-control="close" aria-label="Tutup jendela" title="Tutup"></button>
+        <button class="desktop-window-control" type="button" data-window-control="minimize" aria-label="Minimalkan jendela" title="Minimalkan"></button>
+        <button class="desktop-window-control" type="button" data-window-control="toggle-maximize" aria-label="Maksimalkan jendela" title="Maksimalkan"></button>
     </div>
+    <span class="desktop-titlebar-name">3Zane Asset Downloader</span>
+    <span class="desktop-titlebar-spacer" aria-hidden="true"></span>
 </div>
 <div id="startup-screen" class="startup-screen" role="status" aria-live="polite">
     <div class="startup-content">
@@ -463,169 +490,169 @@
 <section id="access-gate" class="access-gate" role="dialog" aria-modal="true" aria-labelledby="access-heading">
     <form id="access-form" class="access-card">
         <img class="brand-mark" src="3Zane.png" alt="3Zane">
-        <h1 id="access-heading">Dashboard access</h1>
-        <p>Enter your access key to continue to the 3Zane dashboard.</p>
-        <label for="access-key">Access key</label>
-        <input id="access-key" type="password" autocomplete="off" required maxlength="256" placeholder="Enter your access key">
-        <button id="access-submit" type="submit">Unlock dashboard</button>
+        <h1 id="access-heading">Akses dashboard</h1>
+        <p>Masukkan kunci akses untuk membuka dashboard 3Zane.</p>
+        <label for="access-key">Kunci akses</label>
+        <input id="access-key" type="password" autocomplete="off" required maxlength="256" placeholder="Masukkan kunci akses">
+        <button id="access-submit" type="submit">Buka dashboard</button>
         <p id="access-error" class="access-error" role="status" aria-live="polite"></p>
     </form>
 </section>
 <canvas id="particle-field" aria-hidden="true"></canvas>
 <main class="app-shell">
-    <aside class="app-sidebar" aria-label="Main navigation">
+    <aside class="app-sidebar" aria-label="Navigasi utama">
         <div class="sidebar-brand">
             <img class="brand-mark" src="3Zane.png" alt="">
             <div class="sidebar-brand-name">3Zane<span>Roblox tools</span></div>
         </div>
-        <nav class="sidebar-nav" aria-label="Dashboard tabs">
+        <nav class="sidebar-nav" aria-label="Tab dashboard">
             <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
             <button type="button" data-view="direct-id"><span class="nav-icon" aria-hidden="true">#</span>Direct ID</button>
-            <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Published</button>
-            <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Log History</button>
-            <button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">◇</span>Access</button>
-            <button type="button" data-view="accounts"><span class="nav-icon" aria-hidden="true">◎</span>Accounts</button>
-            <button type="button" data-view="live-status"><span class="nav-icon" aria-hidden="true">◷</span>Live status</button>
+            <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Pustaka aset</button>
+            <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Riwayat</button>
+            <button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">◇</span>Akses</button>
+            <button type="button" data-view="accounts"><span class="nav-icon" aria-hidden="true">◎</span>Akun</button>
+            <button type="button" data-view="live-status"><span class="nav-icon" aria-hidden="true">◷</span>Status langsung</button>
         </nav>
-        <div id="api-status" class="sidebar-status" data-state="checking" role="status" aria-live="polite"><span class="live-dot" aria-hidden="true"></span><span id="api-status-text">Checking API…</span></div>
+        <div id="api-status" class="sidebar-status" data-state="checking" role="status" aria-live="polite"><span class="live-dot" aria-hidden="true"></span><span id="api-status-text">Memeriksa API…</span></div>
         <div class="sidebar-credit"><img class="sidebar-avatar" src="Profile.png" alt=""><span>Made by 3Zane</span></div>
-        <a class="discord-link" href="https://discord.gg/XjnXXj3JDf" target="_blank" rel="noopener noreferrer" aria-label="Join the 3Zane Discord server">
+        <a class="discord-link" href="https://discord.gg/XjnXXj3JDf" target="_blank" rel="noopener noreferrer" aria-label="Gabung ke server Discord 3Zane">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.27 5.34A18.1 18.1 0 0 0 14.82 4a12.8 12.8 0 0 0-.57 1.18 16.8 16.8 0 0 0-4.5 0A12.8 12.8 0 0 0 9.18 4a18.1 18.1 0 0 0-4.45 1.34C1.91 9.5 1.15 13.56 1.53 17.57a18.3 18.3 0 0 0 5.47 2.76c.44-.6.83-1.24 1.17-1.91-.64-.24-1.25-.54-1.82-.9.15-.11.3-.23.44-.35 3.51 1.64 7.32 1.64 10.79 0 .14.12.29.24.44.35-.58.36-1.19.66-1.83.9.34.67.73 1.31 1.17 1.91a18.3 18.3 0 0 0 5.48-2.76c.45-4.65-.77-8.67-3.57-12.23ZM8.5 14.93c-1.06 0-1.93-.98-1.93-2.18s.85-2.19 1.93-2.19c1.09 0 1.95.99 1.93 2.19 0 1.2-.86 2.18-1.93 2.18Zm7 0c-1.06 0-1.93-.98-1.93-2.18s.85-2.19 1.93-2.19c1.09 0 1.95.99 1.93 2.19 0 1.2-.85 2.18-1.93 2.18Z"/></svg>
-            <span>Join our Discord</span>
+            <span>Gabung Discord</span>
         </a>
     </aside>
     <div class="app-main">
     <section id="dashboard-view" class="app-view" aria-labelledby="dashboard-heading">
         <header>
-            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Workspace</div>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Ruang kerja</div>
             <h1 id="dashboard-heading"><span class="title-shine">Dashboard</span></h1>
-            <p class="intro">Workspace overview</p>
+            <p class="intro">Ringkasan ruang kerja</p>
         </header>
-        <section class="active-account-card" aria-label="Active Roblox account">
+        <section class="active-account-card" aria-label="Akun Roblox aktif">
             <div class="active-account-head">
                 <span id="active-account-avatar-wrap" class="active-account-avatar-wrap" aria-hidden="true">
                     <img id="active-account-avatar" class="active-account-avatar" alt="" hidden>
                     <span id="active-account-initial">?</span>
                 </span>
                 <div class="active-account-meta">
-                    <span class="active-account-label">Active account</span>
-                    <span id="active-account-name" class="active-account-name">Roblox account not connected</span>
-                    <span id="active-account-username" class="active-account-username">Set your Roblox cookie in Accounts</span>
+                    <span class="active-account-label">Akun aktif</span>
+                    <span id="active-account-name" class="active-account-name">Akun Roblox belum terhubung</span>
+                    <span id="active-account-username" class="active-account-username">Atur cookie Roblox di menu Akun</span>
                 </div>
-                <button type="button" class="active-account-action" data-view-link="accounts">Account</button>
+                <button type="button" class="active-account-action" data-view-link="accounts">Akun</button>
             </div>
             <div class="active-account-metrics">
-                <div class="active-account-metric"><span class="active-account-metric-label">Access</span><span class="active-account-metric-value">FREEMIUM</span></div>
-                <div class="active-account-metric"><span class="active-account-metric-label">Roblox session</span><span id="active-cookie-state" class="active-account-metric-value" data-state="missing">NOT CONNECTED</span></div>
-                <div class="active-account-metric"><span class="active-account-metric-label">Open Cloud</span><span id="active-api-key-state" class="active-account-metric-value" data-state="missing">NOT SET</span></div>
-                <div class="active-account-metric"><span class="active-account-metric-label">Mode</span><span id="active-mode-state" class="active-account-metric-value">SETUP</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Akses</span><span class="active-account-metric-value">FREEMIUM</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Sesi Roblox</span><span id="active-cookie-state" class="active-account-metric-value" data-state="missing">BELUM TERHUBUNG</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Open Cloud</span><span id="active-api-key-state" class="active-account-metric-value" data-state="missing">BELUM DIATUR</span></div>
+                <div class="active-account-metric"><span class="active-account-metric-label">Mode</span><span id="active-mode-state" class="active-account-metric-value">PENYIAPAN</span></div>
             </div>
         </section>
-        <p id="active-account-status" class="active-account-empty">Connect your Roblox account in Accounts to show your profile and account details.</p>
+        <p id="active-account-status" class="active-account-empty">Hubungkan akun Roblox di menu Akun untuk melihat profil dan detail akun.</p>
         <div id="active-account-shortcuts" class="dashboard-cards">
             <article class="dashboard-card">
                 <h2>Direct ID</h2>
-                <p>Inspect metadata and download one or many Roblox asset IDs.</p>
-                <button type="button" class="button-secondary" data-view-link="direct-id">Open downloader</button>
+                <p>Periksa metadata, lalu unduh satu atau beberapa ID asset Roblox.</p>
+                <button type="button" class="button-secondary" data-view-link="direct-id">Buka pengunduh</button>
             </article>
             <article class="dashboard-card">
-                <h2>Automatic republishing</h2>
-                <p>Republish downloaded assets to your Roblox user or a selected group.</p>
-                <button type="button" class="button-secondary" data-view-link="accounts">Open Accounts</button>
+                <h2>Publikasi ulang otomatis</h2>
+                <p>Publikasikan ulang asset yang diunduh ke akun Roblox atau grup pilihan.</p>
+                <button type="button" class="button-secondary" data-view-link="accounts">Buka menu Akun</button>
             </article>
             <article class="dashboard-card">
-                <h2>Log History</h2>
-                <p>Track downloaded assets and their published IDs in the processing queue.</p>
-                <button type="button" class="button-secondary" data-view-link="logs">View history</button>
+                <h2>Riwayat</h2>
+                <p>Pantau asset yang diunduh dan ID hasil publikasinya dalam antrean proses.</p>
+                <button type="button" class="button-secondary" data-view-link="logs">Lihat riwayat</button>
             </article>
             <article class="dashboard-card">
-                <h2>Account security</h2>
-                <p>Manage local credentials and check dashboard access status.</p>
-                <button type="button" class="button-secondary" data-view-link="access">Access settings</button>
+                <h2>Keamanan akun</h2>
+                <p>Kelola kredensial lokal dan periksa status akses dashboard.</p>
+                <button type="button" class="button-secondary" data-view-link="access">Pengaturan akses</button>
             </article>
         </div>
-        <footer>Use only assets you own or are authorized to download and publish. Roblox validates permissions and asset rules.</footer>
+        <footer>Gunakan hanya asset yang Anda miliki atau berhak unduh dan publikasikan. Roblox memeriksa izin dan aturan asset.</footer>
     </section>
     <section id="direct-id-view" class="app-view" hidden aria-labelledby="direct-id-heading">
     <header>
-        <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Downloader</div>
-        <h1 id="direct-id-heading"><span class="title-shine">Direct ID</span></h1>
-        <p class="intro">Inspect asset metadata and download files using a Roblox session you are authorized to use.</p>
+        <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Pengunduh</div>
+        <h1 id="direct-id-heading"><span class="title-shine">Unduh berdasarkan ID</span></h1>
+        <p class="intro">Periksa metadata dan unduh file menggunakan sesi Roblox yang memang boleh Anda gunakan.</p>
     </header>
-    <p class="notice"><span class="notice-icon">i</span><span>Roblox checks access using your own session cookie. Desktop stores it encrypted on this device and sends it to the existing download service only when you request a download. The server does not store the cookie or downloaded files.</span></p>
-    <p class="notice"><span class="notice-icon">i</span><span>On desktop, choose whether to automatically republish downloaded assets. When enabled, the app can also use files it previously downloaded for the asset IDs you enter. Choose a user or group in Accounts first. Roblox checks publish permission; unsupported formats are reported in Log History. Each enabled run creates new assets and may create duplicates.</span></p>
-    <p class="notice"><span class="notice-icon">i</span><span>Starting a new download clears all locally saved entries from Published Assets so the list does not mix jobs. This does not delete assets from Roblox.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>Roblox memeriksa akses menggunakan cookie sesi Anda. Aplikasi desktop menyimpan cookie secara terenkripsi di perangkat dan hanya mengirimkannya ke layanan unduhan saat Anda memulai unduhan. Server tidak menyimpan cookie atau file hasil unduhan.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>Di aplikasi desktop, Anda dapat mengaktifkan publikasi ulang otomatis. Jika aktif, aplikasi juga dapat menggunakan file yang pernah diunduh untuk ID asset yang dimasukkan. Pilih akun atau grup terlebih dahulu di menu Akun. Roblox akan memeriksa izin publikasi; format yang tidak didukung dicatat di Riwayat. Setiap proses membuat asset baru dan dapat menghasilkan duplikat.</span></p>
+    <p class="notice"><span class="notice-icon">i</span><span>Memulai unduhan baru akan menghapus entri lokal di Pustaka aset agar daftar tidak tercampur dengan pekerjaan lain. Asset di Roblox tidak ikut dihapus.</span></p>
     <div class="workspace">
         <section class="panel" aria-labelledby="form-heading">
             <div class="panel-inner">
                 <div class="section-heading">
-                    <h2 id="form-heading">Prepare a download</h2>
+                    <h2 id="form-heading">Siapkan unduhan</h2>
                 </div>
                 <form id="download-form">
-                    <label for="asset-ids">Asset IDs <span class="field-note">Up to 1,000 unique IDs per job; separate with commas or new lines. The app inspects and downloads them in small requests automatically. Luau M.Collections playlists read SoundId/SoundIds only (ImageId is ignored) and retain SongName, playlist images, and PlaybackSpeed. Download names include [PlaybackSpeed 0.47]; publishing removes that suffix and exports keep PlaybackSpeed.</span></label>
-                    <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Paste asset IDs, links, or Lua/Luau text here"></textarea>
-                    <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1,000 IDs</span>
+                    <label for="asset-ids">ID asset <span class="field-note">Maksimal 1.000 ID unik per pekerjaan; pisahkan dengan koma atau baris baru. Aplikasi akan memeriksa metadata dan mengunduhnya dalam beberapa permintaan kecil. Playlist Luau M.Collections hanya membaca SoundId/SoundIds (ImageId diabaikan) serta mempertahankan SongName, gambar playlist, dan PlaybackSpeed. Nama file unduhan menyertakan [PlaybackSpeed 0.47]; publikasi menghapus akhiran tersebut dan hasil ekspor tetap menyimpan PlaybackSpeed.</span></label>
+                    <textarea id="asset-ids" required aria-describedby="asset-id-count" placeholder="Tempel ID asset, tautan, atau teks Lua/Luau"></textarea>
+                    <span id="asset-id-count" class="asset-count" aria-live="polite">0 / 1.000 ID</span>
                     <input id="asset-file-input" class="asset-file-input" type="file" accept="*/*" multiple>
-                    <label class="asset-import" for="asset-file-input">Import text files (TXT / JSON / CSV / XML / Lua / Luau and more)</label>
-                    <label for="place-id">Manual Place ID <span class="field-optional">(Optional)</span></label>
-                    <input id="place-id" autocomplete="off" placeholder="One or more Place IDs, e.g. 123456789">
+                    <label class="asset-import" for="asset-file-input">Impor file teks (TXT / JSON / CSV / XML / Lua / Luau dan lainnya)</label>
+                    <label for="place-id">Place ID manual <span class="field-optional">(Opsional)</span></label>
+                    <input id="place-id" autocomplete="off" placeholder="Satu atau beberapa Place ID, misalnya 123456789">
                     <div class="folder-picker">
-                        <label for="folder-path">File Locations</label>
+                        <label for="folder-path">Lokasi file</label>
                         <div class="folder-controls">
-                            <input id="folder-path" type="text" readonly placeholder="Default Downloads folder">
-                            <button id="choose-folder" type="button">Browse Files…</button>
+                            <input id="folder-path" type="text" readonly placeholder="Folder Unduhan default">
+                            <button id="choose-folder" type="button">Pilih folder…</button>
                         </div>
                         <span id="folder-status" class="folder-note" aria-live="polite"></span>
                     </div>
                     <div id="auto-publish-setting" class="auto-publish-setting">
                         <input id="auto-publish-enabled" type="checkbox" checked>
-                        <label for="auto-publish-enabled">Automatically publish downloaded assets</label>
-                        <span class="field-note">Includes matching files previously downloaded by this app. Older files may need one download before they can be matched. Desktop only.</span>
+                        <label for="auto-publish-enabled">Publikasikan otomatis asset yang diunduh</label>
+                        <span class="field-note">Termasuk file cocok yang pernah diunduh dengan aplikasi ini. File lama mungkin perlu diunduh sekali agar dapat dicocokkan. Khusus aplikasi desktop.</span>
                     </div>
                     <div class="actions">
-                        <button id="submit" type="submit">Inspect &amp; review</button>
-                        <button id="cancel-process" class="button-secondary" type="button" hidden>Cancel process</button>
-                        <button id="clear-all" class="button-secondary" type="button">Clear all</button>
-                        <span class="action-hint">Complete security check to continue.</span>
+                        <button id="submit" type="submit">Periksa &amp; tinjau</button>
+                        <button id="cancel-process" class="button-secondary" type="button" hidden>Batalkan proses</button>
+                        <button id="clear-all" class="button-secondary" type="button">Hapus semua</button>
+                        <span class="action-hint">Selesaikan pemeriksaan keamanan untuk melanjutkan.</span>
                     </div>
-                    <div id="turnstile-container" hidden aria-label="Security verification"></div>
+                    <div id="turnstile-container" hidden aria-label="Verifikasi keamanan"></div>
                     <section id="download-preflight" class="download-preflight" hidden aria-labelledby="preflight-heading">
-                        <h3 id="preflight-heading">Preflight review</h3>
+                        <h3 id="preflight-heading">Tinjau sebelum unduh</h3>
                         <p id="preflight-summary" role="status" aria-live="polite"></p>
-                        <p class="preflight-size-note">Jobs can include up to 1,000 IDs and continue automatically until all selected assets are processed. Roblox metadata does not report file sizes; each server request is capped at 128 MiB, and each asset at 64 MiB. Assets deferred by a request limit continue automatically in the next request.</p>
+                        <p class="preflight-size-note">Pekerjaan dapat memuat hingga 1.000 ID dan akan berlanjut otomatis sampai semua asset terpilih diproses. Metadata Roblox tidak mencantumkan ukuran file; setiap permintaan server dibatasi 128 MiB dan setiap asset 64 MiB. Asset yang tertunda karena batas permintaan akan dilanjutkan otomatis pada permintaan berikutnya.</p>
                         <div class="preflight-controls">
-                            <label for="preflight-filter">Show</label>
+                            <label for="preflight-filter">Tampilkan</label>
                             <select id="preflight-filter">
-                                <option value="">All assets</option>
-                                <option value="confirmed">Metadata confirmed</option>
-                                <option value="unconfirmed">Metadata unconfirmed</option>
+                                <option value="">Semua asset</option>
+                                <option value="confirmed">Metadata terkonfirmasi</option>
+                                <option value="unconfirmed">Metadata belum terkonfirmasi</option>
                             </select>
-                            <button id="preflight-select-visible" class="button-secondary" type="button">Select visible</button>
-                            <button id="preflight-select-none" class="button-secondary" type="button">Select none</button>
-                            <span id="preflight-selection-count" aria-live="polite">0 selected</span>
+                            <button id="preflight-select-visible" class="button-secondary" type="button">Pilih yang terlihat</button>
+                            <button id="preflight-select-none" class="button-secondary" type="button">Batalkan pilihan</button>
+                            <span id="preflight-selection-count" aria-live="polite">0 dipilih</span>
                         </div>
-                        <button id="preflight-start" type="submit" hidden>Download selected assets</button>
+                        <button id="preflight-start" type="submit" hidden>Unduh asset terpilih</button>
                     </section>
                 </form>
-                <p class="privacy-note">The shared cache stores Place ID hints and creator IDs only—never cookies, API keys, or asset files.</p>
+                <p class="privacy-note">Cache bersama hanya menyimpan petunjuk Place ID dan ID kreator—tidak pernah menyimpan cookie, API key, atau file asset.</p>
             </div>
         </section>
         <section id="results" class="panel results ready" aria-labelledby="results-heading" aria-live="polite">
             <div class="panel-inner">
                 <div class="section-heading">
-                    <h2 id="results-heading">Execution progress</h2>
+                    <h2 id="results-heading">Progres proses</h2>
                     <span id="result-count" class="private-badge"></span>
                 </div>
                 <div id="asset-list" class="asset-list"></div>
                 <div id="asset-list-pagination" class="list-pagination" hidden>
-                    <button id="asset-list-previous" class="button-secondary" type="button" aria-label="Previous asset page">Previous</button>
+                    <button id="asset-list-previous" class="button-secondary" type="button" aria-label="Halaman aset sebelumnya">Sebelumnya</button>
                     <span id="asset-list-page-label" aria-live="polite"></span>
-                    <button id="asset-list-next" class="button-secondary" type="button" aria-label="Next asset page">Next</button>
+                    <button id="asset-list-next" class="button-secondary" type="button" aria-label="Halaman aset berikutnya">Berikutnya</button>
                 </div>
                 <div id="meter" class="meter"><div id="meter-fill" class="meter-fill"></div></div>
                 <p id="status" class="status" role="status"></p>
                 <details class="log" open>
-                    <summary>Live process events</summary>
+                    <summary>Log proses langsung</summary>
                     <ol id="execution-log" class="log-list">
                         <li class="log-empty">Belum ada proses. Log aktual akan tampil setelah kamu mulai inspeksi.</li>
                     </ol>
@@ -633,211 +660,211 @@
             </div>
         </section>
     </div>
-    <footer>Set up your Roblox cookie in Accounts before downloading. Browser mode keeps a pasted cookie only in memory for this tab.</footer>
+    <footer>Atur cookie Roblox di menu Akun sebelum mengunduh. Mode browser hanya menyimpan cookie yang ditempel di memori tab ini.</footer>
     </section>
     <section id="published-assets-view" class="app-view" hidden aria-labelledby="published-assets-heading">
         <header>
-            <div class="eyebrow">3Zane · Asset library</div>
-            <h1 id="published-assets-heading"><span class="title-shine">Published Assets</span></h1>
-            <p class="intro">Search, organize, copy, and export assets that Roblox successfully published for your account or group.</p>
+            <div class="eyebrow">3Zane · Pustaka aset</div>
+            <h1 id="published-assets-heading"><span class="title-shine">Aset terpublikasi</span></h1>
+            <p class="intro">Cari, atur, salin, dan ekspor asset yang berhasil dipublikasikan Roblox untuk akun atau grup Anda.</p>
         </header>
-        <section class="panel library-panel" aria-label="Published asset library">
+        <section class="panel library-panel" aria-label="Pustaka aset terpublikasi">
             <div class="panel-inner">
                 <div class="library-toolbar">
-                    <input id="library-search" type="search" autocomplete="off" aria-label="Search published assets" placeholder="Search name, asset ID, source ID, creator, tags…">
-                    <select id="library-type-filter" aria-label="Filter by asset type">
-                        <option value="">All asset types</option>
+                    <input id="library-search" type="search" autocomplete="off" aria-label="Cari aset terpublikasi" placeholder="Cari nama, ID aset, ID sumber, kreator, tag…">
+                    <select id="library-type-filter" aria-label="Filter berdasarkan jenis aset">
+                        <option value="">Semua jenis aset</option>
                         <option>Audio</option><option>Animation</option><option>Decal</option><option>Image</option>
                         <option>Mesh</option><option>Model</option><option>Video</option>
                     </select>
-                    <select id="library-folder-filter" aria-label="Filter by folder"><option value="">All folders</option></select>
-                    <input id="library-tag-filter" type="search" autocomplete="off" aria-label="Filter by tag" placeholder="Filter tag">
+                    <select id="library-folder-filter" aria-label="Filter berdasarkan folder"><option value="">Semua folder</option></select>
+                    <input id="library-tag-filter" type="search" autocomplete="off" aria-label="Filter berdasarkan tag" placeholder="Filter tag">
                 </div>
                 <div class="library-summary">
-                    <span id="library-count" aria-live="polite">Loading published assets…</span>
-                    <span id="library-selection-count" aria-live="polite">0 selected</span>
+                    <span id="library-count" aria-live="polite">Memuat aset terpublikasi…</span>
+                    <span id="library-selection-count" aria-live="polite">0 dipilih</span>
                 </div>
                 <div class="library-toolbar">
-                    <button id="library-select-visible" type="button" class="button-secondary">Select filtered</button>
-                    <button id="library-clear-selection" type="button" class="button-secondary">Clear selection</button>
-                    <button id="library-copy-ids" type="button" class="button-secondary">Copy IDs</button>
-                    <button id="library-copy-uris" type="button" class="button-secondary">Copy rbxassetid://</button>
-                    <button id="library-remove-records" type="button" class="button-secondary">Remove from library</button>
+                    <button id="library-select-visible" type="button" class="button-secondary">Pilih hasil filter</button>
+                    <button id="library-clear-selection" type="button" class="button-secondary">Batalkan pilihan</button>
+                    <button id="library-copy-ids" type="button" class="button-secondary">Salin ID</button>
+                    <button id="library-copy-uris" type="button" class="button-secondary">Salin rbxassetid://</button>
+                    <button id="library-remove-records" type="button" class="button-secondary">Hapus dari pustaka</button>
                 </div>
-                <div class="library-export" aria-label="Export formats">
-                    <button id="library-export-csv" type="button" class="button-secondary">Export CSV</button>
-                    <button id="library-export-txt" type="button" class="button-secondary">Export TXT</button>
-                    <button id="library-export-named-txt" type="button" class="button-secondary">Export TXT (names + IDs)</button>
-                    <button id="library-export-luau" type="button" class="button-secondary">Export Luau</button>
-                    <button id="library-export-custom" type="button" class="button-secondary">Export custom format</button>
+                <div class="library-export" aria-label="Format ekspor">
+                    <button id="library-export-csv" type="button" class="button-secondary">Ekspor CSV</button>
+                    <button id="library-export-txt" type="button" class="button-secondary">Ekspor TXT</button>
+                    <button id="library-export-named-txt" type="button" class="button-secondary">Ekspor TXT (nama + ID)</button>
+                    <button id="library-export-luau" type="button" class="button-secondary">Ekspor Luau</button>
+                    <button id="library-export-custom" type="button" class="button-secondary">Ekspor format khusus</button>
                 </div>
                 <div class="preset-export">
-                    <label for="library-export-preset">Roblox Studio preset</label>
+                    <label for="library-export-preset">Preset Roblox Studio</label>
                     <select id="library-export-preset">
-                        <option value="dances">Dances table</option>
-                        <option value="sounds">Sounds with PlaybackSpeed</option>
-                        <option value="keyed">Name-to-ID table</option>
-                        <option value="collections">Full Collections module (imported playlists / PlaybackSpeed assets)</option>
+                        <option value="dances">Tabel dance</option>
+                        <option value="sounds">Audio dengan PlaybackSpeed</option>
+                        <option value="keyed">Tabel nama-ke-ID</option>
+                        <option value="collections">Modul Collections lengkap (playlist impor / asset PlaybackSpeed)</option>
                     </select>
-                    <button id="library-export-preset-button" type="button" class="button-secondary">Export preset</button>
+                    <button id="library-export-preset-button" type="button" class="button-secondary">Ekspor preset</button>
                 </div>
-                <p class="field-note">For imported M.Collections playlists, use Full Collections module here after auto-publishing. It rebuilds the original playlist format with the new published SoundIds; unsuccessful publishes are left out. No file is saved automatically.</p>
-                <p class="library-status">Published assets are organized automatically by type; Audio speed tags are added when detected. You can edit folders and tags below.</p>
-                <label for="library-template">Custom template <span class="field-note">Placeholders: {id}, {uri}, {name}, {type}, {originalId}, {playbackSpeed}. Text values are escaped as Lua strings; playbackSpeed is a number or nil.</span></label>
+                <p class="field-note">Untuk playlist M.Collections yang diimpor, gunakan modul Collections lengkap setelah publikasi otomatis. Format playlist asli akan dibuat ulang dengan SoundId baru; publikasi yang gagal tidak disertakan. File tidak disimpan otomatis.</p>
+                <p class="library-status">Aset terpublikasi otomatis dikelompokkan berdasarkan jenis; tag kecepatan Audio ditambahkan jika terdeteksi. Folder dan tag dapat diubah di bawah.</p>
+                <label for="library-template">Templat khusus <span class="field-note">Placeholder: {id}, {uri}, {name}, {type}, {originalId}, {playbackSpeed}. Nilai teks di-escape sebagai string Lua; playbackSpeed berupa angka atau nil.</span></label>
                 <textarea id="library-template" class="library-template" spellcheck="false">[{name}] = {uri},</textarea>
                 <p id="library-status" class="library-status" role="status" aria-live="polite"></p>
                 <div id="published-assets-list" class="library-list"></div>
             </div>
         </section>
-        <footer>Only assets with a confirmed Roblox asset ID appear here. Removing a record only removes it from this local library; it does not delete the Roblox asset.</footer>
+        <footer>Hanya asset dengan ID Roblox terkonfirmasi yang ditampilkan. Menghapus catatan hanya menghapusnya dari pustaka lokal ini, bukan dari Roblox.</footer>
     </section>
     <section id="logs-view" class="app-view" hidden aria-labelledby="logs-heading">
         <header>
-            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Activity</div>
-            <h1 id="logs-heading"><span class="title-shine">Log History</span></h1>
-            <p class="intro">A persistent asset queue showing download and publish results, including original and new Roblox asset IDs.</p>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Aktivitas</div>
+            <h1 id="logs-heading"><span class="title-shine">Riwayat proses</span></h1>
+            <p class="intro">Antrean asset tersimpan yang menampilkan hasil unduhan dan publikasi, termasuk ID asset Roblox lama dan baru.</p>
         </header>
         <section class="panel library-panel" aria-labelledby="queue-heading">
             <div class="panel-inner">
                 <div class="section-heading">
-                    <h2 id="queue-heading">Asset processing queue</h2>
+                    <h2 id="queue-heading">Antrean proses asset</h2>
                 </div>
                 <div class="queue-toolbar">
                     <span id="queue-summary" class="queue-summary" aria-live="polite"></span>
-                    <button id="resume-queue" type="button" class="button-secondary">No unfinished assets</button>
-                    <button id="clear-log-history" type="button" class="button-secondary">Clear history</button>
+                    <button id="resume-queue" type="button" class="button-secondary">Tidak ada asset tertunda</button>
+                    <button id="clear-log-history" type="button" class="button-secondary">Hapus riwayat</button>
                 </div>
                 <div class="queue-filters">
-                    <input id="queue-search" type="search" autocomplete="off" aria-label="Search asset history" placeholder="Search name or asset ID">
-                    <select id="queue-status-filter" aria-label="Filter asset history by status">
-                        <option value="">All statuses</option>
-                        <option value="queued">Queued</option>
-                        <option value="inspecting">Inspecting</option>
-                        <option value="downloading">Downloading</option>
-                        <option value="downloaded">Downloaded</option>
-                        <option value="publishing">Publishing</option>
-                        <option value="published">Published</option>
-                        <option value="pending">Roblox processing</option>
-                        <option value="failed">Failed</option>
-                        <option value="skipped">Skipped</option>
-                        <option value="cancelled">Interrupted</option>
+                    <input id="queue-search" type="search" autocomplete="off" aria-label="Cari riwayat asset" placeholder="Cari nama atau ID asset">
+                    <select id="queue-status-filter" aria-label="Filter riwayat asset berdasarkan status">
+                        <option value="">Semua status</option>
+                        <option value="queued">Dalam antrean</option>
+                        <option value="inspecting">Memeriksa</option>
+                        <option value="downloading">Mengunduh</option>
+                        <option value="downloaded">Terunduh</option>
+                        <option value="publishing">Mempublikasikan</option>
+                        <option value="published">Terpublikasi</option>
+                        <option value="pending">Diproses Roblox</option>
+                        <option value="failed">Gagal</option>
+                        <option value="skipped">Dilewati</option>
+                        <option value="cancelled">Terhenti</option>
                     </select>
                 </div>
                 <ol id="log-history-list" class="queue-list" aria-live="off"></ol>
                 <div class="list-pagination">
-                    <button id="queue-previous" class="button-secondary" type="button" aria-label="Previous history page">Previous</button>
+                    <button id="queue-previous" class="button-secondary" type="button" aria-label="Halaman riwayat sebelumnya">Sebelumnya</button>
                     <span id="queue-page-label" aria-live="polite">0 of 0</span>
-                    <button id="queue-next" class="button-secondary" type="button" aria-label="Next history page">Next</button>
+                    <button id="queue-next" class="button-secondary" type="button" aria-label="Halaman riwayat berikutnya">Berikutnya</button>
                 </div>
             </div>
         </section>
     </section>
     <section id="access-view" class="app-view" hidden aria-labelledby="access-page-heading">
         <header>
-            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Security</div>
-            <h1 id="access-page-heading"><span class="title-shine">Access</span></h1>
-            <p class="intro">Manage the dashboard session and review how account credentials are handled.</p>
+            <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Keamanan</div>
+            <h1 id="access-page-heading"><span class="title-shine">Akses</span></h1>
+            <p class="intro">Kelola sesi dashboard dan lihat cara kredensial akun ditangani.</p>
         </header>
         <section class="account-card" aria-labelledby="access-status-heading">
-            <h2 id="access-status-heading">Dashboard access</h2>
-            <div class="access-state"><span class="live-dot" aria-hidden="true"></span><span id="dashboard-access-status">Checking dashboard session…</span></div>
-            <p>The dashboard access key is separate from Roblox credentials. It only unlocks this 3Zane dashboard.</p>
-            <button id="lock-dashboard" type="button" class="button-secondary">Lock dashboard</button>
+            <h2 id="access-status-heading">Akses dashboard</h2>
+            <div class="access-state"><span class="live-dot" aria-hidden="true"></span><span id="dashboard-access-status">Memeriksa sesi dashboard…</span></div>
+            <p>Kunci akses dashboard berbeda dari kredensial Roblox. Kunci ini hanya membuka dashboard 3Zane.</p>
+            <button id="lock-dashboard" type="button" class="button-secondary">Kunci dashboard</button>
         </section>
         <section class="account-card" aria-labelledby="credential-security-heading">
-            <h2 id="credential-security-heading">Credential handling</h2>
-            <p>In the desktop app, the Roblox cookie and Open Cloud API key are encrypted with Windows secure storage. They are not stored by the dashboard server. Browser mode does not persist credentials.</p>
+            <h2 id="credential-security-heading">Pengelolaan kredensial</h2>
+            <p>Di aplikasi desktop, cookie Roblox dan API key Open Cloud dienkripsi menggunakan penyimpanan aman Windows. Keduanya tidak disimpan oleh server dashboard. Mode browser tidak menyimpan kredensial secara persisten.</p>
         </section>
     </section>
     <section id="accounts-view" class="app-view" hidden aria-labelledby="accounts-heading">
         <header>
             <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Roblox</div>
-            <h1 id="accounts-heading"><span class="title-shine">Accounts</span></h1>
-            <p class="intro">Connect your Roblox cookie and Open Cloud API key, view your profile, and choose where downloaded assets are republished.</p>
+            <h1 id="accounts-heading"><span class="title-shine">Akun</span></h1>
+            <p class="intro">Hubungkan cookie Roblox dan API key Open Cloud, lihat profil, lalu pilih tujuan publikasi ulang asset.</p>
         </header>
         <div class="account-grid">
             <section class="account-card" aria-labelledby="credentials-heading">
-                <h2 id="credentials-heading">Account credentials</h2>
-                <p>Credentials stay on this device. The desktop app encrypts them with Windows secure storage.</p>
+                <h2 id="credentials-heading">Kredensial akun</h2>
+                <p>Kredensial tetap tersimpan di perangkat ini. Aplikasi desktop mengenkripsinya menggunakan penyimpanan aman Windows.</p>
                 <form id="account-form">
-                    <label for="roblox-cookie">.ROBLOSECURITY cookie</label>
-                    <input id="roblox-cookie" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your own Roblox session cookie">
-                    <p class="credential-note">Used for downloads and to detect your Roblox profile and groups. Only use your own cookie.</p>
-                    <label for="open-cloud-key">Roblox Open Cloud API key</label>
-                    <input id="open-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your scoped Open Cloud key">
-                    <p class="credential-note">For publishing, add <strong>Assets</strong> under Access Permissions and enable both <strong>Read</strong> and <strong>Write</strong> operations for the key. Group publishing also requires the appropriate group permissions. <a href="https://create.roblox.com/docs/cloud/guides/usage-assets" target="_blank" rel="noopener noreferrer">Roblox API key setup</a>.</p>
+                    <label for="roblox-cookie">Cookie .ROBLOSECURITY</label>
+                    <input id="roblox-cookie" type="password" autocomplete="new-password" spellcheck="false" placeholder="Tempel cookie sesi Roblox milik Anda">
+                    <p class="credential-note">Digunakan untuk mengunduh serta mendeteksi profil dan grup Roblox Anda. Gunakan cookie milik sendiri.</p>
+                    <label for="open-cloud-key">API key Roblox Open Cloud</label>
+                    <input id="open-cloud-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Tempel API key Open Cloud dengan izin terbatas">
+                    <p class="credential-note">Untuk publikasi, tambahkan <strong>Assets</strong> di Access Permissions dan aktifkan izin <strong>Read</strong> serta <strong>Write</strong>. Publikasi ke grup juga memerlukan izin grup yang sesuai. <a href="https://create.roblox.com/docs/cloud/guides/usage-assets" target="_blank" rel="noopener noreferrer">Panduan API key Roblox</a>.</p>
                     <div class="actions">
-                        <button id="save-credentials" type="submit">Save credentials</button>
-                        <button id="clear-credentials" type="button" class="button-secondary">Remove saved credentials</button>
+                        <button id="save-credentials" type="submit">Simpan kredensial</button>
+                        <button id="clear-credentials" type="button" class="button-secondary">Hapus kredensial tersimpan</button>
                     </div>
                 </form>
                 <p id="account-status" class="account-status" role="status" aria-live="polite"></p>
             </section>
             <section class="account-card" aria-labelledby="roblox-profile-heading">
-                <h2 id="roblox-profile-heading">Roblox profile</h2>
-                <p>Your profile is detected from the saved Roblox cookie.</p>
+                <h2 id="roblox-profile-heading">Profil Roblox</h2>
+                <p>Profil Anda dideteksi menggunakan cookie Roblox yang tersimpan.</p>
                 <div class="roblox-profile-card" aria-live="polite">
                     <div class="roblox-profile-avatar-wrap">
                         <span id="roblox-profile-initial" aria-hidden="true">?</span>
-                        <img id="roblox-profile-avatar" class="roblox-profile-avatar" alt="Roblox profile avatar" hidden>
+                        <img id="roblox-profile-avatar" class="roblox-profile-avatar" alt="Avatar profil Roblox" hidden>
                     </div>
                     <div class="roblox-profile-meta">
-                        <span class="roblox-profile-label">Cookie account</span>
-                        <strong id="roblox-profile-name" class="roblox-profile-name">Not connected</strong>
-                        <span id="roblox-profile-username" class="roblox-profile-username">Add your Roblox cookie</span>
-                        <span class="roblox-profile-id">User ID: <strong id="roblox-profile-id">—</strong></span>
+                        <span class="roblox-profile-label">Akun dari cookie</span>
+                        <strong id="roblox-profile-name" class="roblox-profile-name">Belum terhubung</strong>
+                        <span id="roblox-profile-username" class="roblox-profile-username">Tambahkan cookie Roblox</span>
+                        <span class="roblox-profile-id">ID pengguna: <strong id="roblox-profile-id">—</strong></span>
                     </div>
-                    <div class="credential-statuses" aria-label="Credential status">
-                        <span id="roblox-cookie-state" class="credential-status-pill">Cookie not connected</span>
-                        <span id="open-cloud-key-state" class="credential-status-pill">Open Cloud key not set</span>
+                    <div class="credential-statuses" aria-label="Status kredensial">
+                        <span id="roblox-cookie-state" class="credential-status-pill">Cookie belum terhubung</span>
+                        <span id="open-cloud-key-state" class="credential-status-pill">API key Open Cloud belum diatur</span>
                     </div>
                 </div>
-                <button id="detect-creators" type="button" class="button-secondary creator-detection">Refresh Roblox profile and groups</button>
-                <p id="creator-detection-status" class="creator-detection-status" role="status" aria-live="polite">Save your cookie to detect your profile and groups.</p>
+                <button id="detect-creators" type="button" class="button-secondary creator-detection">Perbarui profil dan grup Roblox</button>
+                <p id="creator-detection-status" class="creator-detection-status" role="status" aria-live="polite">Simpan cookie untuk mendeteksi profil dan grup Anda.</p>
                 <div class="creator-settings">
-                    <h3>Republish downloaded assets to</h3>
+                    <h3>Publikasikan ulang asset ke</h3>
                     <div class="settings-row">
                         <div>
-                            <label for="publish-creator-type">Publish for</label>
+                            <label for="publish-creator-type">Publikasikan sebagai</label>
                             <select id="publish-creator-type">
-                                <option value="user">My user</option>
+                                <option value="user">Akun saya</option>
                                 <option value="group">Group</option>
                             </select>
                         </div>
                         <div>
-                            <label for="publish-creator-id">Creator account</label>
+                            <label for="publish-creator-id">Akun kreator</label>
                             <select id="publish-creator-id" disabled>
-                                <option value="">Detect your Roblox account first</option>
+                                <option value="">Deteksi akun Roblox terlebih dahulu</option>
                             </select>
                             <div id="publish-user-account" class="creator-account-summary" hidden></div>
                         </div>
                     </div>
                 </div>
             </section>
-            <p class="desktop-only-note wide" id="desktop-credential-note">Secure credential storage and Open Cloud publishing are available only in the desktop app. Browser mode does not save credentials.</p>
+            <p class="desktop-only-note wide" id="desktop-credential-note">Penyimpanan kredensial aman dan publikasi Open Cloud hanya tersedia di aplikasi desktop. Mode browser tidak menyimpan kredensial.</p>
         </div>
     </section>
     <section id="live-status-view" class="app-view" hidden aria-labelledby="live-status-heading">
         <header class="live-header">
             <div>
-                <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Community</div>
-                <h1 id="live-status-heading"><span class="title-shine">Live status</span></h1>
-                <p class="intro">Global activity across all users of the website and desktop app.</p>
+                <div class="eyebrow"><img class="brand-mark" src="3Zane.png" alt=""> 3Zane · Komunitas</div>
+                <h1 id="live-status-heading"><span class="title-shine">Status langsung</span></h1>
+                <p class="intro">Aktivitas gabungan seluruh pengguna situs web dan aplikasi desktop.</p>
             </div>
-            <span id="live-status-updated" class="live-refresh" aria-live="polite">Connecting…</span>
+            <span id="live-status-updated" class="live-refresh" aria-live="polite">Menghubungkan…</span>
         </header>
         <div class="live-grid" aria-live="polite">
-            <article class="live-card"><div class="live-card-label">Total Assets Processed</div><div id="live-total" class="live-card-value">—</div><div class="live-card-note">Since tracking began</div></article>
-            <article class="live-card"><div class="live-card-label">Successful</div><div id="live-success" class="live-card-value">—</div><div class="live-card-note">Delivered by Roblox to the server</div></article>
-            <article class="live-card"><div class="live-card-label">Failed</div><div id="live-failed" class="live-card-value">—</div><div class="live-card-note">Denied or failed to process</div></article>
-            <article class="live-card"><div class="live-card-label">Success Rate</div><div id="live-rate" class="live-card-value">—</div><div class="live-card-note">Across all processed assets</div></article>
+            <article class="live-card"><div class="live-card-label">Total asset diproses</div><div id="live-total" class="live-card-value">—</div><div class="live-card-note">Sejak pencatatan dimulai</div></article>
+            <article class="live-card"><div class="live-card-label">Berhasil</div><div id="live-success" class="live-card-value">—</div><div class="live-card-note">Dikirim Roblox ke server</div></article>
+            <article class="live-card"><div class="live-card-label">Gagal</div><div id="live-failed" class="live-card-value">—</div><div class="live-card-note">Ditolak atau gagal diproses</div></article>
+            <article class="live-card"><div class="live-card-label">Tingkat keberhasilan</div><div id="live-rate" class="live-card-value">—</div><div class="live-card-note">Dari seluruh asset yang diproses</div></article>
         </div>
         <section class="live-activity" aria-labelledby="activity-heading">
-            <h2 id="activity-heading">Recent activity</h2>
-            <p class="live-activity-intro">Latest activity from all users. Accounts, cookies, and asset IDs are never shown.</p>
-            <ol id="live-activity-list" class="activity-list"><li class="activity-empty">Loading recent activity…</li></ol>
+            <h2 id="activity-heading">Aktivitas terbaru</h2>
+            <p class="live-activity-intro">Aktivitas terbaru seluruh pengguna. Akun, cookie, dan ID asset tidak ditampilkan.</p>
+            <ol id="live-activity-list" class="activity-list"><li class="activity-empty">Memuat aktivitas terbaru…</li></ol>
         </section>
-        <footer>Global stats and recent activity refresh automatically every 3 seconds.</footer>
+        <footer>Statistik global dan aktivitas terbaru diperbarui otomatis setiap 3 detik.</footer>
     </section>
     </div>
 </main>

@@ -14,7 +14,6 @@ contextBridge.exposeInMainWorld('zaneDesktop', Object.freeze({
     saveDownload: (filename, bytes, assetId) => ipcRenderer.invoke('save-download', filename, bytes, assetId),
     getDownloadedAssets: (assetIds) => ipcRenderer.invoke('get-downloaded-assets', assetIds),
     windowControl: (action) => ipcRenderer.invoke('window-control', action),
-    startWindowMove: null,
     getCredentialStatus: () => ipcRenderer.invoke('get-credential-status'),
     getRobloxCookieForDownload: () => ipcRenderer.invoke('get-roblox-cookie-for-download'),
     discoverRobloxCreators: () => ipcRenderer.invoke('discover-roblox-creators'),

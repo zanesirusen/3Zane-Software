@@ -35,3 +35,14 @@ test('serves the dashboard with a restrictive CSP and browser capability policy'
     assert.match(values['permissions-policy'], /camera=\(\), microphone=\(\), geolocation=\(\)/);
     assert.equal(values['x-frame-options'], 'DENY');
 });
+
+test('keeps the BrowserWindow readiness promise across dashboard retries', () => {
+    const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+    const openDashboard = main.slice(
+        main.indexOf('async function openDashboard()'),
+        main.indexOf('async function createSplashWindow()'),
+    );
+
+    assert.match(openDashboard, /dashboardReady/);
+    assert.doesNotMatch(openDashboard, /dashboardReady\s*=/);
+});
