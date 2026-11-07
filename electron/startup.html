@@ -61,7 +61,7 @@
         .progress { width: 100%; height: 5px; overflow: hidden; border-radius: 99px; background: #1b2431; }
         .progress span { display: block; width: 34%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3988e5, #82bdff); box-shadow: 0 0 10px rgba(60, 108, 166, .42); animation: progress-sweep 2.2s ease-in-out infinite; }
         #status { min-height: 21px; margin: 14px 0 0; color: #bac8dc; font-size: 12px; }
-        @keyframes logo-glow { from { transform: scale(.99); filter: brightness(.92); } to { transform: scale(1.01); filter: brightness(1.04); } }
+        @keyframes logo-glow { from { transform: scale(.99); filter: hue-rotate(165deg) saturate(.82) brightness(.92); } to { transform: scale(1.01); filter: hue-rotate(165deg) saturate(.82) brightness(1.04); } }
         @keyframes progress-sweep { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
         @media (max-height: 540px) {
             main { padding-block: 24px 16px; }
@@ -74,6 +74,28 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         }
+    main {
+        border-color: rgba(235,181,72,.34);
+        background:
+            radial-gradient(ellipse at 50% 0, rgba(174,112,12,.17), transparent 58%),
+            linear-gradient(145deg, rgba(22,16,7,.98), rgba(7,6,4,.99));
+        box-shadow: 0 24px 70px rgba(0,0,0,.5), 0 0 34px rgba(194,130,15,.1), inset 0 1px rgba(255,225,164,.06);
+    }
+    .logo-wrap {
+        border-color: rgba(235,181,72,.34);
+        background: radial-gradient(circle, rgba(184,123,17,.19), rgba(5,9,16,.06) 70%);
+        box-shadow: 0 0 28px rgba(204,143,28,.2), inset 0 0 26px rgba(184,123,17,.1);
+    }
+    .logo { filter: hue-rotate(165deg) saturate(.82); }
+    .steps li.active { color: #fff0c8; }
+    .steps li.active::before { border-color: #e8b746; box-shadow: 0 0 10px rgba(219,159,36,.34); }
+    .steps li.done { color: #e6ca82; }
+    .steps li.done::before { border-color: #d6a52f; background: #d6a52f; color: #120c03; }
+    .progress { background: rgba(235,181,72,.14); }
+    .progress span { background: linear-gradient(90deg, #9b620d, #f8d16c, #fff0ba); box-shadow: 0 0 10px rgba(226,166,45,.42); }
+    h1 { color: #f5dfac; }
+    .subtitle { color: #b3a27d; }
+    #status { color: #ddcca5; }
     </style>
 </head>
 <body>

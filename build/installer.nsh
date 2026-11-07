@@ -1,5 +1,5 @@
-!define MUI_BGCOLOR "080E18"
-!define MUI_TEXTCOLOR "E5EDF8"
+!define MUI_BGCOLOR "090704"
+!define MUI_TEXTCOLOR "F4E7C3"
 
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Selamat datang di 3Zane Asset Downloader"

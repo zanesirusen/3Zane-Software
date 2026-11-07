@@ -69,6 +69,28 @@ test('web and desktop startup logos resolve to the packaged brand asset', () => 
     assert.equal(path.resolve(root, 'electron', startupLogoSource), logoPath);
 });
 
+test('desktop installer, loading screens, access gate, and dashboard use the black-and-gold theme', () => {
+    const appHtml = fs.readFileSync(path.join(root, 'public', 'app.html'), 'utf8');
+    const startupHtml = fs.readFileSync(path.join(root, 'electron', 'startup.html'), 'utf8');
+    const updateHtml = fs.readFileSync(path.join(root, 'electron', 'update-notification.html'), 'utf8');
+    const installerScript = fs.readFileSync(path.join(root, 'build', 'installer.nsh'), 'utf8');
+    const directIdView = appHtml.slice(
+        appHtml.indexOf('<section id="direct-id-view"'),
+        appHtml.indexOf('<section id="published-assets-view"'),
+    );
+
+    assert.match(installerScript, /MUI_BGCOLOR "090704"/);
+    assert.match(installerScript, /MUI_TEXTCOLOR "F4E7C3"/);
+    assert.match(startupHtml, /linear-gradient\(90deg, #9b620d, #f8d16c, #fff0ba\)/);
+    assert.match(updateHtml, /linear-gradient\(120deg, #fff0ba, #eab443 44%, #a96608 100%\)/);
+    assert.match(appHtml, /--accent-bright: #ffd269/);
+    assert.match(appHtml, /#dashboard-view > header/);
+    assert.match(appHtml, /\.access-card \{[\s\S]*?rgba\(235,181,72,.36\)/);
+    assert.doesNotMatch(directIdView, /class="notice"|Periksa metadata dan unduh file menggunakan sesi Roblox/);
+    assert.match(appHtml, /\.queue-row \{[\s\S]*?background: linear-gradient\(145deg, rgba\(25,19,9/);
+    assert.match(appHtml, /@media \(max-width: 420px\)/);
+});
+
 test('desktop app loads the same hosted dashboard and global live-status UI', () => {
     const appHtml = fs.readFileSync(path.join(root, 'public', 'app.html'), 'utf8');
     const appScript = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
@@ -335,8 +357,8 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(updateNotification, /border-radius: 22px/);
     assert.match(updatePreload, /ipcRenderer\.send\('update-notification-action', action\)/);
     const installer = fs.readFileSync(path.join(root, 'build', 'installer.nsh'), 'utf8');
-    assert.match(installer, /MUI_BGCOLOR "080E18"/);
-    assert.match(installer, /MUI_TEXTCOLOR "E5EDF8"/);
+    assert.match(installer, /MUI_BGCOLOR "090704"/);
+    assert.match(installer, /MUI_TEXTCOLOR "F4E7C3"/);
     assert.match(installer, /Selamat datang di 3Zane Asset Downloader/);
     assert.match(installer, /Wizard ini akan memasang 3Zane Asset Downloader/);
     assert.match(appScript, /Lokasi unduhan default browser \(jalur disembunyikan\)/);

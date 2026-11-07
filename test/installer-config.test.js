@@ -20,6 +20,6 @@ test('NSIS installer and uninstaller use the agreement and branded wizard pages'
     assert.match(license, /selecting "I Agree"/);
     assert.match(installerScript, /customUnWelcomePage/);
     assert.match(installerScript, /berhasil dihapus dari komputer Anda/i);
-    assert.match(installerScript, /MUI_BGCOLOR "080E18"/);
-    assert.match(installerScript, /MUI_TEXTCOLOR "E5EDF8"/);
+    assert.match(installerScript, /MUI_BGCOLOR "090704"/);
+    assert.match(installerScript, /MUI_TEXTCOLOR "F4E7C3"/);
 });

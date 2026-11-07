@@ -32,6 +32,8 @@ test('serves the dashboard with a restrictive CSP and browser capability policy'
     assert.match(values['content-security-policy'], /object-src 'none'/);
     assert.match(values['content-security-policy'], /script-src 'self' https:\/\/challenges\.cloudflare\.com/);
     assert.match(values['content-security-policy'], /frame-src https:\/\/challenges\.cloudflare\.com/);
+    assert.match(values['content-security-policy'], /worker-src 'self'/);
+    assert.doesNotMatch(values['content-security-policy'], /worker-src[^;]*\bblob:/);
     assert.match(values['permissions-policy'], /camera=\(\), microphone=\(\), geolocation=\(\)/);
     assert.equal(values['x-frame-options'], 'DENY');
 });
