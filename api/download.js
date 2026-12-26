@@ -60,6 +60,13 @@ function parseHints(value) {
     return [...new Set(value)];
 }
 
+function shouldRetryAssetDownload(error) {
+    const statusCode = error?.statusCode;
+    return !Number.isInteger(statusCode)
+        || statusCode >= 500
+        || [408, 425, 429].includes(statusCode);
+}
+
 function safeFilename(value, fallback) {
     const clean = String(value || fallback)
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
@@ -504,7 +511,7 @@ function createDownloadHandler({
                 } catch (error) {
                     if (operationSignal.aborted) throw operationSignal.reason;
                     const failure = error instanceof Error ? error : new Error(String(error));
-                    if (failure.statusCode === 413 || attempt === MAX_ASSET_DOWNLOAD_ATTEMPTS) {
+                    if (!shouldRetryAssetDownload(failure) || attempt === MAX_ASSET_DOWNLOAD_ATTEMPTS) {
                         failedAssets += 1;
                         failure.attempts = attempt;
                         throw failure;

@@ -995,7 +995,7 @@ test('streams completed assets immediately while limiting concurrent downloads',
     assert.deepEqual(lines, [{ type: 'done', count: 6, cacheStatus: 'not-applicable' }]);
 });
 
-test('retries a failed asset twice and continues streaming later assets', async () => {
+test('retries transient failures but immediately skips permanently unavailable assets', async () => {
     const attempts = new Map();
     const recorded = [];
     const handler = createHandler({
@@ -1011,7 +1011,7 @@ test('retries a failed asset twice and continues streaming later assets', async 
             const assetAttempts = (attempts.get(assetId) || 0) + 1;
             attempts.set(assetId, assetAttempts);
             return {
-                statusCode: assetId === '2' && assetAttempts < 2 || assetId === '3' ? 403 : 200,
+                statusCode: assetId === '2' && assetAttempts < 2 ? 503 : assetId === '3' ? 403 : 200,
                 headers: { 'x-asset-filename': `${assetId}.bin` },
                 body: Buffer.from(assetId === '2' && assetAttempts < 2 || assetId === '3'
                     ? 'Roblox denied access'
@@ -1031,13 +1031,13 @@ test('retries a failed asset twice and continues streaming later assets', async 
         {
             type: 'error',
             assetId: '3',
-            attempts: 3,
+            attempts: 1,
             statusCode: 403,
             error: 'Roblox rejected an asset in this batch (HTTP 403).',
         },
         { type: 'done', count: 4, cacheStatus: 'not-applicable' },
     ]);
-    assert.deepEqual(Object.fromEntries(attempts), { 1: 1, 2: 2, 3: 3, 4: 1 });
+    assert.deepEqual(Object.fromEntries(attempts), { 1: 1, 2: 2, 3: 1, 4: 1 });
     assert.deepEqual(recorded, [{ success: 3, failed: 1 }]);
 });
 

@@ -2272,6 +2272,12 @@ function updateDownloadedAsset(assetId, filename, size) {
     }
 }
 
+function isRetryableDownloadStatus(statusCode) {
+    return statusCode === null
+        || statusCode >= 500
+        || [408, 425, 429].includes(statusCode);
+}
+
 function updateFailedAsset(assetId, message, attempts) {
     assetProcessingStates.set(assetId, { status: 'failed', message, attempts });
     const card = [...assetList.children].find((item) => item.dataset.assetId === assetId);
@@ -2655,7 +2661,7 @@ form.addEventListener('submit', async (event) => {
                                 return;
                             }
                             const totalAttempts = attempts + retryRound * 3;
-                            if (statusCode !== 413) retryableAssetIds.add(assetId);
+                            if (isRetryableDownloadStatus(statusCode)) retryableAssetIds.add(assetId);
                             failedFiles.set(assetId, { assetId, message, attempts: totalAttempts });
                             updateLogQueueAsset(assetId, {
                                 status: 'failed',
