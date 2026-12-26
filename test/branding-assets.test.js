@@ -156,6 +156,9 @@ test('desktop app loads the same hosted dashboard and global live-status UI', ()
     assert.match(appScript, /const METADATA_REQUEST_CONCURRENCY = 3/);
     assert.match(appScript, /function getResumableAssetIds\(\)/);
     assert.match(appHtml, /id="download-preflight"/);
+    assert.match(appHtml, /src="\/asset-moderation\.js" defer/);
+    assert.match(appScript, /assetModeration\.hasRobloxModerationRemovalNotice/);
+    assert.match(appScript, /checkbox\.disabled = moderationBlocked/);
     assert.match(appHtml, /id="queue-search"/);
     assert.match(appScript, /metadata endpoint returned mismatched asset IDs/i);
     assert.match(assetExport, /formatPublishedAssetPreset/);

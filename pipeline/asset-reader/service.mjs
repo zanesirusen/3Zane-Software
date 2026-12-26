@@ -189,7 +189,7 @@ async function fetchAsset({
         status: 413,
         message: byteLimitCode === "REQUEST_BYTE_LIMIT"
           ? "Sisa batas ukuran data pada request tidak cukup untuk file ini"
-          : "File melebihi batas ukuran per aset",
+          : "File melebihi batas ukuran per asset",
         code: byteLimitCode,
       };
     }
@@ -217,7 +217,7 @@ async function fetchAsset({
               status: 413,
               message: errorCode === "REQUEST_BYTE_LIMIT"
                 ? "Sisa batas ukuran data pada request tidak cukup untuk file ini"
-                : "File melebihi batas ukuran per aset",
+                : "File melebihi batas ukuran per asset",
               code: errorCode,
             };
           }
@@ -352,7 +352,7 @@ async function gatherCandidates(assetId, cookie, assetDetails = null, signal) {
   }
 
   // Semua sumber independen: ambil daftar game-nya bareng-bareng, bukan
-  // satu per satu. Owner aset biasanya皋 jadi kandidat terkuat, tapi urutan
+  // satu per satu. Owner asset biasanya皋 jadi kandidat terkuat, tapi urutan
   // assembling di bawah tetap dijaga supaya root place tetap di depan.
   const usable = sources;
   const gamesPerSource = await mapWithConcurrency(

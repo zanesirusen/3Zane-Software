@@ -103,6 +103,7 @@ const desktopPublishedLibraryAvailable = ['clearPublishedAssets', 'getPublishedA
     .every((method) => typeof desktopBridge?.[method] === 'function');
 const desktopUpdateUrl = 'https://github.com/zanesirusen/3Zane-Asset-Downloader-Release/releases/tag/desktop-latest';
 const assetIdParser = window.zaneAssetIdImport;
+const assetModeration = window.zaneAssetModeration;
 const assetExport = window.zaneAssetExport;
 const appViews = {
     dashboard: document.querySelector('#dashboard-view'),
@@ -363,8 +364,8 @@ function renderLiveStatus(snapshot) {
         summary.textContent = successful && unsuccessful
             ? `${successful.toLocaleString('id-ID')} berhasil · ${unsuccessful.toLocaleString('id-ID')} gagal`
             : unsuccessful
-                ? `${unsuccessful.toLocaleString('id-ID')} aset gagal diproses`
-                : `${successful.toLocaleString('id-ID')} aset berhasil diproses`;
+                ? `${unsuccessful.toLocaleString('id-ID')} asset gagal diproses`
+                : `${successful.toLocaleString('id-ID')} asset berhasil diproses`;
         const timestamp = document.createElement('time');
         timestamp.className = 'activity-time';
         timestamp.dateTime = new Date(entry.at).toISOString();
@@ -488,8 +489,8 @@ function renderPublishedAssets() {
         const empty = document.createElement('p');
         empty.className = 'library-empty';
         empty.textContent = publishedAssets.length
-            ? 'Tidak ada aset terpublikasi yang cocok dengan filter ini.'
-            : 'Belum ada publikasi terkonfirmasi. Aset yang berhasil dipublikasikan akan tampil di sini.';
+            ? 'Tidak ada asset terpublikasi yang cocok dengan filter ini.'
+            : 'Belum ada publikasi terkonfirmasi. Asset yang berhasil dipublikasikan akan tampil di sini.';
         publishedAssetsList.append(empty);
         return;
     }
@@ -553,7 +554,7 @@ function renderPublishedAssets() {
 
 async function refreshPublishedAssets() {
     if (!desktopPublishedLibraryAvailable) {
-        setLibraryStatus('Pustaka aset terpublikasi tersedia di aplikasi desktop versi terbaru.', true);
+        setLibraryStatus('Pustaka asset terpublikasi tersedia di aplikasi desktop versi terbaru.', true);
         return;
     }
     try {
@@ -562,7 +563,7 @@ async function refreshPublishedAssets() {
             || typeof asset.assetId !== 'string' || !/^\d{1,20}$/.test(asset.assetId)
             || typeof asset.name !== 'string' || typeof asset.assetType !== 'string'
             || !Array.isArray(asset.tags))) {
-            throw new Error('Pustaka aset terpublikasi mengembalikan respons yang tidak valid.');
+            throw new Error('Pustaka asset terpublikasi mengembalikan respons yang tidak valid.');
         }
         publishedAssets = result;
         const availableIds = new Set(publishedAssets.map((asset) => asset.assetId));
@@ -572,10 +573,10 @@ async function refreshPublishedAssets() {
         refreshLibraryFolderFilter();
         renderPublishedAssets();
         setLibraryStatus(publishedAssets.length
-            ? `${publishedAssets.length} aset terpublikasi yang tersimpan secara lokal berhasil dimuat.`
-            : 'Aset akan dicatat di sini setelah Roblox mengonfirmasi ID aset baru.');
+            ? `${publishedAssets.length} asset terpublikasi yang tersimpan secara lokal berhasil dimuat.`
+            : 'Asset akan dicatat di sini setelah Roblox mengonfirmasi ID asset baru.');
     } catch (error) {
-        setLibraryStatus(`Tidak dapat memuat aset terpublikasi: ${error.message || 'kesalahan tidak diketahui'}.`, true);
+        setLibraryStatus(`Tidak dapat memuat asset terpublikasi: ${error.message || 'kesalahan tidak diketahui'}.`, true);
     }
 }
 
@@ -634,12 +635,12 @@ function csvField(value) {
 
 async function copyPublishedValues(values) {
     if (!values.length) {
-        setLibraryStatus('Tidak ada aset yang cocok dengan pilihan atau filter saat ini.', true);
+        setLibraryStatus('Tidak ada asset yang cocok dengan pilihan atau filter saat ini.', true);
         return;
     }
     try {
         await navigator.clipboard.writeText(values.join('\n'));
-        setLibraryStatus(`${values.length} ID aset disalin ke papan klip.`);
+        setLibraryStatus(`${values.length} ID asset disalin ke papan klip.`);
     } catch (error) {
         setLibraryStatus(`Tidak dapat menyalin ke papan klip: ${error.message || 'akses papan klip ditolak'}.`, true);
     }
@@ -691,7 +692,7 @@ function exportPublishedCustom(assets) {
 
 function exportPublishedPreset(assets, presetName) {
     if (!assets.length) {
-        setLibraryStatus('Tidak ada aset yang cocok dengan pilihan atau filter saat ini.', true);
+        setLibraryStatus('Tidak ada asset yang cocok dengan pilihan atau filter saat ini.', true);
         return;
     }
     try {
@@ -701,7 +702,7 @@ function exportPublishedPreset(assets, presetName) {
             ? assets.filter((asset) => asset.collectionName || asset.playbackSpeed !== undefined).length
             : assets.length;
         const omittedCount = assets.length - exportedCount;
-        setLibraryStatus(`${exportedCount} aset diekspor menggunakan preset ${libraryExportPreset.selectedOptions[0].textContent}.${omittedCount ? ` ${omittedCount} aset tanpa metadata koleksi atau PlaybackSpeed tidak disertakan.` : ''}`);
+        setLibraryStatus(`${exportedCount} asset diekspor menggunakan preset ${libraryExportPreset.selectedOptions[0].textContent}.${omittedCount ? ` ${omittedCount} asset tanpa metadata koleksi atau PlaybackSpeed tidak disertakan.` : ''}`);
     } catch (error) {
         setLibraryStatus(`Tidak dapat memformat preset ekspor yang dipilih: ${error.message || 'data ekspor tidak valid'}.`, true);
         return;
@@ -788,12 +789,12 @@ function renderLogHistory() {
     const activeCount = logHistory.filter((entry) => ['queued', 'inspecting', 'downloading', 'publishing', 'pending'].includes(entry.status)).length;
     const publishedCount = logHistory.filter((entry) => entry.status === 'published').length;
     const failedCount = logHistory.filter((entry) => ['failed', 'cancelled'].includes(entry.status)).length;
-    logHistorySummary.textContent = `${logHistory.length} aset · ${activeCount} diproses · ${publishedCount} terpublikasi · ${failedCount} gagal${logHistoryStorageError ? ` · Riwayat tidak tersimpan: ${logHistoryStorageError}` : ''}`;
+    logHistorySummary.textContent = `${logHistory.length} asset · ${activeCount} diproses · ${publishedCount} terpublikasi · ${failedCount} gagal${logHistoryStorageError ? ` · Riwayat tidak tersimpan: ${logHistoryStorageError}` : ''}`;
     const resumableIds = getResumableAssetIds();
     resumeQueueButton.disabled = resumableIds.length === 0;
     resumeQueueButton.textContent = resumableIds.length
         ? `Muat ${resumableIds.length} ID tertunda`
-        : 'Tidak ada aset tertunda';
+        : 'Tidak ada asset tertunda';
 
     if (!logHistory.length) {
         const empty = document.createElement('li');
@@ -1079,7 +1080,7 @@ publishedAssetsList.addEventListener('click', async (event) => {
         renderPublishedAssets();
         setLibraryStatus(`Folder dan tag untuk ${assetId} disimpan.`);
     } catch (error) {
-        setLibraryStatus(`Tidak dapat menyimpan pengelompokan aset: ${error.message || 'kesalahan tidak diketahui'}.`, true);
+        setLibraryStatus(`Tidak dapat menyimpan pengelompokan asset: ${error.message || 'kesalahan tidak diketahui'}.`, true);
     }
 });
 
@@ -1730,7 +1731,7 @@ assetFileInput.addEventListener('change', async () => {
         const importedEntries = assetIdParser.extractRobloxAssetEntries(importedText);
         const importedIds = importedEntries.map((entry) => entry.assetId);
         if (!importedIds.length) {
-            throw new Error('ID aset Roblox tidak ditemukan. Gunakan ID numerik, tautan aset Roblox, atau kolom bernama seperti AssetId atau SoundId.');
+            throw new Error('ID asset Roblox tidak ditemukan. Gunakan ID numerik, tautan asset Roblox, atau kolom bernama seperti AssetId atau SoundId.');
         }
         for (const entry of assetIdParser.extractRobloxAssetEntries(assetInput.value)) {
             if (entry.name || entry.playbackSpeed !== undefined || entry.collectionName) importedAssetNames.set(entry.assetId, entry);
@@ -1740,7 +1741,7 @@ assetFileInput.addEventListener('change', async () => {
         }
         const combined = [...new Set([...parseList(assetInput.value), ...importedIds])];
         if (combined.length > MAX_ASSET_IDS) {
-            throw new Error(`Total input berisi ${combined.length.toLocaleString('id-ID')} ID aset unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString('id-ID')}. File tidak ditambahkan.`);
+            throw new Error(`Total input berisi ${combined.length.toLocaleString('id-ID')} ID asset unik setelah duplikat dihapus. Batasnya ${MAX_ASSET_IDS.toLocaleString('id-ID')}. File tidak ditambahkan.`);
         }
         clearPreflight();
         assetInput.value = [...new Set([...parseList(assetInput.value), ...importedIds])].join('\n');
@@ -1802,11 +1803,13 @@ function logEvent(message, kind = 'info') {
 function renderAssets(assets) {
     inspectedAssetRecords = assets;
     assetListPage = 0;
-    preflightSelectedAssetIds = new Set(assets.map((asset) => asset.assetId));
+    preflightSelectedAssetIds = new Set(assets
+        .filter((asset) => !assetModeration.hasRobloxModerationRemovalNotice(asset.metadata?.description))
+        .map((asset) => asset.assetId));
     assetProcessingStates.clear();
     renderAssetPage();
     results.classList.add('visible');
-    resultCount.textContent = `${assets.length} aset`;
+    resultCount.textContent = `${assets.length} asset`;
 }
 
 function filteredAssetRecords() {
@@ -1839,10 +1842,12 @@ function renderAssetPage() {
 
     for (const asset of pageAssets) {
         const metadata = asset.metadata;
+        const moderationBlocked = assetModeration.hasRobloxModerationRemovalNotice(metadata?.description);
         const card = document.createElement('article');
         card.className = 'asset-card';
         card.dataset.assetId = asset.assetId;
         card.dataset.metadataConfirmed = String(Boolean(metadata));
+        if (moderationBlocked) card.dataset.state = 'skipped';
         const top = document.createElement('div');
         top.className = 'asset-top';
         const title = document.createElement('div');
@@ -1857,23 +1862,27 @@ function renderAssetPage() {
         title.append(name, id);
         const state = document.createElement('span');
         state.className = 'asset-state';
-        state.textContent = metadata
-            ? 'Roblox metadata verified'
-            : asset.metadataError ? 'Metadata unavailable' : 'Not confirmed by Roblox metadata';
+        state.textContent = moderationBlocked
+            ? 'Skipped · Roblox moderation notice'
+            : metadata
+                ? 'Roblox metadata verified'
+                : asset.metadataError ? 'Metadata unavailable' : 'Not confirmed by Roblox metadata';
         top.append(title, state);
         const selection = document.createElement('label');
         selection.className = 'preflight-selection';
         selection.hidden = preflightPanel.hidden;
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
-        checkbox.checked = preflightSelectedAssetIds.has(asset.assetId);
+        checkbox.checked = !moderationBlocked && preflightSelectedAssetIds.has(asset.assetId);
+        checkbox.disabled = moderationBlocked;
         checkbox.setAttribute('aria-label', `Include asset ${asset.assetId} in this download`);
         checkbox.addEventListener('change', () => {
+            if (moderationBlocked) return;
             if (checkbox.checked) preflightSelectedAssetIds.add(asset.assetId);
             else preflightSelectedAssetIds.delete(asset.assetId);
             updatePreflightSelectionCount();
         });
-        selection.append(checkbox, document.createTextNode('Include'));
+        selection.append(checkbox, document.createTextNode(moderationBlocked ? 'Skipped · moderation' : 'Include'));
         top.prepend(selection);
 
         const details = document.createElement('dl');
@@ -1928,7 +1937,10 @@ function updatePreflightSummary(assets, rawIds) {
     const confirmed = assets.filter((asset) => asset.metadata).length;
     const duplicates = Math.max(0, rawIds.length - new Set(rawIds).size);
     const unconfirmed = assets.length - confirmed;
-    preflightSummary.textContent = `${assets.length.toLocaleString('id-ID')} ID unik · ${duplicates.toLocaleString('id-ID')} duplikat dihapus · ${confirmed.toLocaleString('id-ID')} metadata terkonfirmasi · ${unconfirmed.toLocaleString('id-ID')} belum terkonfirmasi · ukuran file belum diketahui hingga transfer.`;
+    const moderationSkipped = assets.filter((asset) => (
+        assetModeration.hasRobloxModerationRemovalNotice(asset.metadata?.description)
+    )).length;
+    preflightSummary.textContent = `${assets.length.toLocaleString('id-ID')} ID unik · ${duplicates.toLocaleString('id-ID')} duplikat dihapus · ${confirmed.toLocaleString('id-ID')} metadata terkonfirmasi · ${unconfirmed.toLocaleString('id-ID')} belum terkonfirmasi · ${moderationSkipped.toLocaleString('id-ID')} diabaikan karena moderasi · ukuran file belum diketahui hingga transfer.`;
 }
 
 function clearPreflight() {
@@ -1961,7 +1973,7 @@ assetListNext.addEventListener('click', () => {
 preflightSelectVisible.addEventListener('click', () => {
     for (const card of assetList.children) {
         const checkbox = card.querySelector('.preflight-selection input');
-        if (!checkbox) continue;
+        if (!checkbox || checkbox.disabled) continue;
         checkbox.checked = true;
         preflightSelectedAssetIds.add(card.dataset.assetId);
     }
@@ -2377,7 +2389,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const creatorName = selectedCreator?.name || selectedCreator?.displayName || '';
 
         logEvent(`Automatically publishing ${assetsToPublish.length} available asset file(s) as new Roblox assets using the saved Open Cloud API key.`, 'success');
-        status.textContent = `Mempublikasikan ulang ${assetsToPublish.length} file aset sebagai aset Roblox baru…`;
+        status.textContent = `Mempublikasikan ulang ${assetsToPublish.length} file asset sebagai asset Roblox baru…`;
         for (const asset of assetsToPublish) {
             updateLogQueueAsset(asset.originalAssetId, {
                 status: 'publishing',
@@ -2409,7 +2421,7 @@ async function publishDownloadedAssetsAfterDownload(downloadedAssets, inspectedA
         const succeeded = results.filter((result) => !result.error && !result.skipped).length;
         const skipped = results.filter((result) => result.skipped).length;
         const failed = results.filter((result) => !result.skipped && result.error).length;
-        status.textContent += ` Publikasi otomatis: ${succeeded} dikirim, ${skipped} dilewati karena batas format Roblox, ${failed} gagal. Lihat Riwayat untuk hasil dan ID aset baru.`;
+        status.textContent += ` Publikasi otomatis: ${succeeded} dikirim, ${skipped} dilewati karena batas format Roblox, ${failed} gagal. Lihat Riwayat untuk hasil dan ID asset baru.`;
         if (results.some((result) => result.assetId && !result.pending && !result.error && !result.libraryError)) {
             await refreshPublishedAssets();
         }
@@ -2428,7 +2440,7 @@ form.addEventListener('submit', async (event) => {
     const placeIdParts = placeIdValues ? placeIdValues.split(/[\s,;]+/) : [];
     const placeIdHints = [...new Set(placeIdParts)];
     if (enteredIds.length < 1 || enteredIds.length > MAX_ASSET_IDS || enteredIds.some((id) => !/^\d{1,20}$/.test(id))) {
-        status.textContent = `Masukkan 1–${MAX_ASSET_IDS.toLocaleString('id-ID')} ID aset numerik unik (maksimal 20 digit). Duplikat dihapus otomatis.`;
+        status.textContent = `Masukkan 1–${MAX_ASSET_IDS.toLocaleString('id-ID')} ID asset numerik unik (maksimal 20 digit). Duplikat dihapus otomatis.`;
         results.classList.add('visible');
         return;
     }
@@ -2441,13 +2453,20 @@ form.addEventListener('submit', async (event) => {
     const preparedJob = pendingDownloadPreflight?.key === preflightKey ? pendingDownloadPreflight : null;
     if (pendingDownloadPreflight && !preparedJob) clearPreflight();
     let assetIds = preparedJob
-        ? enteredIds.filter((assetId) => preflightSelectedAssetIds.has(assetId))
+        ? assetModeration.filterEligibleAssetIds(
+            enteredIds,
+            preflightSelectedAssetIds,
+            preparedJob.inspectedAssets,
+        )
         : enteredIds;
     if (!assetIds.length) {
-        status.textContent = 'Pilih setidaknya satu aset pada tinjauan awal sebelum memulai unduhan.';
+        status.textContent = 'Pilih setidaknya satu asset pada tinjauan awal sebelum memulai unduhan.';
         return;
     }
     const namesById = preparedJob?.namesById || requestedAssetNames();
+    const moderationSkippedAssets = preparedJob?.inspectedAssets.filter((asset) => (
+        assetModeration.hasRobloxModerationRemovalNotice(asset.metadata?.description)
+    )) || [];
     if (desktopBridge && !downloadFolderPath) {
         status.textContent = 'Pilih folder unduhan untuk melihat lokasi lengkap dan menyimpan file di sana.';
         folderStatus.textContent = 'Pilih folder tujuan sebelum memulai unduhan.';
@@ -2503,10 +2522,14 @@ form.addEventListener('submit', async (event) => {
     meter.classList.add('visible', 'indeterminate');
     meterFill.style.width = '';
     setLoading(true);
-    status.textContent = preparedJob ? 'Menyiapkan aset yang ditinjau…' : 'Meminta metadata aset…';
+    status.textContent = preparedJob ? 'Menyiapkan asset yang ditinjau…' : 'Meminta metadata asset…';
     if (!preparedJob) {
         logEvent(`Checking ${enteredIds.length} numeric asset ID(s); this format check does not prove that Roblox recognizes them.`);
         logEvent('Requesting creator and asset metadata from Roblox for server-side verification.');
+    } else if (moderationSkippedAssets.length) {
+        logEvent(
+            `Skipping ${moderationSkippedAssets.length} asset(s) before download because Roblox metadata marks them as removed for Terms of Use violations.`,
+        );
     }
 
     let inspectedAssets = preparedJob
@@ -2522,7 +2545,11 @@ form.addEventListener('submit', async (event) => {
             for (const asset of inspectedAssets) {
                 if (asset.metadata) {
                     const creator = asset.metadata.creator;
-                    logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; description: ${asset.metadata.description || 'none'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
+                    if (assetModeration.hasRobloxModerationRemovalNotice(asset.metadata.description)) {
+                        logEvent(`Asset ${asset.assetId}: skipped before download because Roblox metadata marks it as removed for Terms of Use violations.`);
+                    } else {
+                        logEvent(`Asset ${asset.assetId}: ${asset.metadata.name || 'unnamed'}; description: ${asset.metadata.description || 'none'}; type ${asset.metadata.assetTypeId ?? 'unknown'}; creator ${creator?.type || 'unknown'} ${creator?.id || 'unknown'}.`);
+                    }
                 } else {
                     logEvent(`Asset ${asset.assetId}: Roblox metadata did not confirm this ID; name, creator, and type are unknown. Roblox will make the final decision during download.`, 'error');
                 }
@@ -2571,7 +2598,12 @@ form.addEventListener('submit', async (event) => {
         preflightStartButton.hidden = false;
         assetListPage = 0;
         renderAssetPage();
-        status.textContent = 'Pemeriksaan awal selesai. Tinjau metadata, pilih aset yang disertakan, lalu mulai unduhan. Ukuran file diperiksa saat diterima.';
+        const moderationSkipped = inspectedAssets.filter((asset) => (
+            assetModeration.hasRobloxModerationRemovalNotice(asset.metadata?.description)
+        )).length;
+        status.textContent = moderationSkipped
+            ? `Pemeriksaan awal selesai. ${moderationSkipped} asset dengan tanda penghapusan karena pelanggaran Terms of Use otomatis diabaikan; pilih asset lainnya untuk diunduh.`
+            : 'Pemeriksaan awal selesai. Tinjau metadata, pilih asset yang disertakan, lalu mulai unduhan. Ukuran file diperiksa saat diterima.';
         meter.classList.remove('visible', 'indeterminate');
         meterFill.style.width = '0%';
         setLoading(false);
@@ -2608,7 +2640,7 @@ form.addEventListener('submit', async (event) => {
                 for (const assetId of batchAssetIds) {
                     updateLogQueueAsset(assetId, { status: 'downloading', message: 'Downloading as part of this job.' });
                 }
-                status.textContent = `Mengunduh ${assetIds.length} aset; ${savedAssetIds.size} sudah disimpan…`;
+                status.textContent = `Mengunduh ${assetIds.length} asset; ${savedAssetIds.size} sudah disimpan…`;
                 try {
                     const downloadAssetBatch = (assetIdsForBatch) => downloadIndividualAssetBatch({
                         assetIds: assetIdsForBatch,
@@ -2649,7 +2681,7 @@ form.addEventListener('submit', async (event) => {
                             const progress = size ? received / size : 1;
                             meter.classList.remove('indeterminate');
                             meterFill.style.width = `${Math.min(100, ((savedAssetIds.size + progress) / assetIds.length) * 100)}%`;
-                            status.textContent = `Menerima aset… ${savedAssetIds.size} dari ${assetIds.length} selesai · ${formatBytes(received)} / ${formatBytes(size)}`;
+                            status.textContent = `Menerima asset… ${savedAssetIds.size} dari ${assetIds.length} selesai · ${formatBytes(received)} / ${formatBytes(size)}`;
                         },
                         onError: async (assetId, message, attempts, _processed, _total, statusCode, errorCode) => {
                             if (errorCode === 'REQUEST_BYTE_LIMIT') {
@@ -2747,13 +2779,16 @@ form.addEventListener('submit', async (event) => {
             const destination = desktopBridge
                 ? downloadFolderPath
                 : savedFiles[0]?.location || downloadDirectory?.name || 'your Downloads folder';
+            const moderationSkipSummary = moderationSkippedAssets.length
+                ? `; ${moderationSkippedAssets.length} asset diabaikan karena moderasi`
+                : '';
             status.textContent = failedAssetList.length
-                ? `${savedFiles.length} dari ${assetIds.length} file disimpan ke ${destination}; ${failedAssetList.length} masih perlu ditangani.`
-                : `${savedFiles.length} file terpisah disimpan ke ${destination} · total ${formatBytes(totalSize)}.`;
+                ? `${savedFiles.length} dari ${assetIds.length} file disimpan ke ${destination}; ${failedAssetList.length} masih perlu ditangani${moderationSkipSummary}.`
+                : `${savedFiles.length} file terpisah disimpan ke ${destination} · total ${formatBytes(totalSize)}${moderationSkipSummary}.`;
             logEvent(
                 failedAssetList.length
-                    ? `Finished: ${savedFiles.length} saved, ${failedAssetList.length} still need attention.`
-                    : `All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}.`,
+                    ? `Finished: ${savedFiles.length} saved, ${failedAssetList.length} still need attention${moderationSkipSummary}.`
+                    : `All ${savedFiles.length} files saved separately; total ${formatBytes(totalSize)}${moderationSkipSummary}.`,
                 failedAssetList.length ? 'error' : 'success',
             );
             if (cacheStatus === 'saved') {

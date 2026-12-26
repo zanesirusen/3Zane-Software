@@ -865,6 +865,7 @@
     }
     </style>
     <script src="/asset-id-import.js" defer></script>
+    <script src="/asset-moderation.js" defer></script>
     <script src="/asset-export.js" defer></script>
     <script src="/app.js" defer></script>
 </head>
@@ -907,7 +908,7 @@
         <nav class="sidebar-nav" aria-label="Tab dashboard">
             <button type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span>Dashboard</button>
             <button type="button" data-view="direct-id"><span class="nav-icon" aria-hidden="true">#</span>Direct ID</button>
-            <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Pustaka aset</button>
+            <button id="published-assets-nav" type="button" data-view="published-assets" hidden><span class="nav-icon" aria-hidden="true">▤</span>Pustaka asset</button>
             <button type="button" data-view="logs"><span class="nav-icon" aria-hidden="true">≡</span>Riwayat</button>
             <button type="button" data-view="access"><span class="nav-icon" aria-hidden="true">◇</span>Akses</button>
             <button type="button" data-view="accounts"><span class="nav-icon" aria-hidden="true">◎</span>Akun</button>
@@ -1040,9 +1041,9 @@
                 </div>
                 <div id="asset-list" class="asset-list"></div>
                 <div id="asset-list-pagination" class="list-pagination" hidden>
-                    <button id="asset-list-previous" class="button-secondary" type="button" aria-label="Halaman aset sebelumnya">Sebelumnya</button>
+                    <button id="asset-list-previous" class="button-secondary" type="button" aria-label="Halaman asset sebelumnya">Sebelumnya</button>
                     <span id="asset-list-page-label" aria-live="polite"></span>
-                    <button id="asset-list-next" class="button-secondary" type="button" aria-label="Halaman aset berikutnya">Berikutnya</button>
+                    <button id="asset-list-next" class="button-secondary" type="button" aria-label="Halaman asset berikutnya">Berikutnya</button>
                 </div>
                 <div id="meter" class="meter"><div id="meter-fill" class="meter-fill"></div></div>
                 <p id="status" class="status" role="status"></p>
@@ -1059,16 +1060,16 @@
     </section>
     <section id="published-assets-view" class="app-view" hidden aria-labelledby="published-assets-heading">
         <header>
-            <div class="eyebrow">3Zane · Pustaka aset</div>
-            <h1 id="published-assets-heading"><span class="title-shine">Aset terpublikasi</span></h1>
+            <div class="eyebrow">3Zane · Pustaka asset</div>
+            <h1 id="published-assets-heading"><span class="title-shine">Asset terpublikasi</span></h1>
             <p class="intro">Cari, atur, salin, dan ekspor asset yang berhasil dipublikasikan Roblox untuk akun atau grup Anda.</p>
         </header>
-        <section class="panel library-panel" aria-label="Pustaka aset terpublikasi">
+        <section class="panel library-panel" aria-label="Pustaka asset terpublikasi">
             <div class="panel-inner">
                 <div class="library-toolbar">
-                    <input id="library-search" type="search" autocomplete="off" aria-label="Cari aset terpublikasi" placeholder="Cari nama, ID aset, ID sumber, kreator, tag…">
-                    <select id="library-type-filter" aria-label="Filter berdasarkan jenis aset">
-                        <option value="">Semua jenis aset</option>
+                    <input id="library-search" type="search" autocomplete="off" aria-label="Cari asset terpublikasi" placeholder="Cari nama, ID asset, ID sumber, kreator, tag…">
+                    <select id="library-type-filter" aria-label="Filter berdasarkan jenis asset">
+                        <option value="">Semua jenis asset</option>
                         <option>Audio</option><option>Animation</option><option>Decal</option><option>Image</option>
                         <option>Mesh</option><option>Model</option><option>Video</option>
                     </select>
@@ -1076,7 +1077,7 @@
                     <input id="library-tag-filter" type="search" autocomplete="off" aria-label="Filter berdasarkan tag" placeholder="Filter tag">
                 </div>
                 <div class="library-summary">
-                    <span id="library-count" aria-live="polite">Memuat aset terpublikasi…</span>
+                    <span id="library-count" aria-live="polite">Memuat asset terpublikasi…</span>
                     <span id="library-selection-count" aria-live="polite">0 dipilih</span>
                 </div>
                 <div class="library-toolbar">
@@ -1104,7 +1105,7 @@
                     <button id="library-export-preset-button" type="button" class="button-secondary">Ekspor preset</button>
                 </div>
                 <p class="field-note">Untuk playlist M.Collections yang diimpor, gunakan modul Collections lengkap setelah publikasi otomatis. Format playlist asli akan dibuat ulang dengan SoundId baru; publikasi yang gagal tidak disertakan. File tidak disimpan otomatis.</p>
-                <p class="library-status">Aset terpublikasi otomatis dikelompokkan berdasarkan jenis; tag kecepatan Audio ditambahkan jika terdeteksi. Folder dan tag dapat diubah di bawah.</p>
+                <p class="library-status">Asset terpublikasi otomatis dikelompokkan berdasarkan jenis; tag kecepatan Audio ditambahkan jika terdeteksi. Folder dan tag dapat diubah di bawah.</p>
                 <label for="library-template">Templat khusus <span class="field-note">Placeholder: {id}, {uri}, {name}, {type}, {originalId}, {playbackSpeed}. Nilai teks di-escape sebagai string Lua; playbackSpeed berupa angka atau nil.</span></label>
                 <textarea id="library-template" class="library-template" spellcheck="false">[{name}] = {uri},</textarea>
                 <p id="library-status" class="library-status" role="status" aria-live="polite"></p>
